@@ -26,6 +26,21 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-02" version="0.3.2">
+      <description>
+        <p>A more polished Mac app, and a one-line install everywhere.</p>
+        <ul>
+          <li>Install or update with one command on macOS, Linux and Windows, or with Homebrew</li>
+          <li>macOS: the pointer shows the I-beam, link hand and resize cursors reliably</li>
+          <li>macOS: Control-click opens context menus; the menu bar has no duplicate About or Preferences</li>
+          <li>macOS: sharp sidebar and user-list icons on Retina screens, and an About window that names macOS</li>
+          <li>Return confirms dialogs; removing or closing things asks with a clearly named button</li>
+          <li>No grey strip beside panes under colour schemes, no missing-image icons on buttons</li>
+          <li>Keyboard Shortcuts shows each action's full help; list headers line up with their columns</li>
+          <li>A manual for running nexchat with a bouncer</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-11-27" version="0.3.1">
       <description>
         <p>Fixes, and a quicker start.</p>
