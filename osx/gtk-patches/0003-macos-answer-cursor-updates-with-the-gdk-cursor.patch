@@ -1,0 +1,109 @@
+From: nexchat <nexchat@users.noreply.github.com>
+Subject: [PATCH] macos: answer AppKit's cursor updates with GDK's cursor
+
+GDK sets the pointer's NSCursor only when the cursor it wants changes,
+but AppKit puts the arrow back on its own: when the app is activated,
+when the pointer comes in over the title bar or from another window, and
+when a window (tooltip, popover, menu) orders in or out above. The arrow
+then stays over text, links and pane handles until the pointer reaches a
+widget that wants a different cursor.
+
+Ask for cursor updates on the content view's tracking area and answer
+-cursorUpdate: with the cursor GDK would set there, the way a native
+NSView keeps its cursor.
+---
+ gdk/macos/GdkMacosBaseView.c | 58 +++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 52 insertions(+), 6 deletions(-)
+
+diff --git a/gdk/macos/GdkMacosBaseView.c b/gdk/macos/GdkMacosBaseView.c
+index fdbffe8046..fadb89aa64 100644
+--- a/gdk/macos/GdkMacosBaseView.c
++++ b/gdk/macos/GdkMacosBaseView.c
+@@ -27,8 +27,22 @@
+ 
+ #include "gdkmacosdisplay-private.h"
+ #include "gdkmacossurface-private.h"
++#include "gdkmacoscursor-private.h"
+ 
+ #include "gdkdebugprivate.h"
++#include "gdkseatprivate.h"
++
++/* NSTrackingCursorUpdate: AppKit asks the view under the pointer for its
++ * cursor (-cursorUpdate:) whenever it would otherwise put the arrow back:
++ * the pointer coming in over the title bar or from another window, the
++ * app being activated, a window ordering in or out above (tooltips,
++ * popovers, menus), the key window changing. GDK only sets a cursor when
++ * the one it wants changes, so without this the arrow stays until the
++ * pointer reaches a widget with a different cursor. */
++#define GDK_MACOS_TRACKING_OPTIONS (NSTrackingMouseEnteredAndExited | \
++                                    NSTrackingMouseMoved | \
++                                    NSTrackingCursorUpdate | \
++                                    NSTrackingActiveAlways)
+ 
+ @implementation GdkMacosBaseView
+ 
+@@ -43,9 +57,7 @@
+       selectedRange = NSMakeRange (0, 0);
+       [self setValue: @(YES) forKey: @"postsFrameChangedNotifications"];
+ 
+-      options = (NSTrackingMouseEnteredAndExited |
+-                 NSTrackingMouseMoved |
+-                 NSTrackingActiveAlways);
++      options = GDK_MACOS_TRACKING_OPTIONS;
+       trackingArea = [[NSTrackingArea alloc] initWithRect:rect
+                                                   options:options
+                                                     owner:(id)self
+@@ -63,9 +75,7 @@
+ 
+   [self removeTrackingArea:trackingArea];
+ 
+-  options = (NSTrackingMouseEnteredAndExited |
+-             NSTrackingMouseMoved |
+-             NSTrackingActiveAlways);
++  options = GDK_MACOS_TRACKING_OPTIONS;
+   trackingArea = [[NSTrackingArea alloc] initWithRect:rect
+                                               options:options
+                                                 owner:(id)self
+@@ -73,6 +83,42 @@
+   [self addTrackingArea:trackingArea];
+ }
+ 
++-(void)cursorUpdate:(NSEvent *)event
++{
++  GdkMacosSurface *surface = [self gdkSurface];
++  GdkSurface *cursor_surface;
++  GdkDisplay *display;
++  GdkDevice *pointer;
++  GdkCursor *cursor;
++  NSCursor *nscursor;
++
++  if (surface == NULL || GDK_SURFACE_DESTROYED (GDK_SURFACE (surface)))
++    {
++      [super cursorUpdate:event];
++      return;
++    }
++
++  /* the one GDK would set (update_cursor() in gdksurface.c): a grab's
++   * surface's while there's a grab, else this surface's */
++  display = gdk_surface_get_display (GDK_SURFACE (surface));
++  pointer = gdk_seat_get_pointer (gdk_display_get_default_seat (display));
++  cursor_surface = gdk_seat_get_topmost_grab_surface (gdk_device_get_seat (pointer));
++  if (cursor_surface == NULL)
++    cursor_surface = GDK_SURFACE (surface);
++  cursor = gdk_surface_get_device_cursor (cursor_surface, pointer);
++  if (cursor == NULL)
++    cursor = gdk_surface_get_cursor (cursor_surface);
++
++  GDK_DEBUG (EVENTS, "cursorUpdate: %s", cursor && gdk_cursor_get_name (cursor) ? gdk_cursor_get_name (cursor) : "default");
++
++  nscursor = _gdk_macos_cursor_get_ns_cursor (cursor);
++  if (nscursor != NULL)
++    {
++      [nscursor set];
++      [nscursor release];
++    }
++}
++
+ -(void)setOpaqueRegion:(cairo_region_t *)region
+ {
+   /* Handled in Subclass */

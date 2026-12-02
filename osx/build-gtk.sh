@@ -29,7 +29,9 @@ for p in "$here"/gtk-patches/*.patch; do
 	git apply "$p"
 done
 
-meson setup _build --prefix="$prefix" --reconfigure \
+# --clearcache: look dependencies up again, or a Homebrew upgrade (glib's
+# Cellar path changes) leaves the build pointing at directories that are gone
+meson setup _build --prefix="$prefix" --reconfigure --clearcache \
 	-Dmacos-backend=true -Dx11-backend=false -Dwayland-backend=false \
 	-Dmedia-gstreamer=disabled -Dprint-cups=disabled -Dvulkan=disabled \
 	-Dintrospection=disabled -Ddocumentation=false -Dman-pages=false \
