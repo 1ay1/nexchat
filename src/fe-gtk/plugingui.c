@@ -63,9 +63,9 @@ plugingui_treeview_new (GtkWidget *box)
 	view = nx_view_new_scrolled (box, store);
 	g_object_unref (store);
 	for (i = 0; i < 4; i++)
-		nx_col_set_title_align (nx_view_add_column (view, _(titles[i]), NX_COL_TEXT, i), 0.5);
+		nx_view_add_column (view, _(titles[i]), NX_COL_TEXT, i);
 	/* GTK3 had the path as a 5th, empty-titled column */
-	nx_col_set_title_align (nx_view_add_column (view, NULL, NX_COL_TEXT, FILEPATH_COLUMN), 0.5);
+	nx_view_add_column (view, NULL, NX_COL_TEXT, FILEPATH_COLUMN);
 	/* GTK3's default: type-ahead on the first text column */
 	nx_view_set_search_column (view, NAME_COLUMN);
 	nx_widget_show (view);

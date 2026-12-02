@@ -278,7 +278,10 @@ palette_ui_css (GString *css)
 		" progressbar > trough > progress, levelbar block.filled"
 		" { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color;"
 		" border-color: @theme_selected_bg_color; background-image: none; }\n"
-		"button.destructive-action { background-image: none; }\n"
+		"button.destructive-action { background-image: none; background-color: #c01c28; color: white;"
+		" border-color: #a51d2d; }\n"
+		"button.destructive-action:hover { background-color: #d42a35; }\n"
+		"button.destructive-action:active { background-color: #a51d2d; }\n"
 		/* check boxes and radios */
 		"check, radio { background-color: @theme_base_color; background-image: none;"
 		" border-color: @borders; box-shadow: none; color: @theme_selected_fg_color; }\n"
@@ -303,7 +306,16 @@ palette_ui_css (GString *css)
 		" { background-color: @theme_bg_color; color: @theme_fg_color; border-color: @borders;"
 		" background-image: none; }\n"
 		/* separators, frames, tabs, scrollbars */
-		"separator, paned > separator { background-color: @borders; }\n"
+		"separator { background-color: @borders; }\n"
+		/* a pane divider is 1px plus an 8px grab area reaching into the
+		   next pane (the theme's negative margin + padding): only the line
+		   is drawn, as a 1px image like Adwaita, or the grab area shows as
+		   a grey strip wherever that pane has no background of its own */
+		"paned > separator { background-color: transparent; background-image: image(@borders);"
+		" background-size: 1px 1px; }\n"
+		"paned.horizontal > separator { background-repeat: repeat-y; }\n"
+		"paned.horizontal > separator:dir(rtl) { background-position: right; }\n"
+		"paned.vertical > separator { background-repeat: repeat-x; }\n"
 		"frame > border, .frame { border-color: @borders; }\n"
 		"notebook > header { border-color: @borders; }\n"
 		"notebook > header > tabs > tab { color: @insensitive_fg_color; }\n"

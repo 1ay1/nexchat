@@ -972,10 +972,35 @@ nx_menu_use_global_menubar (GtkApplication *app)
 	macos_global_app = app;
 }
 
+/* Entries of the window's menu bar that a Mac's menu bar leaves out: the
+   application menu has About and Settings… (they run these items'
+   actions), and the global menu bar can't be hidden. "Menu/Item", English
+   (the "name" each top-level menu records, and the untranslated label). */
+static const char *const macos_skip[][2] = {
+	{ "_Help", "_About" },
+	{ "S_ettings", "_Preferences" },
+	{ "_View", "_Menu Bar" },
+};
+
+static gboolean
+macos_skipped (const char *menu, const char *label)
+{
+	guint i;
+
+	if (!menu || !label)
+		return FALSE;
+	for (i = 0; i < G_N_ELEMENTS (macos_skip); i++)
+		if (!strcmp (menu, g_dgettext (NULL, macos_skip[i][0]))
+			&& !strcmp (label, g_dgettext (NULL, macos_skip[i][1])))
+			return TRUE;
+	return FALSE;
+}
+
 /* items start..end-1 of src (end < 0: to the end), actions renamed nx. ->
-   app., submenus and sections copied too */
+   app., submenus and sections copied too; in_menu: the top-level menu's
+   label (NULL: src is the bar), for leaving out macos_skip */
 static GMenuModel *
-macos_copy_range (GMenuModel *src, int start, int end)
+macos_copy_range_in (GMenuModel *src, int start, int end, const char *in_menu, gboolean skip)
 {
 	GMenu *dst = g_menu_new ();
 	int i, n = g_menu_model_get_n_items (src);
@@ -987,6 +1012,15 @@ macos_copy_range (GMenuModel *src, int start, int end)
 		GMenuItem *mi = g_menu_item_new_from_model (src, i);
 		GMenuModel *sub;
 		char *action = NULL;
+		char *label = NULL;
+
+		g_menu_item_get_attribute (mi, G_MENU_ATTRIBUTE_LABEL, "s", &label);
+		if (skip && in_menu && macos_skipped (in_menu, label))
+		{
+			g_free (label);
+			g_object_unref (mi);
+			continue;
+		}
 
 		if (g_menu_item_get_attribute (mi, G_MENU_ATTRIBUTE_ACTION, "s", &action) &&
 			 g_str_has_prefix (action, "nx."))
@@ -1001,29 +1035,38 @@ macos_copy_range (GMenuModel *src, int start, int end)
 		g_free (action);
 		if ((sub = g_menu_item_get_link (mi, G_MENU_LINK_SUBMENU)))
 		{
-			GMenuModel *c = macos_copy_range (sub, 0, -1);
+			/* a top-level menu passes its label down; deeper ones keep it */
+			GMenuModel *c = macos_copy_range_in (sub, 0, -1, in_menu ? in_menu : label, skip);
 			g_menu_item_set_submenu (mi, c);
 			g_object_unref (c);
 			g_object_unref (sub);
 		}
 		if ((sub = g_menu_item_get_link (mi, G_MENU_LINK_SECTION)))
 		{
-			GMenuModel *c = macos_copy_range (sub, 0, -1);
+			GMenuModel *c = macos_copy_range_in (sub, 0, -1, in_menu, skip);
 			g_menu_item_set_section (mi, c);
 			g_object_unref (c);
 			g_object_unref (sub);
 		}
+		g_free (label);
 		g_menu_append_item (dst, mi);
 		g_object_unref (mi);
 	}
 	return G_MENU_MODEL (dst);
 }
 
+static GMenuModel *
+macos_copy_range (GMenuModel *src, int start, int end)
+{
+	return macos_copy_range_in (src, start, end, NULL, FALSE);
+}
+
 /* platform-macos.m: put the items of the bar's first menu ("nexchat")
    into the application menu GTK made, and wire its About, Settings and Quit
    to Help > About, Settings > Preferences and nexchat > Quit. bar is the
-   whole bar with app. actions. */
-void macos_merge_app_menu (GtkApplication *app, GMenuModel *bar);
+   bar GTK shows, full the whole one (with those three), both with app.
+   actions. */
+void macos_merge_app_menu (GtkApplication *app, GMenuModel *bar, GMenuModel *full);
 
 /* GTK always puts its application menu first in the menu bar, titled with
    the app's name. The bar's own first menu, "nexchat" (HexChat's "HexChat"
@@ -1083,9 +1126,13 @@ nx_menu_bar_export_macos (nx_menu *m)
 	   and AppKit throws (NSRangeException on detaching a tab) */
 	if (!gtk_application_get_menubar (app))
 	{
-		model = macos_copy_range (G_MENU_MODEL (m->model), 0, -1);
+		/* the whole bar for finding About/Preferences/Quit's actions, the
+		   bar without the entries a Mac leaves out for showing */
+		GMenuModel *full = macos_copy_range (G_MENU_MODEL (m->model), 0, -1);
+		model = macos_copy_range_in (G_MENU_MODEL (m->model), 0, -1, NULL, TRUE);
 		gtk_application_set_menubar (app, model);
-		macos_merge_app_menu (app, model);
+		macos_merge_app_menu (app, model, full);
+		g_object_unref (full);
 		g_object_unref (model);
 	}
 	gtk_widget_set_visible (m->bar_widget, FALSE);

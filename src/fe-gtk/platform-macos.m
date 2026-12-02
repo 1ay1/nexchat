@@ -21,6 +21,117 @@
 #include <gtk/gtk.h>
 
 #include "platform-macos.h"
+#include "gtkcompat.h"
+
+/* draw img into a size x size (points) square at scale, fitted and
+   centred (never enlarged past scale, so a symbol stays its own size);
+   tint: fill its shape with this colour (a symbol is a mask). The result
+   carries its logical size. */
+static GdkPixbuf *
+image_to_pixbuf (NSImage *img, int size, int scale, NSColor *tint, gboolean grow)
+{
+	NSBitmapImageRep *rep;
+	NSSize ss = [img size];
+	int px = size * scale, y;
+	GdkPixbuf *pix;
+	guchar *dst;
+
+	if (ss.width <= 0 || ss.height <= 0)
+		return NULL;
+	rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:px pixelsHigh:px
+											  bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+											 colorSpaceName:NSDeviceRGBColorSpace
+												bytesPerRow:px * 4 bitsPerPixel:32];
+	/* premultiplied: AppKit can't draw into a straight-alpha bitmap */
+	if (![NSGraphicsContext graphicsContextWithBitmapImageRep:rep])
+		return NULL;
+	[NSGraphicsContext saveGraphicsState];
+	[NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
+	[[NSGraphicsContext currentContext] setImageInterpolation:NSImageInterpolationHigh];
+	{
+		CGFloat k = MIN (px / ss.width, px / ss.height);
+		NSRect r;
+
+		if (!grow)
+			k = MIN (k, scale);
+		r = NSMakeRect ((px - ss.width * k) / 2, (px - ss.height * k) / 2, ss.width * k, ss.height * k);
+		[img drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0];
+		if (tint)
+		{
+			[tint set];
+			NSRectFillUsingOperation (NSMakeRect (0, 0, px, px), NSCompositingOperationSourceIn);
+		}
+	}
+	[NSGraphicsContext restoreGraphicsState];
+
+	pix = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, px, px);
+	dst = gdk_pixbuf_get_pixels (pix);
+	for (y = 0; y < px; y++)
+	{
+		const guchar *s = [rep bitmapData] + y * [rep bytesPerRow];
+		guchar *d = dst + y * gdk_pixbuf_get_rowstride (pix);
+		int x;
+
+		for (x = 0; x < px * 4; x += 4)
+		{
+			guint a = s[x + 3];
+			d[x] = a ? (s[x] * 255 + a / 2) / a : 0;
+			d[x + 1] = a ? (s[x + 1] * 255 + a / 2) / a : 0;
+			d[x + 2] = a ? (s[x + 2] * 255 + a / 2) / a : 0;
+			d[x + 3] = a;
+		}
+	}
+	nx_pixbuf_set_logical_size (pix, size);
+	return pix;
+}
+
+GdkPixbuf *
+macos_symbol_pixbuf (const char *name, int size, int scale)
+{
+	@autoreleasepool
+	{
+		NSImage *sym;
+		NSImageSymbolConfiguration *conf;
+
+		if (@available (macOS 11.0, *))
+			sym = [NSImage imageWithSystemSymbolName:[NSString stringWithUTF8String:name]
+							accessibilityDescription:nil];
+		else
+			return NULL;
+		if (!sym)
+			return NULL;
+		/* the size a sidebar uses for a 16pt row icon, a medium weight */
+		conf = [NSImageSymbolConfiguration configurationWithPointSize:size * 0.8
+														 weight:NSFontWeightMedium
+														  scale:NSImageSymbolScaleMedium];
+		return image_to_pixbuf ([sym imageWithSymbolConfiguration:conf], size, scale,
+								[NSColor systemGrayColor], FALSE);
+	}
+}
+
+char *
+macos_os_name (void)
+{
+	NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
+
+	return v.patchVersion ? g_strdup_printf ("macOS %ld.%ld.%ld", (long) v.majorVersion, (long) v.minorVersion,
+											  (long) v.patchVersion)
+						  : g_strdup_printf ("macOS %ld.%ld", (long) v.majorVersion, (long) v.minorVersion);
+}
+
+GdkPixbuf *
+macos_app_icon_pixbuf (int size, int scale)
+{
+	@autoreleasepool
+	{
+		NSImage *icon = [NSApp applicationIconImage];
+
+		/* outside the .app it's the generic one: keep ours (NULL) */
+		if (!icon || ![[[NSBundle mainBundle] bundlePath] hasSuffix:@".app"])
+			return NULL;
+		return image_to_pixbuf (icon, size, scale, nil, TRUE);
+	}
+}
 
 /* Cocoa's y grows upward from the bottom of the main screen; the rest
    of nexchat (and gui_win_top) counts down from the top */
@@ -237,7 +348,7 @@ is_quit (NSMenuItem *it)
    first when connected). GTK's items keep their own tracking of the
    actions, so shortcuts, sensitivity and the Detach/Close labels work. */
 void
-macos_merge_app_menu (GtkApplication *app, GMenuModel *bar)
+macos_merge_app_menu (GtkApplication *app, GMenuModel *bar, GMenuModel *full)
 {
 	NSMenu *main_menu = [NSApp mainMenu];
 	NSMenu *app_menu, *ours;
@@ -255,8 +366,10 @@ macos_merge_app_menu (GtkApplication *app, GMenuModel *bar)
 		g_clear_object (&first);
 		return;
 	}
-	about = find_action (bar, "About");
-	prefs = find_action (bar, "Preferences");
+	/* About and Preferences aren't in the bar shown (the application menu
+	   has them): their actions come from the whole one */
+	about = find_action (full ? full : bar, "About");
+	prefs = find_action (full ? full : bar, "Preferences");
 	quit = find_action (first, "Quit");
 	g_object_unref (first);
 
@@ -289,6 +402,11 @@ macos_merge_app_menu (GtkApplication *app, GMenuModel *bar)
 		[app_menu insertItem:it atIndex:at++];
 	}
 	[main_menu removeItemAtIndex:1];
+
+	/* the Help menu is the system's: it gets the search field */
+	for (NSMenuItem *top in [main_menu itemArray])
+		if ([top submenu] && [[top title] isEqualToString:@"Help"])
+			[NSApp setHelpMenu:[top submenu]];
 
 	g_free (about);
 	g_free (prefs);

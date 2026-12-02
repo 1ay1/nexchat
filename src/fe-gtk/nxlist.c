@@ -944,7 +944,7 @@ cell_refresh (cell *c)
 		{
 			GdkTexture *t = nx_texture_new_for_pixbuf (pix);
 			gtk_image_set_from_paintable (GTK_IMAGE (c->icon), GDK_PAINTABLE (t));
-			gtk_image_set_pixel_size (GTK_IMAGE (c->icon), gdk_pixbuf_get_width (pix));
+			gtk_image_set_pixel_size (GTK_IMAGE (c->icon), nx_pixbuf_get_logical_size (pix));
 			g_object_unref (t);
 			gtk_widget_set_visible (c->icon, TRUE);
 		}

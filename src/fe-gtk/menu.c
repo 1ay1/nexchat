@@ -68,6 +68,9 @@
 #include "bncsetup.h"
 #include "bncwin.h"
 #include "servlistgui.h"
+#ifdef __APPLE__
+#include "platform-macos.h"
+#endif
 
 static GSList *submenu_list;
 
@@ -1840,11 +1843,23 @@ about_dialog_show (GtkWindow *parent, const char *comment, const char *license,
 	gtk_widget_set_margin_top (box, 5);
 	gtk_box_append (GTK_BOX (content), box);
 
-	logo = nx_texture_new_for_pixbuf (pix_hexchat);
-	img = gtk_image_new_from_paintable (GDK_PAINTABLE (logo));
-	g_object_unref (logo);
-	gtk_image_set_pixel_size (GTK_IMAGE (img), gdk_pixbuf_get_width (pix_hexchat));
-	gtk_box_append (GTK_BOX (box), img);
+	{
+		GdkPixbuf *pix = pix_hexchat;
+#ifdef __APPLE__
+		/* the Dock's icon drawn at 2x, not the 48px PNG scaled up */
+		GdkPixbuf *sharp = macos_app_icon_pixbuf (gdk_pixbuf_get_width (pix_hexchat), 2);
+		if (sharp)
+			pix = sharp;
+#endif
+		logo = nx_texture_new_for_pixbuf (pix);
+		img = gtk_image_new_from_paintable (GDK_PAINTABLE (logo));
+		g_object_unref (logo);
+		gtk_image_set_pixel_size (GTK_IMAGE (img), nx_pixbuf_get_logical_size (pix));
+		gtk_box_append (GTK_BOX (box), img);
+#ifdef __APPLE__
+		g_clear_object (&sharp);
+#endif
+	}
 
 	s = g_markup_printf_escaped ("<span weight=\"bold\">%s</span>", _(DISPLAY_NAME));
 	gtk_box_append (GTK_BOX (box), about_label (s, NULL));
@@ -1916,6 +1931,19 @@ about_dialog_show (GtkWindow *parent, const char *comment, const char *license,
 	gtk_widget_grab_focus (b);
 }
 
+#ifdef __APPLE__
+/* "macOS 27.2", once */
+static const char *
+about_os_name (void)
+{
+	static char *s;
+
+	if (!s)
+		s = macos_os_name ();
+	return s;
+}
+#endif
+
 static void
 menu_about (GtkWidget *wid, gpointer sess)
 {
@@ -1940,7 +1968,13 @@ menu_about (GtkWidget *wid, gpointer sess)
 				(portable_mode () ? "Yes" : "No"),
 				get_cpu_arch (),
 #endif
+#ifdef __APPLE__
+				/* "macOS 27.2", what the Mac calls itself, not the kernel's
+				   "Darwin 27.2.0" (CTCP VERSION keeps that) */
+				about_os_name ());
+#else
 				get_sys_str (0));
+#endif
 
 	about_dialog_show (GTK_WINDOW (parent_window), comment, license,
 		"\302\251 1998-2010 Peter \305\275elezn\303\275\n\302\251 2009-2014 Berke Viktor\nBased on HexChat");

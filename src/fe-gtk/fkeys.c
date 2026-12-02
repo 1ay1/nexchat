@@ -528,14 +528,34 @@ get_store (void)
 	return nx_view_get_store (g_object_get_data (G_OBJECT (key_dialog), "view"));
 }
 
+/* the action's help under the list: a wrapping label (it was a chat text
+   box, which scrolled to its end and showed only the last lines of the
+   longer ones). \002 in the help text toggles bold, as it did there. */
 static void
-key_dialog_print_text (GtkXText *xtext, char *text)
+key_dialog_print_text (GtkWidget *label, const char *text)
 {
-	unsigned int old = prefs.hex_stamp_text;
-	prefs.hex_stamp_text = 0;	/* temporarily disable stamps */
-	gtk_xtext_clear (GTK_XTEXT (xtext)->buffer, 0);
-	PrintTextRaw (GTK_XTEXT (xtext)->buffer, text, 0, 0);
-	prefs.hex_stamp_text = old;
+	GString *m = g_string_new (NULL);
+	gboolean bold = FALSE;
+	const char *p;
+
+	for (p = text; *p; p++)
+	{
+		if (*p == '\002')
+		{
+			g_string_append (m, bold ? "</b>" : "<b>");
+			bold = !bold;
+		}
+		else
+		{
+			char *e = g_markup_escape_text (p, 1);
+			g_string_append (m, e);
+			g_free (e);
+		}
+	}
+	if (bold)
+		g_string_append (m, "</b>");
+	gtk_label_set_markup (GTK_LABEL (label), m->str);
+	g_string_free (m, TRUE);
 }
 
 static void
@@ -560,10 +580,10 @@ key_dialog_set_key (nx_row *row, guint accel_key, GdkModifierType accel_mods, gp
 static void
 key_dialog_action_edited (nx_row *row, const char *actiontext, gpointer data)
 {
-	GtkXText *xtext = GTK_XTEXT (g_object_get_data (G_OBJECT (key_dialog), "xtext"));
+	GtkWidget *help = g_object_get_data (G_OBJECT (key_dialog), "help");
 
 	nx_row_set (row, ACTION_COLUMN, actiontext, -1);
-	key_dialog_print_text (xtext, key_actions[key_get_action_from_string ((char *) actiontext)].help);
+	key_dialog_print_text (help, key_actions[key_get_action_from_string ((char *) actiontext)].help);
 }
 
 static void
@@ -612,23 +632,23 @@ static void
 key_dialog_selection_changed (GtkWidget *view, gpointer userdata)
 {
 	nx_row *row = nx_view_get_selected (view);
-	GtkXText *xtext;
+	GtkWidget *help;
 	const char *actiontext;
 	int action;
 
 	if (!row)
 		return;
 
-	xtext = GTK_XTEXT (g_object_get_data (G_OBJECT (key_dialog), "xtext"));
+	help = g_object_get_data (G_OBJECT (key_dialog), "help");
 	actiontext = nx_row_peek_string (row, ACTION_COLUMN);
 
 	if (actiontext)
 	{
 		action = key_get_action_from_string ((char *) actiontext);
-		key_dialog_print_text (xtext, key_actions[action].help);
+		key_dialog_print_text (help, key_actions[action].help);
 	}
 	else
-		key_dialog_print_text (xtext, _("Select a row to get help information on its Action."));
+		key_dialog_print_text (help, _("Select a row to get help information on its Action."));
 }
 
 static void
@@ -809,7 +829,7 @@ void
 key_dialog_show (void)
 {
 	GtkWidget *vbox, *box;
-	GtkWidget *view, *xtext;
+	GtkWidget *view, *help;
 	char buf[128];
 
 	if (key_dialog)
@@ -823,12 +843,22 @@ key_dialog_show (void)
 									NULL, 600, 360, &vbox, 0);
 
 	view = key_dialog_treeview_new (vbox);
-	xtext = gtk_xtext_new (colors, 0);
-	nx_box_pack_start (vbox, xtext, FALSE, TRUE, 2);
-	gtk_xtext_set_font (GTK_XTEXT (xtext), prefs.hex_text_font);
+	help = gtk_label_new (NULL);
+	gtk_label_set_wrap (GTK_LABEL (help), TRUE);
+	gtk_label_set_xalign (GTK_LABEL (help), 0);
+	gtk_label_set_yalign (GTK_LABEL (help), 0);
+	gtk_label_set_selectable (GTK_LABEL (help), TRUE);
+	/* room for the longest help (five lines at this width) so the dialog
+	   doesn't jump as you move between rows */
+	gtk_widget_set_size_request (help, -1, 90);
+	gtk_widget_set_margin_start (help, 8);
+	gtk_widget_set_margin_end (help, 8);
+	gtk_widget_set_margin_top (help, 6);
+	key_dialog_print_text (help, _("Select a row to get help information on its Action."));
+	nx_box_pack_start (vbox, help, FALSE, TRUE, 2);
 
 	g_object_set_data (G_OBJECT (key_dialog), "view", view);
-	g_object_set_data (G_OBJECT (key_dialog), "xtext", xtext);
+	g_object_set_data (G_OBJECT (key_dialog), "help", help);
 
 	box = nx_button_box_new (GTK_ORIENTATION_HORIZONTAL, NX_BUTTONBOX_SPREAD);
 		nx_box_pack_start (vbox, box, FALSE, FALSE, 2);

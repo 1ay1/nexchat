@@ -533,7 +533,7 @@ banlist_clear (GtkWidget * wid, banlist_info *banl)
 	char *q = g_strdup_printf (_("Are you sure you want to remove all listed items in %s?"),
 									  banl->sess->channel);
 
-	dialog = nx_message_dialog_new (NULL, FALSE, NX_MSG_QUESTION, NX_BUTTONS_OK_CANCEL, FALSE, q);
+	dialog = nx_confirm_dialog_new (NULL, FALSE, q, _("_Remove All"));
 	g_free (q);
 
 	g_signal_connect (G_OBJECT (dialog), "response",
@@ -662,22 +662,18 @@ banlist_treeview_new (GtkWidget *box, banlist_info *banl)
 	nx_on_click (view, banlist_button_pressed, NULL);
 
 	col = nx_view_add_column (view, _("Type"), NX_COL_TEXT, TYPE_COLUMN);
-	nx_col_set_title_align (col, 0.5);
 	nx_col_set_sort_column (col, TYPE_COLUMN);
 
 	col = nx_view_add_column (view, _("Mask"), NX_COL_TEXT, MASK_COLUMN);
-	nx_col_set_title_align (col, 0.5);
 	nx_col_set_min_width (col, 100);
 	nx_col_set_sort_column (col, MASK_COLUMN);
 	nx_col_set_resizable (col, TRUE);
 
 	col = nx_view_add_column (view, _("From"), NX_COL_TEXT, FROM_COLUMN);
-	nx_col_set_title_align (col, 0.5);
 	nx_col_set_sort_column (col, FROM_COLUMN);
 	nx_col_set_resizable (col, TRUE);
 
 	col = nx_view_add_column (view, _("Date"), NX_COL_TEXT, DATE_COLUMN);
-	nx_col_set_title_align (col, 0.5);
 	nx_col_set_sort_func (col, banlist_date_sort, NULL);
 	nx_col_set_resizable (col, TRUE);
 

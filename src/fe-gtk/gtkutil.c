@@ -606,10 +606,95 @@ gtkutil_stock_icon_name (const char *stock_id)
 	return i >= 0 ? stock_table[i].icon : stock_id;
 }
 
+/* Where the icon theme has no icon by the stock's name (GTK4 on macOS and
+   Windows has only GTK's own symbolic set, and freedesktop themes have
+   dropped document-new, edit-redo, help-about, ...), the nearest one GTK
+   always has. Without it GTK draws its "image missing" placeholder. */
+static const struct
+{
+	const char *icon;
+	const char *fallback;
+} icon_fallback[] = {
+	{ "help-about", "dialog-information-symbolic" },
+	{ "help-contents", "dialog-question-symbolic" },
+	{ "document-new", "list-add-symbolic" },
+	{ "document-revert", "view-refresh-symbolic" },
+	{ "go-jump", "go-next-symbolic" },
+	{ "network-idle", "network-server-symbolic" },
+	{ "gtk-index", "view-list-symbolic" },
+	{ "gtk-preferences", "emblem-system-symbolic" },
+	{ "gtk-apply", "object-select-symbolic" },
+	{ "gtk-ok", "object-select-symbolic" },
+	{ "gtk-yes", "object-select-symbolic" },
+	{ "gtk-no", "window-close-symbolic" },
+	{ "gtk-cancel", "window-close-symbolic" },
+	{ "application-exit", "window-close-symbolic" },
+};
+
+static gboolean
+icon_exists (GtkIconTheme *theme, const char *name)
+{
+	char *sym;
+	gboolean ok;
+
+	if (gtk_icon_theme_has_icon (theme, name))
+		return TRUE;
+	/* GTK finds a symbolic icon for a plain name it doesn't have */
+	sym = g_strconcat (name, "-symbolic", NULL);
+	ok = gtk_icon_theme_has_icon (theme, sym);
+	g_free (sym);
+	return ok;
+}
+
+/* the icon to show for a stock id on this display: its own, a stand-in,
+   or NULL (show none) */
+static const char *
+stock_icon_resolved (const char *stock_id)
+{
+	GdkDisplay *d = gdk_display_get_default ();
+	GtkIconTheme *theme;
+	const char *name = gtkutil_stock_icon_name (stock_id);
+	guint i;
+
+	if (!name || !d)
+		return name;
+	theme = gtk_icon_theme_get_for_display (d);
+	if (icon_exists (theme, name))
+		return name;
+	for (i = 0; i < G_N_ELEMENTS (icon_fallback); i++)
+		if (strcmp (icon_fallback[i].icon, name) == 0 && icon_exists (theme, icon_fallback[i].fallback))
+			return icon_fallback[i].fallback;
+	return NULL;
+}
+
 GtkWidget *
 gtkutil_image_new_from_stock (const char *stock_id, nx_icon_size size)
 {
-	return nx_image_new_from_icon_name (gtkutil_stock_icon_name (stock_id), size);
+	const char *name = stock_icon_resolved (stock_id);
+	GtkWidget *img;
+
+	if (name)
+		return nx_image_new_from_icon_name (name, size);
+	/* nothing to show: an empty image, not the placeholder */
+	img = gtk_image_new ();
+	gtk_image_set_pixel_size (GTK_IMAGE (img), size);
+	return img;
+}
+
+/* a push button with a label: GTK3 put the stock icon beside it. Mac push
+   buttons are text only, and so are they here; elsewhere the icon, if
+   there's one to show. */
+static void
+stock_button_image (GtkWidget *button, const char *stock_id, nx_icon_size size)
+{
+#ifdef __APPLE__
+	(void) button;
+	(void) stock_id;
+	(void) size;
+#else
+	if (stock_icon_resolved (stock_id))
+		nx_button_set_image (button, gtkutil_image_new_from_stock (stock_id, size));
+#endif
 }
 
 const char *
@@ -628,8 +713,7 @@ GtkWidget *
 gtkutil_button_new_from_stock (const char *stock_id)
 {
 	GtkWidget *button = gtk_button_new_with_mnemonic (gtkutil_stock_label (stock_id));
-	nx_button_set_image (button,
-								 gtkutil_image_new_from_stock (stock_id, NX_ICON_BUTTON));
+	stock_button_image (button, stock_id, NX_ICON_BUTTON);
 	return button;
 }
 
@@ -1125,7 +1209,7 @@ gtkutil_button (GtkWidget *box, char *stock, char *tip, void *callback,
 	{
 		gtk_button_set_label (GTK_BUTTON (wid), labeltext);
 		gtk_button_set_use_underline (GTK_BUTTON (wid), TRUE);
-		nx_button_set_image (wid, gtkutil_image_new_from_stock (stock, NX_ICON_MENU));
+		stock_button_image (wid, stock, NX_ICON_MENU);
 		if (box)
 			gtkutil_container_add (GTK_WIDGET (box), wid);
 	}

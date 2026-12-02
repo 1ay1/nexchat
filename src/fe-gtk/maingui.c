@@ -1319,10 +1319,10 @@ mg_tab_close (session *sess)
 				i++;
 		}
 		{
-			char *q = g_strdup_printf (_("This server still has %d channels or dialogs associated with it. "
-												  "Close them all?"), i);
-			dialog = nx_message_dialog_new (GTK_WINDOW (parent_window), FALSE,
-													  NX_MSG_WARNING, NX_BUTTONS_OK_CANCEL, FALSE, q);
+			char *q = g_strdup_printf (g_dngettext (GETTEXT_PACKAGE,
+				"This server still has %d channel or dialog open. Close it too?",
+				"This server still has %d channels or dialogs open. Close them all?", i), i);
+			dialog = nx_confirm_dialog_new (GTK_WINDOW (parent_window), FALSE, q, _("Close _All"));
 			g_free (q);
 		}
 		g_signal_connect (G_OBJECT (dialog), "response",

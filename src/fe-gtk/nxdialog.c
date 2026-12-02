@@ -116,6 +116,27 @@ button_clicked (GtkWidget *b, NxDialog *d)
 	nx_dialog_response (d, GPOINTER_TO_INT (g_object_get_data (G_OBJECT (b), "nx-response")));
 }
 
+static gboolean
+is_affirmative (int response_id)
+{
+	return response_id == NX_RESPONSE_OK || response_id == NX_RESPONSE_ACCEPT
+		|| response_id == NX_RESPONSE_YES || response_id == NX_RESPONSE_APPLY;
+}
+
+static void
+set_default (NxDialog *d, GtkWidget *b)
+{
+	GtkWidget *c;
+
+	/* one highlighted button: the one Return presses, in the accent colour
+	   like a Mac's default button */
+	for (c = gtk_widget_get_first_child (d->action); c; c = gtk_widget_get_next_sibling (c))
+		gtk_widget_remove_css_class (c, "suggested-action");
+	gtk_window_set_default_widget (GTK_WINDOW (d), b);
+	if (b && GTK_IS_BUTTON (b))
+		gtk_widget_add_css_class (b, "suggested-action");
+}
+
 void
 nx_dialog_add_action_widget (NxDialog *d, GtkWidget *child, int response_id)
 {
@@ -131,7 +152,11 @@ nx_dialog_add_action_widget (NxDialog *d, GtkWidget *child, int response_id)
 	else
 		gtk_box_append (GTK_BOX (d->action), child);
 	if (response_id == d->default_response)
-		gtk_window_set_default_widget (GTK_WINDOW (d), child);
+		set_default (d, child);
+	/* no default picked: the OK/Accept/Yes button is, so Return confirms */
+	else if (d->default_response == NX_RESPONSE_NONE && is_affirmative (response_id)
+			 && GTK_IS_BUTTON (child) && !gtk_window_get_default_widget (GTK_WINDOW (d)))
+		set_default (d, child);
 }
 
 GtkWidget *
@@ -157,7 +182,7 @@ nx_dialog_set_default_response (NxDialog *d, int response_id)
 	d->default_response = response_id;
 	for (c = gtk_widget_get_first_child (d->action); c; c = gtk_widget_get_next_sibling (c))
 		if (GPOINTER_TO_INT (g_object_get_data (G_OBJECT (c), "nx-response")) == response_id)
-			gtk_window_set_default_widget (GTK_WINDOW (d), c);
+			set_default (d, c);
 }
 
 /* ---- message dialog ---- */
@@ -194,6 +219,16 @@ nx_message_dialog_new (GtkWindow *parent, gboolean modal, nx_msg_type type,
 	gtk_widget_set_margin_bottom (label, 30);
 	gtk_box_append (GTK_BOX (d->content), label);
 
+#ifdef __APPLE__
+	/* a Mac alert: the buttons at the right, each as wide as its label
+	   (at least 85px), with room round them; not a full-width bar */
+	gtk_widget_set_margin_start (d->action, 14);
+	gtk_widget_set_margin_end (d->action, 14);
+	gtk_widget_set_margin_bottom (d->action, 14);
+	gtk_box_set_spacing (GTK_BOX (d->action), 8);
+	gtk_widget_set_margin_bottom (label, 18);
+	gtk_widget_set_margin_top (label, 18);
+#else
 	/* and its buttons fill the bottom row in equal parts, 2px in */
 	gtk_widget_set_halign (d->action, GTK_ALIGN_FILL);
 	gtk_box_set_homogeneous (GTK_BOX (d->action), TRUE);
@@ -202,6 +237,7 @@ nx_message_dialog_new (GtkWindow *parent, gboolean modal, nx_msg_type type,
 	gtk_widget_set_margin_end (d->action, 2);
 	gtk_widget_set_margin_top (d->action, 0);
 	gtk_widget_set_margin_bottom (d->action, 2);
+#endif
 	gtk_widget_add_css_class (d->action, "message-buttons");
 
 	switch (buttons)
@@ -222,6 +258,24 @@ nx_message_dialog_new (GtkWindow *parent, gboolean modal, nx_msg_type type,
 	default:
 		break;
 	}
+	return GTK_WIDGET (d);
+}
+
+GtkWidget *
+nx_confirm_dialog_new (GtkWindow *parent, gboolean modal, const char *text, const char *action)
+{
+	NxDialog *d = NX_DIALOG (nx_message_dialog_new (parent, modal, NX_MSG_QUESTION, NX_BUTTONS_NONE,
+													  FALSE, text));
+	GtkWidget *cancel, *act;
+
+	cancel = nx_dialog_add_button (d, g_dgettext ("gtk30", "_Cancel"), NX_RESPONSE_CANCEL);
+	act = gtk_button_new_with_mnemonic (action);
+	gtk_widget_add_css_class (act, "destructive-action");
+	/* added after the default is settled, so the affirmative rule leaves
+	   Cancel as the default */
+	nx_dialog_set_default_response (d, NX_RESPONSE_CANCEL);
+	nx_dialog_add_action_widget (d, act, NX_RESPONSE_OK);
+	gtk_widget_remove_css_class (cancel, "suggested-action");
 	return GTK_WIDGET (d);
 }
 

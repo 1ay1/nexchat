@@ -761,8 +761,7 @@ servlist_deletenet_cb (GtkWidget *item, ircnet *net)
 		return;
 	{
 		char *q = g_strdup_printf (_("Really remove network \"%s\" and all its servers?"), net->name);
-		dialog = nx_message_dialog_new (GTK_WINDOW (serverlist_win), TRUE, NX_MSG_QUESTION,
-												  NX_BUTTONS_OK_CANCEL, FALSE, q);
+		dialog = nx_confirm_dialog_new (GTK_WINDOW (serverlist_win), TRUE, q, _("_Remove"));
 		g_free (q);
 	}
 	g_signal_connect (dialog, "response",
@@ -2115,7 +2114,11 @@ servlist_open_networks (void)
 						nx_store_n_rows (nx_view_get_store (networks_tree), NULL),
 						r ? nx_row_peek_string (r, 0) : "none");
 	}
-	nx_widget_make_default (button_close);
+	/* Return connects to the selected network, as the window's main action
+	   (HexChat had Close as the default: Return closed the window). The
+	   classes make it look like one on every scheme. */
+	nx_widget_make_default (button_connect);
+	gtk_widget_add_css_class (button_connect, "suggested-action");
 	return servlist;
 }
 

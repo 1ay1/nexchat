@@ -63,6 +63,13 @@ void nx_on_focus_in (GtkWidget *w, nx_focus_cb cb, gpointer userdata);
 void nx_on_release (GtkWidget *w, nx_click_cb cb, gpointer userdata);
 void nx_on_motion (GtkWidget *w, nx_motion_cb cb, gpointer userdata);
 
+/* macOS: Control-click is the secondary click (context menus), as in every
+   Mac app and GTK's own widgets (gdk_event_triggers_context_menu), so the
+   click hooks above report it as button 3 without Control, unless this
+   returns FALSE (set by the app: Control is its "open URL" modifier).
+   Ignored elsewhere. */
+extern gboolean (*nx_ctrl_click_is_secondary) (void);
+
 /* The event currently being handled, as a GdkEvent*, for the few callers
    that still need one (menu popups positioned at the pointer). NULL
    outside a handler. */

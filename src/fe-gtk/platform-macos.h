@@ -37,6 +37,15 @@ void macos_text_colors (GdkRGBA out[4]);
 gboolean macos_window_get_position (void *nswindow, int *x, int *y);
 void macos_window_move (void *nswindow, int x, int y);
 void macos_window_place (void *nswindow, void *parent, int how);
+/* the SF Symbol NAME as a size x size icon (points), drawn at scale, in the
+   system's secondary label grey; it carries its logical size
+   (nx_pixbuf_get_logical_size). NULL if the system hasn't that symbol. */
+GdkPixbuf *macos_symbol_pixbuf (const char *name, int size, int scale);
+/* the application's icon (the Dock's: nexchat.icns in the bundle) as a
+   size x size pixbuf drawn at scale, carrying its logical size */
+GdkPixbuf *macos_app_icon_pixbuf (int size, int scale);
+/* "macOS 27.2" (or "macOS 15.4.1"), for the About window */
+char *macos_os_name (void);
 
 /* macos-app.m: how a Mac app behaves (see the file's comment) */
 typedef struct

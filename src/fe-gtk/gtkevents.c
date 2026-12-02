@@ -18,6 +18,7 @@ typedef struct
 	gpointer cb;
 	gpointer userdata;
 	guint button;		/* GTK4 release: button seen at drag-begin */
+	gboolean ctrl_click;	/* ...and it was a Control-click made button 3 */
 	gpointer userdata2;
 } hook;
 
@@ -28,6 +29,7 @@ hook_new (gpointer cb, gpointer userdata)
 	h->cb = cb;
 	h->userdata = userdata;
 	h->button = 0;
+	h->ctrl_click = FALSE;
 	h->userdata2 = NULL;
 	return h;
 }
@@ -43,6 +45,25 @@ hook_free (gpointer h, GClosure *c)
 
 static GdkEvent *cur_event;
 static GtkWidget *cur_widget;
+
+gboolean (*nx_ctrl_click_is_secondary) (void);
+
+/* a Control-click on macOS: TRUE, and the button is now the secondary one */
+static gboolean
+ctrl_click (guint *button, GdkModifierType state)
+{
+#ifdef __APPLE__
+	if (*button == GDK_BUTTON_PRIMARY && (state & GDK_CONTROL_MASK) && !(state & GDK_META_MASK)
+		&& (!nx_ctrl_click_is_secondary || nx_ctrl_click_is_secondary ()))
+	{
+		*button = GDK_BUTTON_SECONDARY;
+		return TRUE;
+	}
+#endif
+	(void) button;
+	(void) state;
+	return FALSE;
+}
 
 GdkEvent *
 nx_current_event (void)
@@ -65,6 +86,8 @@ click_pressed (GtkGestureClick *g, int n_press, double x, double y, hook *h)
 	GdkModifierType state = gtk_event_controller_get_current_event_state (ec);
 	gboolean stop;
 
+	if (ctrl_click (&button, state))
+		state &= ~GDK_CONTROL_MASK;
 	cur_event = gtk_event_controller_get_current_event (ec);
 	cur_widget = w;
 	stop = ((nx_click_cb) h->cb) (w, button, n_press, x, y, state, h->userdata);
@@ -242,7 +265,10 @@ nx_on_focus_in (GtkWidget *w, nx_focus_cb cb, gpointer userdata)
 static void
 drag_begin (GtkGestureDrag *g, double x, double y, hook *h)
 {
+	GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (g));
+
 	h->button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (g));
+	h->ctrl_click = ctrl_click (&h->button, state);
 }
 
 static void
@@ -250,13 +276,18 @@ drag_end (GtkGestureDrag *g, double ox, double oy, hook *h)
 {
 	GtkEventController *ec = GTK_EVENT_CONTROLLER (g);
 	GtkWidget *w = gtk_event_controller_get_widget (ec);
+	GdkModifierType state = gtk_event_controller_get_current_event_state (ec);
 	double sx = 0, sy = 0;
 
+	/* the release of a Control-click is button 3's, whatever Control is
+	   doing by now */
+	if (h->ctrl_click)
+		state &= ~GDK_CONTROL_MASK;
 	gtk_gesture_drag_get_start_point (g, &sx, &sy);
 	cur_event = gtk_event_controller_get_current_event (ec);
 	cur_widget = w;
 	((nx_click_cb) h->cb) (w, h->button, 1, sx + ox, sy + oy,
-								  gtk_event_controller_get_current_event_state (ec), h->userdata);
+								  state, h->userdata);
 	cur_event = NULL;
 	cur_widget = NULL;
 }

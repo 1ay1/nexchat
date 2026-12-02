@@ -57,6 +57,12 @@ typedef enum { NX_MSG_INFO, NX_MSG_WARNING, NX_MSG_QUESTION, NX_MSG_ERROR } nx_m
 typedef enum { NX_BUTTONS_NONE, NX_BUTTONS_OK, NX_BUTTONS_CLOSE, NX_BUTTONS_OK_CANCEL } nx_msg_buttons;
 GtkWidget *nx_message_dialog_new (GtkWindow *parent, gboolean modal, nx_msg_type type,
 											 nx_msg_buttons buttons, gboolean markup, const char *text);
+/* a confirmation for something that can't be undone: Cancel and a button
+   named for what it does ("Remove", "Close All"), drawn as destructive.
+   Answers NX_RESPONSE_OK / NX_RESPONSE_CANCEL like NX_BUTTONS_OK_CANCEL;
+   Return is Cancel, as in a Mac app's destructive alert. */
+GtkWidget *nx_confirm_dialog_new (GtkWindow *parent, gboolean modal, const char *text,
+											 const char *action);
 
 #define NX_DIALOG_CAST(d) NX_DIALOG (d)
 

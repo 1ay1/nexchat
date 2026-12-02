@@ -419,6 +419,19 @@ nx_texture_new_for_pixbuf (GdkPixbuf *pix)
 	return g_object_ref (t);
 }
 
+/* A pixbuf drawn at 2x or 3x for a HiDPI screen says how big it is in
+   points (nx-logical-size); others are as big as their pixels. GTK4 draws
+   a texture at its pixel size unless told otherwise, which made such an
+   icon twice as big instead of twice as sharp. */
+#define nx_pixbuf_set_logical_size(pix, size) \
+	g_object_set_data (G_OBJECT (pix), "nx-logical-size", GINT_TO_POINTER (size))
+static inline int
+nx_pixbuf_get_logical_size (GdkPixbuf *pix)
+{
+	int s = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (pix), "nx-logical-size"));
+	return s > 0 ? s : gdk_pixbuf_get_width (pix);
+}
+
 /* the pixbuf an image shows: we keep it on the image ourselves */
 static inline void
 nx_image_set_from_pixbuf (GtkWidget *img, GdkPixbuf *pix)
@@ -429,6 +442,8 @@ nx_image_set_from_pixbuf (GtkWidget *img, GdkPixbuf *pix)
 	{
 		GdkTexture *t = nx_texture_new_for_pixbuf (pix);
 		gtk_image_set_from_paintable (GTK_IMAGE (img), GDK_PAINTABLE (t));
+		if (g_object_get_data (G_OBJECT (pix), "nx-logical-size"))
+			gtk_image_set_pixel_size (GTK_IMAGE (img), nx_pixbuf_get_logical_size (pix));
 		g_object_unref (t);
 	}
 	else

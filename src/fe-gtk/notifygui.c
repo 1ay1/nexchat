@@ -106,7 +106,6 @@ notify_treeview_new (GtkWidget *box)
 		col = nx_view_add_column (view, _(titles[i]), NX_COL_TEXT, i);
 		/* each row's colour: online or offline */
 		nx_col_bind (col, NX_BIND_FOREGROUND, COLOUR_COLUMN);
-		nx_col_set_title_align (col, 0.5);
 		if (i == 0)
 			nx_col_set_expand (col, TRUE);
 	}

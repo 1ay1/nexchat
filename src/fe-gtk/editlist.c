@@ -247,13 +247,15 @@ editlist_treeview_new (GtkWidget *box, char *title1, char *title2)
 	
 	nx_on_key (view, editlist_keypress, NULL);
 
-	col = nx_view_add_column (view, title1, NX_COL_TEXT, NAME_COLUMN);
+	/* the lists opened without titles (user commands, URL handlers, buttons,
+	   CTCP replies) had an empty header row: say what the columns are */
+	col = nx_view_add_column (view, title1 ? title1 : _("Name"), NX_COL_TEXT, NAME_COLUMN);
 	nx_col_set_editable (col, TRUE);
 	nx_col_on_edited (col, editlist_edited, GINT_TO_POINTER (NAME_COLUMN));
 	nx_col_set_resizable (col, TRUE);
 	nx_col_set_min_width (col, 100);
 
-	col = nx_view_add_column (view, title2, NX_COL_TEXT, CMD_COLUMN);
+	col = nx_view_add_column (view, title2 ? title2 : _("Command"), NX_COL_TEXT, CMD_COLUMN);
 	nx_col_set_editable (col, TRUE);
 	nx_col_on_edited (col, editlist_edited, GINT_TO_POINTER (CMD_COLUMN));
 

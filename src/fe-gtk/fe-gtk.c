@@ -820,7 +820,28 @@ fe_apply_css (void)
 			"check:checked, radio:checked, check:indeterminate, radio:indeterminate"
 			" { background-color: @theme_base_color; color: @theme_text_color; border-color: alpha(@theme_text_color, 0.7); }\n"
 			"checkbutton:hover > check, checkbutton:hover > radio { border-color: @theme_selected_bg_color; }\n"
-			"check:disabled, radio:disabled { opacity: 0.5; }\n";
+			"check:disabled, radio:disabled { opacity: 0.5; }\n"
+			/* a destructive button ("Remove", "Close All") says so in red */
+			"button.destructive-action, button.destructive-action:hover"
+			" { background-color: #c01c28; color: white; border-color: #a51d2d; background-image: none; }\n"
+			"button.destructive-action:hover { background-color: #d42a35; }\n"
+#ifdef __APPLE__
+			/* a Mac's default button (the one Return presses) is filled with the
+			   accent, not outlined; an outline was easy to miss */
+			"button.default, button.suggested-action { background-color: @theme_selected_bg_color;"
+			" color: @theme_selected_fg_color; border-color: @theme_selected_bg_color; box-shadow: none;"
+			" background-image: none; }\n"
+			"button.default:hover, button.suggested-action:hover"
+			" { background-image: linear-gradient(alpha(white, 0.1), alpha(white, 0.1)); }\n"
+			"button.default:active, button.suggested-action:active"
+			" { background-image: linear-gradient(alpha(black, 0.12), alpha(black, 0.12)); }\n"
+			"button.default:backdrop, button.suggested-action:backdrop"
+			" { background-color: @theme_bg_color; color: @theme_fg_color; border-color: @borders; }\n"
+			/* the channel tree's grey symbols go white on the selected row, like
+			   a Finder or Mail sidebar */
+			"#hexchat-tree row:selected image { -gtk-icon-filter: brightness(3); }\n"
+#endif
+			;
 
 		if (!classic_provider)
 		{
@@ -920,6 +941,15 @@ fe_mac_open_url (const char *url)
 	cmd = g_strdup_printf ("URL %s", url);
 	handle_command (current_sess, cmd, FALSE);
 	g_free (cmd);
+}
+
+/* Control-click opens the context menu, as everywhere on a Mac, unless
+   Control is what you set to hold for opening links (gui_url_mod: 4 is
+   Control in its Shift 1 / Alt 8 / Control 4 mask) */
+static gboolean
+fe_mac_ctrl_click_menu (void)
+{
+	return !(prefs.hex_gui_url_mod & 4);
 }
 
 /* screen locked or the Mac going to sleep: away on every network where
@@ -1070,6 +1100,7 @@ fe_init (void)
 	g_timeout_add_seconds (2, fe_scheme_poll, NULL);
 #endif
 #ifdef __APPLE__
+	nx_ctrl_click_is_secondary = fe_mac_ctrl_click_menu;
 	{
 		static const macos_app_hooks h = {
 			fe_mac_reopen, fe_mac_open_url, fe_mac_activated,

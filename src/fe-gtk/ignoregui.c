@@ -161,8 +161,9 @@ ignore_treeview_new (GtkWidget *box)
 			nx_col_set_min_width (col, 272);
 			nx_col_set_expand (col, TRUE);
 		}
-		/* centre titles */
-		nx_col_set_title_align (col, 0.5);
+		/* centre the titles over the check boxes; the mask's sits over its text */
+		if (col_id > 0)
+			nx_col_set_title_align (col, 0.5);
 	}
 	nx_view_set_search_column (view, MASK_COLUMN);
 	
@@ -252,8 +253,8 @@ ignore_clear_entry_clicked (GtkWidget * wid)
 {
 	GtkWidget *dialog;
 
-	dialog = nx_message_dialog_new (NULL, FALSE, NX_MSG_QUESTION, NX_BUTTONS_OK_CANCEL, FALSE,
-					_("Are you sure you want to remove all ignores?"));
+	dialog = nx_confirm_dialog_new (NULL, FALSE, _("Are you sure you want to remove all ignores?"),
+											  _("_Remove All"));
 	g_signal_connect (G_OBJECT (dialog), "response",
 							G_CALLBACK (ignore_clear_cb), NULL);
 	nx_window_set_position_mouse (dialog);

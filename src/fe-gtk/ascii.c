@@ -122,7 +122,7 @@ ascii_open (void)
 	int i, len;
 	const unsigned char *table_pos;
 	char name[8];
-	GtkWidget *frame, *label, *but, *hbox = NULL, *vbox, *win;
+	GtkWidget *label, *but, *hbox = NULL, *vbox, *win;
 
 	win = mg_create_generic_tab ("charmap", _("Character Chart"), TRUE, TRUE,
 										  NULL, NULL, 0, 0, &vbox, NULL);
@@ -162,11 +162,15 @@ ascii_open (void)
 		table_pos += len;
 	}
 
-	frame = gtk_frame_new ("");
-	gtkutil_container_add (GTK_WIDGET (hbox), frame);
-	gtkutil_container_add (GTK_WIDGET (frame), label);
+	/* the hovered character's name and code, on a line of its own under the
+	   grid (GTK2 put it in a titled frame at the end of the last row, which
+	   made that row taller than the rest) */
+	gtk_label_set_xalign (GTK_LABEL (label), 0);
+	gtk_widget_add_css_class (label, "dim-label");
+	gtk_widget_set_margin_top (label, 6);
+	gtk_label_set_text (GTK_LABEL (label), " ");
+	gtkutil_container_add (GTK_WIDGET (vbox), label);
 	nx_widget_show (label);
-	nx_widget_show (frame);
 
 	nx_widget_show (win);
 }
