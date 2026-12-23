@@ -348,7 +348,12 @@ private:
 
 #if defined(_WIN32)
 
-// spellcheck.h, the parts used (the layouts are the SDK's)
+}  // namespace
+
+// spellcheck.h, the parts used (the layouts are the SDK's). Not in the
+// anonymous namespace: what implements them is in Windows, and GCC, told that
+// no other file can, finds nothing to call and calls address 0.
+namespace win {
 enum CORRECTIVE_ACTION_ { CA_NONE = 0, CA_GET_SUGGESTIONS = 1, CA_REPLACE = 2, CA_DELETE = 3 };
 
 struct ISpellingError_ : IUnknown {
@@ -374,6 +379,13 @@ struct ISpellCheckerFactory_ : IUnknown {
     virtual HRESULT STDMETHODCALLTYPE IsSupported(LPCWSTR languageTag, BOOL* value) = 0;
     virtual HRESULT STDMETHODCALLTYPE CreateSpellChecker(LPCWSTR languageTag, ISpellChecker_** value) = 0;
 };
+
+}  // namespace win
+
+namespace {
+
+using namespace win;
+
 constexpr GUID clsid_factory{0x7ab36653, 0x1796, 0x484b, {0xbd, 0xfa, 0xe7, 0x4f, 0x1d, 0xb7, 0xc1, 0xdc}};
 constexpr GUID iid_factory{0x8e018a9d, 0x2415, 0x4677, {0xbf, 0x08, 0x79, 0x4e, 0xa6, 0x1f, 0x94, 0xbb}};
 
