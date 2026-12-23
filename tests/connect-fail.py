@@ -6,11 +6,13 @@ macOS only: there a limit of 1 process stops fork() but not threads; on
 Linux it stops both, and as root neither.
 usage: tests/connect-fail.py path/to/nexchat-text
 """
-import os, resource, subprocess, sys, tempfile, time
+import os, subprocess, sys, tempfile, time
 
 if sys.platform != "darwin" or os.getuid() == 0:
     print("connect-fail: skipped (macOS, not root)")
     sys.exit(77)
+
+import resource    # Windows has none
 
 cfg = tempfile.mkdtemp()
 open(os.path.join(cfg, "hexchat.conf"), "w").write("gui_slist_skip = 1\nirc_nick1 = me\n")

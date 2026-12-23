@@ -17,7 +17,15 @@ ircd=$!
 i=0; while [ ! -s "$tmp/port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 
 fail=0
-NEXCHAT_SELFTEST=1 "$bin" -a -n -d "$tmp/cfg" "irc://127.0.0.1:-$(cat "$tmp/port")/#nexchat" || fail=1
+set -- "$bin" -a -n -d "$tmp/cfg" "irc://127.0.0.1:-$(cat "$tmp/port")/#nexchat"
+export NEXCHAT_SELFTEST=1
+code=0
+"$@" || { code=$?; fail=1; }
+# it crashed: again in gdb, where there is one, for where
+if [ $code -ge 128 ] && command -v gdb > /dev/null; then
+	echo "--- crashed ($code); again in gdb"
+	gdb -batch -ex 'set pagination off' -ex run -ex 'bt 40' -ex 'info registers' -ex 'x/3i $pc' --args "$@" 2>&1 | tail -n 90 || true
+fi
 
 # what the server saw is what was typed
 for want in 'PRIVMSG #nexchat :hello from the gui' 'PRIVMSG #nexchat :one' 'PRIVMSG #nexchat :two' 'PRIVMSG #nexchat :fix the' '^QUIT'; do

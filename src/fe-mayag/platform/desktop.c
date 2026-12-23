@@ -127,7 +127,12 @@ nx_ui_bell (void)
 #elif defined(WIN32)
 	MessageBeep (MB_OK);
 #else
-	nx_sound_play ("/usr/share/sounds/freedesktop/stereo/bell.oga");
+	/* not every system has the sounds: then there's no beep, and that's no
+	   reason for an error window */
+	const char *bell = "/usr/share/sounds/freedesktop/stereo/bell.oga";
+
+	if (g_file_test (bell, G_FILE_TEST_EXISTS))
+		nx_sound_play (bell);
 #endif
 }
 

@@ -42,6 +42,7 @@ jobs:
             mingw-w64-ucrt-x86_64-luajit
             mingw-w64-ucrt-x86_64-gettext
             mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-gdb
 
       - name: Configure
         run: >-
