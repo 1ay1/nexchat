@@ -723,7 +723,10 @@ find_net (bnc_state *s, const char *id)
 	return NULL;
 }
 
-/* message-tag style "a=b;c=d", values escaped like tags */
+/* message-tag style "a=b;c=d", values escaped like tags. Any server can send
+   these, and names end up in the Network List, its file and the window: a
+   control character (a newline above all, which would start a line of its
+   own in servlist.conf) becomes a space. */
 static void
 apply_attrs (bnc_network *n, const char *attrs)
 {
@@ -735,6 +738,7 @@ apply_attrs (bnc_network *n, const char *attrs)
 		char *k = kv[i], *v = strchr (k, '=');
 		GString *val = g_string_new (NULL);
 		const char *p;
+		gsize j;
 
 		if (v)
 			*v++ = 0;
@@ -755,6 +759,9 @@ apply_attrs (bnc_network *n, const char *attrs)
 			default: g_string_append_c (val, *p); break;
 			}
 		}
+		for (j = 0; j < val->len; j++)
+			if (g_ascii_iscntrl (val->str[j]))
+				val->str[j] = ' ';
 #define SET(field) do { g_free (n->field); n->field = val->len ? g_strdup (val->str) : NULL; } while (0)
 		if (!strcmp (k, "name")) SET (name);
 		else if (!strcmp (k, "host")) SET (host);

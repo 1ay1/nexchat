@@ -3,7 +3,7 @@
 cross-building the Windows port on Linux with llvm-mingw.
 
 usage: tests/win/msys2-sysroot.py DEST pkg [pkg ...]
-       e.g. DEST=~/.cache/nexchat-win  gtk4 openssl libxml2
+       e.g. DEST=~/.cache/nexchat-win  glib2 openssl
 Packages are named without the mingw-w64-ucrt-x86_64- prefix. The files
 end up under DEST/ucrt64 (bin, include, lib, share).
 """

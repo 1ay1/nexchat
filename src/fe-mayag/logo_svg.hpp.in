@@ -1,0 +1,10 @@
+#pragma once
+// logo_svg.hpp: generated from data/icons/nexchat.svg; edit that.
+
+#include <string_view>
+
+namespace ircpp::ui {
+
+inline constexpr std::string_view logo_svg = R"nexchat_svg(@NEXCHAT_LOGO_SVG@)nexchat_svg";
+
+}  // namespace ircpp::ui

@@ -8,7 +8,7 @@
  */
 
 /* What a bouncer is, without a window (bncprobe.c): the login probe, what
-   this computer has, and the address parser. Used by fe-gtk's Stay online
+   this computer has, and the address parser. Used by the GUI's Bouncers window
    windows and the TUI's, so both find out the same things the same way. */
 
 #ifndef NEXCHAT_BNCPROBE_H
@@ -26,13 +26,18 @@ typedef struct
 	char *networks;	/* ZNC: its network names, comma separated */
 	gboolean cert_untrusted;	/* TLS, but the certificate wouldn't be trusted */
 	char *cert_why;	/* why, in plain words */
+	gboolean need_trust;	/* it's a bouncer (seen), but the password wasn't sent
+								   because of the certificate: ask, then probe again
+								   with trust. kind and error are NULL */
 } bnc_probe_result;
 
 typedef void (*bnc_probe_cb) (bnc_probe_result *r, gpointer data);
 /* one connection, CAP LS, PASS/NICK/USER: what is it, is the login right.
+   With a certificate that can't be trusted the password is sent only if
+   trust says the user vouched for it; without, it stops after CAP LS.
    Runs in a thread; cb is called on the main loop. */
-void bncsetup_probe (const char *host, int port, gboolean tls, const char *user,
-							const char *pass, bnc_probe_cb cb, gpointer data);
+void bncsetup_probe (const char *host, int port, gboolean tls, gboolean trust,
+							const char *user, const char *pass, bnc_probe_cb cb, gpointer data);
 void bnc_probe_result_free (bnc_probe_result *r);
 
 /* "host", "host:port", "host:+port", "ircs://host:port", "irc://host" */

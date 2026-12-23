@@ -1,6 +1,6 @@
 # Coming from HexChat
 
-nexchat is HexChat 2.16.2 moved to GTK4. Menus, dialogs, keys, text events
+nexchat is HexChat 2.16.2 with its windows drawn by mayag instead of GTK2. Menus, dialogs, keys, text events
 and config files are the same. This page is what you need to know when you
 switch.
 
@@ -40,19 +40,18 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 
 ## What's different
 
-These come from GTK4 or the platform and couldn't be kept exactly:
-
-- **Scrollbar arrows**: GTK4 scrollbars have none, so the chat view's has none.
-- **Window position on Wayland**: the compositor places windows. Size is still
-  remembered; position is remembered on X11, Windows and macOS.
-- **Taskbar flashing on Wayland**: it asks the compositor to mark the window
-  urgent. Whether that shows is up to the desktop.
-- **Menus** are GTK4 popovers, styled to look like the old menus (square, 1px
-  border, check boxes, mnemonics).
-- **Font and color pickers** are GTK4's: a searchable font list with a preview,
-  and a color editor with a hex field. They save the same values as before.
-- **Striped rows** in lists like DCC or Ignore are up to the theme, and the
-  default theme doesn't stripe.
+- **Wayland**: on Linux the window needs a Wayland compositor. The compositor
+  places it, so its position isn't remembered.
+- **Themes**: nexchat starts in Clearlooks, HexChat's own look. Preferences >
+  Theme has the others. Each theme is light and dark.
+- **Files**: the Mac has its usual file chooser. On Linux and Windows you type
+  the path for now.
+- **Tray icon**: nexchat's, with an envelope for messages and a ! for you.
+  On Linux it has its menu, but can't hide the window. On a Mac it's in the
+  menu bar.
+- **No window of its own** for each tab yet.
+- **Screen readers** can't read the window yet. The
+  terminal UI (`nexchat --tui`) works with your terminal's.
 
 ## What's new
 
@@ -61,9 +60,26 @@ are off until you turn them on.
 
 - **Light and dark**: colors follow the system's light/dark mode. Colors you
   picked yourself stay as they are.
-- **Color schemes** (Preferences > Colors): around 800, including Native (your
-  system's text colors) and light/dark pairs like Solarized, Gruvbox and
-  Catppuccin.
+- **Easier reading**: someone who says several things in a row is named once,
+  joins and parts are quieter, and lines that mention you are tinted. Point at
+  a line for its name and time. HexChat's plain rows are Preferences >
+  Appearance > Group messages off, and its tight spacing is Display lists in
+  compact mode.
+- **Your place is kept**: scrolled up, the line you're reading stays put when
+  the window changes size, history loads or old lines go. "New" marks where you
+  left, also when you were in another program, and a button takes you to the
+  first unread line or back to the latest.
+- **Find** (Ctrl+F) counts what it found and highlights all of it as you type.
+  Return goes to the older one, Shift+Return to the newer.
+- **A paste never sends itself.** Its lines wait in the input box, which grows
+  to show them. Return sends them, and asks first when there are many.
+  Shift+Return adds a line, and Undo works.
+- **You see what's on its way**: a line the server doesn't have yet is faint,
+  and says so if it takes a moment. A long paste says how many lines are left,
+  and Stop doesn't send the rest.
+- **Replies and menus in the chat**: point at a message for its Reply button,
+  where the server supports replies; right-click a name for that person's menu,
+  or a message to copy it.
 - **Cursor style**: line, thick bar, block, underline or hollow box, blinking
   or not.
 - **Command list**: typing `/` shows the commands with what they do and an

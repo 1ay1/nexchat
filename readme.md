@@ -9,7 +9,7 @@
 
 nexchat is an IRC client for Linux, BSD, Windows and macOS. It's a continuation of [HexChat](https://github.com/hexchat/hexchat), which was archived in 2024.
 
-That's the whole idea: the same HexChat you know, with the same layout, menus, dialogs and keybindings, moved onto a current toolkit (GTK4) and kept working. Nothing is redesigned for its own sake. See [ROADMAP.md](ROADMAP.md) for the plan and [docs/ux-reference](docs/ux-reference) for the screenshots every change is checked against.
+That's the whole idea: the same HexChat you know, with the same layout, menus, dialogs and keybindings, with its windows drawn by [mayag](https://github.com/1ay1/mayag) on the GPU (Metal on macOS, Vulkan on Linux, Direct3D on Windows), and kept working. Nothing is redesigned for its own sake. See [ROADMAP.md](ROADMAP.md) for the plan and [docs/ux-reference](docs/ux-reference) for the screenshots every change is checked against.
 
 Coming from HexChat:
 - On first start, nexchat copies `~/.config/hexchat` (or `%APPDATA%\HexChat`) to `~/.config/nexchat`. Your HexChat folder is left as it is.
@@ -52,12 +52,15 @@ Or download by hand from the [Releases page](https://github.com/1ay1/nexchat/rel
 ## Building
 
 ```sh
+git submodule update --init
 meson setup build
 ninja -C build
 meson test -C build   # needs -Dtext-frontend=true for the smoke tests
 ```
 
-On macOS (Homebrew: `brew install meson gtk4 openssl@3`), `ninja -C build app` also makes a self-contained `build/nexchat.app` you can drag to Applications.
+The graphical interface is C++26: it needs GCC 16 or clang 22. On macOS that's Homebrew's clang (`brew install meson llvm glib openssl@3`, then `CXX=$(brew --prefix llvm)/bin/clang++ meson setup build`). Without such a compiler, `-Dgui=disabled` builds the terminal UI alone. On Linux the window needs Wayland.
+
+On macOS, `ninja -C build app` also makes a self-contained `build/nexchat.app` you can drag to Applications.
 
 On Arch, `packaging/arch/nexchat-git` builds the latest master (`makepkg -si` in that folder). It installs next to HexChat without conflicts.
 
@@ -71,7 +74,7 @@ git tag v0.1.0 && git push origin v0.1.0
 
 `.github/workflows/release.yml` builds every package (`osx/make-dmg.sh`, `win32/package.sh` for the installer and the portable zip, the Flatpak and a source tarball) and publishes them as a GitHub Release with checksums.
 
-The screenshot above is regenerated with `tests/ux/readme-shot.sh build/src/fe-gtk/nexchat docs/screenshots`, against a fake IRC server; nobody's real chat is in it.
+`NEXCHAT_SHOT=out.png build/src/nexchat/nexchat ...` draws the window into a file instead of opening it.
 
 ---
 

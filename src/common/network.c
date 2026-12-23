@@ -34,6 +34,13 @@
 #define WANTDNS
 #include "inet.h"
 
+#ifndef WIN32
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <netinet/tcp.h>
+#endif
+
 #define NETWORK_PRIVATE
 #include "network.h"
 
@@ -51,6 +58,9 @@ net_set_socket_options (int sok)
 	setsockopt (sok, SOL_SOCKET, SO_REUSEADDR, (char *) &sw, sizeof (sw));
 	sw = 1;
 	setsockopt (sok, SOL_SOCKET, SO_KEEPALIVE, (char *) &sw, sizeof (sw));
+	/* a line goes out at once, not when the one before has been acknowledged */
+	sw = 1;
+	setsockopt (sok, IPPROTO_TCP, TCP_NODELAY, (char *) &sw, sizeof (sw));
 }
 
 char *
@@ -130,19 +140,16 @@ net_resolve (netstore * ns, char *hostname, int port, char **real_host)
 
 /* the only thing making this interface unclean, this shitty sok4, sok6 business */
 
+#ifdef WIN32
+
 int
 net_connect (netstore * ns, int sok4, int sok6, int *sok_return)
 {
-	struct addrinfo *res, *res0;
+	struct addrinfo *res;
 	int error = -1;
 
-	res0 = ns->ip6_hostent;
-
-	for (res = res0; res; res = res->ai_next)
+	for (res = ns->ip6_hostent; res; res = res->ai_next)
 	{
-/*		sok = socket (res->ai_family, res->ai_socktype, res->ai_protocol);
-		if (sok < 0)
-			continue;*/
 		switch (res->ai_family)
 		{
 		case AF_INET:
@@ -163,6 +170,172 @@ net_connect (netstore * ns, int sok4, int sok6, int *sok_return)
 
 	return error;
 }
+
+#else
+
+#define TRIES 16
+#define HEADSTART 1000		/* ms an address has before the next is tried too */
+#define GIVE_UP 60000
+
+/* A socket for one more address: a socket whose connect() failed can't be
+   used again (macOS: "already connected"). Bound as the first one is. */
+static int
+another_socket (int like, int family)
+{
+	struct sockaddr_storage a;
+	socklen_t len = sizeof (a);
+	int s = socket (family, SOCK_STREAM, IPPROTO_TCP);
+
+	if (s == -1)
+		return -1;
+	net_set_socket_options (s);
+	if (!getsockname (like, (struct sockaddr *) &a, &len) && a.ss_family == family)
+	{
+		if (family == AF_INET)
+			((struct sockaddr_in *) &a)->sin_port = 0;
+		else
+			((struct sockaddr_in6 *) &a)->sin6_port = 0;
+		bind (s, (struct sockaddr *) &a, len);
+	}
+	return s;
+}
+
+/* The host's addresses in turn, the next one also when the last hasn't
+   answered for a second: an IPv6 that goes nowhere costs a second, not the
+   minute and more of a connect() that waits. Uses sok4 and sok6 first; any
+   other socket in *sok_return is one it made. */
+int
+net_connect (netstore * ns, int sok4, int sok6, int *sok_return)
+{
+	struct addrinfo *res = ns->ip6_hostent;
+	struct pollfd p[TRIES];
+	gboolean used4 = FALSE, used6 = FALSE;
+	int n = 0, open = 0, i, err = 0, won = -1;
+	const gint64 end = g_get_monotonic_time () + GIVE_UP * (gint64) 1000;
+
+	while (won == -1)
+	{
+		gint64 left = (end - g_get_monotonic_time ()) / 1000;
+
+		if (left <= 0)
+		{
+			err = ETIMEDOUT;
+			break;
+		}
+		if (res && n < TRIES)
+		{
+			gboolean v6 = res->ai_family == AF_INET6;
+			int sok = -1;
+
+			if (v6 || res->ai_family == AF_INET)
+			{
+				gboolean *used = v6 ? &used6 : &used4;
+				int first = v6 ? sok6 : sok4;
+				sok = *used ? another_socket (first, res->ai_family) : first;
+				*used = TRUE;
+			}
+			if (sok != -1)
+			{
+				set_nonblocking (sok);
+				if (!connect (sok, res->ai_addr, res->ai_addrlen))
+					won = sok;
+				else if (errno == EINPROGRESS || errno == EINTR)
+				{
+					p[n].fd = sok;
+					p[n].events = POLLOUT;
+					p[n].revents = 0;
+					n++;
+					open++;
+				}
+				else
+					err = errno;
+			}
+			res = res->ai_next;
+			if (won != -1)
+				break;
+			if (!open)
+				continue;
+			left = MIN (left, HEADSTART);
+		}
+		else if (!open)
+			break;
+
+		if (poll (p, n, left) < 1)
+			continue;
+		for (i = 0; i < n && won == -1; i++)
+		{
+			int e = 0;
+			socklen_t len = sizeof (e);
+
+			if (p[i].fd == -1 || !p[i].revents)
+				continue;
+			if (getsockopt (p[i].fd, SOL_SOCKET, SO_ERROR, &e, &len))
+				e = errno;
+			if (!e)
+				won = p[i].fd;
+			else
+			{
+				err = e;
+				p[i].fd = -1;	/* poll() skips it */
+				open--;
+			}
+		}
+	}
+
+	/* the child ends soon, and its sockets with it: only the parent's are left */
+	if (won == -1)
+	{
+		errno = err ? err : ECONNREFUSED;
+		return -1;
+	}
+	set_blocking (won);
+	*sok_return = won;
+	return 0;
+}
+
+/* a socket to another process, over a socketpair() */
+int
+net_send_fd (int via, int fd)
+{
+	char byte = 0, room[CMSG_SPACE (sizeof (int))];
+	struct iovec io = { &byte, 1 };
+	struct msghdr m;
+	struct cmsghdr *c;
+
+	memset (&m, 0, sizeof (m));
+	memset (room, 0, sizeof (room));
+	m.msg_iov = &io;
+	m.msg_iovlen = 1;
+	m.msg_control = room;
+	m.msg_controllen = sizeof (room);
+	c = CMSG_FIRSTHDR (&m);
+	c->cmsg_level = SOL_SOCKET;
+	c->cmsg_type = SCM_RIGHTS;
+	c->cmsg_len = CMSG_LEN (sizeof (int));
+	memcpy (CMSG_DATA (c), &fd, sizeof (int));
+	return sendmsg (via, &m, 0) == 1;
+}
+
+int
+net_recv_fd (int via)
+{
+	char byte, room[CMSG_SPACE (sizeof (int))];
+	struct iovec io = { &byte, 1 };
+	struct msghdr m;
+	struct cmsghdr *c;
+	int fd = -1;
+
+	memset (&m, 0, sizeof (m));
+	m.msg_iov = &io;
+	m.msg_iovlen = 1;
+	m.msg_control = room;
+	m.msg_controllen = sizeof (room);
+	if (recvmsg (via, &m, 0) == 1 && (c = CMSG_FIRSTHDR (&m)) && c->cmsg_type == SCM_RIGHTS)
+		memcpy (&fd, CMSG_DATA (c), sizeof (int));
+	return fd;
+}
+
+#endif
 
 void
 net_bind (netstore * tobindto, int sok4, int sok6)

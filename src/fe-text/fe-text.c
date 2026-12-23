@@ -824,11 +824,11 @@ fe_userlist_hide (session * sess)
 {
 }
 void
-fe_lastlog (session *sess, session *lastlog_sess, char *sstr, gtk_xtext_search_flags flags)
+fe_lastlog (session *sess, session *lastlog_sess, char *sstr, search_flags flags)
 {
 }
 int
-fe_lastlog_append (session *sess, session *lastlog_sess, char *sstr, gtk_xtext_search_flags flags)
+fe_lastlog_append (session *sess, session *lastlog_sess, char *sstr, search_flags flags)
 {
 	return 0;
 }
@@ -847,6 +847,10 @@ fe_set_lag (server * serv, long lag)
 }
 void
 fe_set_throttle (server * serv)
+{
+}
+void
+fe_sending (struct session *sess)
 {
 }
 void

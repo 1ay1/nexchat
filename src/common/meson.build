@@ -17,6 +17,7 @@ common_sources = [
   'plugin-timer.c',
   'proto-irc.c',
   'scram.c',
+  'sending.c',
   'server.c',
   'sts.c',
   'batch.c',
@@ -38,7 +39,6 @@ common_sysinfo_deps = []
 
 common_deps = [
   libgio_dep,
-  libcanberra_dep,
 ] + global_deps
 
 common_includes = [
@@ -74,7 +74,6 @@ textevents = custom_target('textevents',
 # TODO:
 #   LOOKUPD
 #   SIGACTION
-#   HAVE_GTK_MAC
 
 if libssl_dep.found()
   common_sources += ['ssl.c', 'httpget.c']
@@ -116,7 +115,7 @@ hexchat_common_dep = declare_dependency(
   dependencies: libssl_dep.found() ? [libgio_dep, libssl_dep] : [libgio_dep],
 )
 
-# which person a few letters mean (no server, no GTK)
+# which person a few letters mean (no server, no UI)
 test('nickcomp', executable('nickcomp-test',
   sources: ['../../tests/nickcomp-test.c', 'nickcomp.c', 'rfccase.c'],
   include_directories: include_directories('.'),

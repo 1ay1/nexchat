@@ -38,6 +38,7 @@
 #include "notify.h"
 #include "plugin.h"
 #include "server.h"
+#include "sending.h"
 #include "text.h"
 #include "outbound.h"
 #include "util.h"
@@ -361,6 +362,7 @@ irc_user_whois (server *serv, char *nicks)
 static void
 irc_message (server *serv, char *channel, char *text)
 {
+	sending_add (serv, channel, text);
 	tcp_sendf (serv, "PRIVMSG %s :%s\r\n", channel, text);
 }
 
@@ -488,6 +490,8 @@ process_numeric (session * sess, int n,
 	/* a bouncer turning the login down: shown in the Bouncer window */
 	if ((n == 464 || n == 904) && !serv->end_of_motd)
 		bouncer_note_error (serv, _("The user name or password is wrong."));
+	else if (n == 401 || n == 404 || n == 477 || n == 489 || n == 531 || n == 716)
+		sending_refused (serv, word[4]);		/* it won't have what we said */
 	else if (n == 432 && !serv->end_of_motd)
 		bouncer_note_error (serv, _("The nick isn't allowed there."));
 
@@ -1405,6 +1409,8 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 						/* echo-message: a line we sent, as the server saw it */
 						if (serv->have_echo && !serv->p_cmp (nick, serv->nick))
 						{
+							if (!serv->line_is_history)
+								sending_echoed (is_channel (serv, to) ? find_channel (serv, to) : find_dialog (serv, to), text);
 							inbound_chanmsg (serv, NULL, to, nick, text, TRUE, FALSE, tags_data);
 							return;
 						}

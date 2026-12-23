@@ -6,6 +6,9 @@ name: Release
 #                nexchat-<v>-windows-x64-portable.zip
 #   Linux        nexchat-<v>-linux-x86_64.flatpak
 #   source       nexchat-<v>.tar.xz
+# Nothing is published unless the tests pass on Linux, macOS and Windows
+# (the same workflows every push to master runs). A test that fails by
+# chance: "Re-run failed jobs" on the run's page, no new tag needed.
 # Unsigned for now: macOS asks to confirm the first open (right-click >
 # Open), Windows SmartScreen says "unrecognized app" until the installer
 # has a reputation or a signing certificate.
@@ -32,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive    # meson dist puts git submodules (maya) in the tarball
+          submodules: true    # meson dist puts git submodules (third_party) in the tarball
       - id: v
         name: Version
         run: |
@@ -45,10 +48,10 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build libgtk-4-dev libssl-dev gettext desktop-file-utils appstream
+          sudo apt-get install -y meson ninja-build libglib2.0-dev libssl-dev gettext desktop-file-utils appstream
       - name: Source tarball
         run: |
-          meson setup build -Dplugin=false -Ddbus=disabled -Dtui=disabled
+          meson setup build -Dplugin=false -Ddbus=disabled -Dtui=disabled -Dgui=disabled
           meson dist -C build --no-tests --formats xztar
           mkdir -p dist
           cp build/meson-dist/*.tar.xz "dist/nexchat-${{ steps.v.outputs.version }}.tar.xz"
@@ -65,22 +68,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive    # subprojects/maya: nexchat-tui in the .app
+          submodules: true    # third_party: jaal, maya, mayag
       - name: Dependencies
-        run: brew install meson ninja pkg-config cmake openssl@3 gettext adwaita-icon-theme librsvg gdk-pixbuf glib pango cairo harfbuzz graphene libepoxy jpeg-turbo libpng libtiff sassc
-      # GTK with nexchat's fixes, built once per patch set
-      - uses: actions/cache@v4
-        id: gtk
-        with:
-          path: ~/.cache/nexchat-gtk
-          key: gtk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('osx/build-gtk.sh', 'osx/gtk-patches/*') }}
-      - name: GTK
-        if: steps.gtk.outputs.cache-hit != 'true'
-        run: sh osx/build-gtk.sh
+        run: brew install meson ninja pkg-config cmake openssl@3 gettext glib llvm
       - name: Build
         run: |
-          meson setup build -Ddbus=disabled -Dwith-perl=false -Dwith-python=false -Dwith-lua=false -Dtui=enabled \
-            "-Dpkg_config_path=$HOME/.cache/nexchat-gtk/lib/pkgconfig"
+          CXX=$(brew --prefix llvm)/bin/clang++ meson setup build --buildtype=release -Ddbus=disabled \
+            -Dwith-perl=false -Dwith-python=false -Dwith-lua=false -Dtui=enabled -Dgui=enabled
           ninja -C build
           ninja -C build app
           sh osx/check-app.sh build/nexchat.app
@@ -100,6 +94,8 @@ jobs:
       V: ${{ needs.source.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true    # third_party: jaal, mayag
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -108,11 +104,8 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkg-config
             mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-gtk4
-            mingw-w64-ucrt-x86_64-gtk-update-icon-cache
-            mingw-w64-ucrt-x86_64-adwaita-icon-theme
-            mingw-w64-ucrt-x86_64-librsvg
-            mingw-w64-ucrt-x86_64-enchant
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-glib2
             mingw-w64-ucrt-x86_64-luajit
             mingw-w64-ucrt-x86_64-python-cffi
             mingw-w64-ucrt-x86_64-gettext
@@ -121,7 +114,7 @@ jobs:
       - name: Build
         run: |
           meson setup build --prefix=/ucrt64 --buildtype=release \
-            -Ddbus=disabled -Dwith-upd=false -Dwith-perl=false
+            -Ddbus=disabled -Dwith-perl=false -Dgui=enabled
           ninja -C build
       - name: Inno Setup
         shell: pwsh
@@ -159,7 +152,7 @@ jobs:
     needs: source
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       # /var/lib/flatpak on its own volume (filled from the image): on some
       # runner hosts the overlay filesystem returns EXDEV when flatpak
       # updates the image's preinstalled SDK ("Invalid cross-device link")
@@ -178,8 +171,27 @@ jobs:
           name: flatpak
           path: '*.flatpak'
 
+  # after source: a tag that disagrees with meson.build stops there
+  test-linux:
+    needs: source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ubuntu-build.yml
+
+  test-macos:
+    needs: source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-build.yml
+
+  test-windows:
+    needs: source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/msys-build.yml
+
   release:
-    needs: [source, macos, windows, flatpak]
+    needs: [source, macos, windows, flatpak, test-linux, test-macos, test-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

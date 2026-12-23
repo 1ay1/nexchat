@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The TUI's Window menu tools against fake_ircd --demo, keys and mouse, the
-same windows as the GUI's (fe-gtk/urlgrab.c, mentions.c, plugingui.c,
+same windows as the GUI's (HexChat's urlgrab.c, mentions.c, plugingui.c,
 banlist.c):
 
   * URL Grabber lists the links seen in chat; Clear empties it
@@ -120,7 +120,8 @@ def main():
             button("Load...")
             check(t.wait_for("Select a Plugin or Script to load", 2), "Load... asks for a file (in addons/)")
             t.send(b"\x15", 0.2)               # ^U: clear the suggested dir
-            t.type(plugin + "\r", 1.0)
+            t.type(plugin, 0.6)    # as long as a paste, so it is one: Enter comes after it
+            t.type("\r", 1.0)
             check(t.wait_for("Checksum", 3), "the plugin loaded shows up in the list")
             p = t.find("Checksum")
             if p:

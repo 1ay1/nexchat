@@ -51,7 +51,7 @@ Name: irclinks; Description: "Open irc:// and ircs:// links with nexchat"; Group
 Source: "*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [InstallDelete]
-; an old install's plugins and loaders that this version no longer has
+; what an old install had and this one doesn't (gdk-pixbuf: GTK's, up to 0.3)
 Type: filesandordirs; Name: "{app}\lib\nexchat\plugins"
 Type: filesandordirs; Name: "{app}\lib\gdk-pixbuf-2.0"
 

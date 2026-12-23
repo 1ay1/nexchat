@@ -16,6 +16,17 @@ test('hostile-text', find_program('sh'),
   timeout: 60,
 )
 
+# a "bouncer" whose network names would add lines to servlist.conf
+test('hostile-bouncer', find_program('python3'),
+  args: [files('../../tests/hostile-bouncer.py'), hexchat_text],
+  timeout: 60,
+)
+
+test('connect-fail', find_program('python3'),
+  args: [files('../../tests/connect-fail.py'), hexchat_text],
+  timeout: 30,
+)
+
 test('smart-filter', find_program('sh'),
   args: [files('../../tests/smart-filter.sh'), hexchat_text],
   timeout: 60,
@@ -67,6 +78,12 @@ if libssl_dep.found() and find_program('openssl', required: false).found()
     args: [files('../../tests/sts.py'), hexchat_text],
     timeout: 60,
   )
+  if host_machine.system() != 'windows'
+    test('net-robust', find_program('python3'),
+      args: [files('../../tests/net-robust.py'), hexchat_text],
+      timeout: 90,
+    )
+  endif
 endif
 
 test('migrate-config', find_program('sh'),

@@ -2,7 +2,7 @@ appdir = join_paths(get_option('datadir'), 'applications')
 metainfodir = join_paths(get_option('datadir'), 'metainfo')
 desktop_utils = find_program('desktop-file-validate', required: false)
 
-if get_option('gtk-frontend')
+if is_variable('nexchat_gui')
   if get_option('install-appdata')
     hexchat_appdata = i18n.merge_file(
       input: 'io.github.nexchat.appdata.xml.in',
@@ -47,27 +47,6 @@ if get_option('gtk-frontend')
       args: [hexchat_desktop]
     )
   endif
-endif
-
-if get_option('theme-manager')
-  htm_desktop = i18n.merge_file(
-    input: 'io.github.nexchat.ThemeManager.desktop.in',
-    output: 'io.github.nexchat.ThemeManager.desktop',
-    po_dir: '../../po',
-    type: 'desktop',
-    install: true,
-    install_dir: appdir
-  )
-
-  if desktop_utils.found()
-    test('Validate io.github.nexchat.ThemeManager.desktop', desktop_utils,
-      args: [htm_desktop]
-    )
-  endif
-
-  install_data('io.github.nexchat.ThemeManager.xml',
-    install_dir: join_paths(get_option('datadir'), 'mime/packages')
-  )
 endif
 
 if get_option('plugin')

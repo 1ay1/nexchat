@@ -5,10 +5,6 @@ if host_machine.system() == 'windows'
     subdir('exec')
   endif
 
-  if get_option('with-upd')
-    subdir('upd')
-  endif
-
   if get_option('with-winamp')
     subdir('winamp')
   endif

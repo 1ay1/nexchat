@@ -110,16 +110,16 @@ def main():
             t.pump(0.2)
         check("héllo wörld" in t.input_line(), "/settext fills the input line")
         t.send(b"\r", 0.4)   # sent: the line is empty again
-        # typing a command replaces the line: both run later, from timers.
-        # Long enough that neither fires while the other is being typed (a
-        # slow runner types slowly too)
-        run("/timer 4 settext abcdef")
-        run("/timer 6 setcursor 2")
-        end = time.time() + 10
+        # typing a command replaces the line: all three run later, from timers.
+        # Long enough that none fires while another is being typed (a slow
+        # runner types slowly too); the last says the cursor has been set
+        run("/timer 8 settext abcdef")
+        run("/timer 10 setcursor 2")
+        run("/timer 10 echo CURSOR-IS-SET")
+        end = time.time() + 20
         while "abcdef" not in t.input_line() and time.time() < end:
             t.pump(0.2)
-        # then past the second timer
-        t.pump(3.0)
+        check(t.wait_for("CURSOR-IS-SET", 20), "timers run in the order they're due")
         t.type("X", 0.3)
         end = time.time() + 3
         while "X" not in t.input_line() and time.time() < end:

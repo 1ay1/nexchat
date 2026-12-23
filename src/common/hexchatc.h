@@ -56,6 +56,7 @@ session * lastact_getfirst (int (*filter) (session *sess));
 int is_session (session * sess);
 void session_free (session *killsess);
 void lag_check (void);
+void lag_watch (void);
 void hexchat_exit (void);
 void hexchat_exec (const char *cmd);
 

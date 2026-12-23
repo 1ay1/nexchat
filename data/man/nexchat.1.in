@@ -12,9 +12,6 @@ Show help options
 .TP
 \fB\-\-help\-all\fR
 Show all help options
-.TP
-\fB\-\-help\-gtk\fR
-Show GTK+ Options
 .SS "Application Options:"
 .TP
 \fB\-a\fR, \fB\-\-no\-auto\fR

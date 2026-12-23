@@ -590,8 +590,17 @@ word (GString *s, const char *w)
 
 /* run a soju service command as our user; its error, or NULL. With
    out, what it printed goes there */
+static char *admin_wait (const char *const *words, GString *out, int secs);
+
 static char *
 admin_out (const char *const *words, GString *out)
+{
+	return admin_wait (words, out, 10);
+}
+
+/* secs: how long it may take to answer (one that hangs mustn't hang us) */
+static char *
+admin_wait (const char *const *words, GString *out, int secs)
 {
 	char *path = file ("admin.sock"), *line, *res = NULL;
 	GSocketClient *c = g_socket_client_new ();
@@ -612,6 +621,7 @@ admin_out (const char *const *words, GString *out)
 	g_string_append (q, cmd->str);
 	g_string_append (q, "\r\n");
 
+	g_socket_client_set_timeout (c, secs);
 	conn = g_socket_client_connect (c, G_SOCKET_CONNECTABLE (a), NULL, &e);
 	if (!conn)
 	{
@@ -1062,7 +1072,7 @@ mybouncer_status (void)
 		g_string_free (res, TRUE);
 		return NULL;
 	}
-	e = admin_out (w, out);
+	e = admin_wait (w, out, 2);
 	g_free (e);
 	lines = g_strsplit (out->str, "\n", 0);
 	for (i = 0; lines[i]; i++)

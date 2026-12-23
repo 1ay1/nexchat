@@ -48,9 +48,6 @@
 #include <windows.h>
 #endif
 
-#ifdef USE_LIBCANBERRA
-#include <canberra.h>
-#endif
 
 const gchar* unicode_fallback_string = "\357\277\275"; /* The Unicode replacement character 0xFFFD */
 const gchar* arbitrary_encoding_fallback_string = "?";
@@ -61,10 +58,6 @@ struct pevt_stage1
 	char *data;
 	struct pevt_stage1 *next;
 };
-
-#ifdef USE_LIBCANBERRA
-static ca_context *ca_con;
-#endif
 
 #define SCROLLBACK_MAX 32000
 
@@ -106,9 +99,12 @@ scrollback_get_filename (session *sess)
 	return ret;
 }
 
+static void scrollback_flush (session *sess);
+
 void
 scrollback_close (session *sess)
 {
+	scrollback_flush (sess);
 	g_clear_object (&sess->scrollfile);
 }
 
@@ -120,7 +116,7 @@ scrollback_shrink (session *sess)
 	char *buf, *p;
 	gsize len;
 	gint offset, lines = 0;
-	const gint max_lines = MIN(prefs.hex_text_max_lines, SCROLLBACK_MAX);
+	const gint max_lines = prefs.hex_text_max_lines > 0 ? MIN(prefs.hex_text_max_lines, SCROLLBACK_MAX) : SCROLLBACK_MAX;
 
 	if (!g_file_load_contents (sess->scrollfile, NULL, &buf, &len, NULL, NULL))
 		return;
@@ -135,6 +131,12 @@ scrollback_shrink (session *sess)
 	}
 
 	offset = lines - max_lines;
+	if (offset <= 0)	/* somebody else made it shorter: nothing to drop */
+	{
+		sess->scrollwritten = lines;
+		g_free (buf);
+		return;
+	}
 
 	/* now just go back to where we want to start the file */
 	p = buf;
@@ -160,10 +162,54 @@ scrollback_shrink (session *sess)
 	g_free (buf);
 }
 
+/* Lines go to the file a moment later and together: opening it for each one
+   was most of the time a busy channel took. */
+#define SCROLLBACK_EVERY 500	/* ms */
+
+static int scrollback_tag;
+
+static void
+scrollback_flush (session *sess)
+{
+	GFileOutputStream *out;
+	GString *b = sess->scrollbuf;
+
+	if (!b)
+		return;
+	sess->scrollbuf = NULL;
+	if (sess->scrollfile)
+	{
+		/* Users can delete the folder after it's created... */
+		GFile *parent = g_file_get_parent (sess->scrollfile);
+		g_file_make_directory_with_parents (parent, NULL, NULL);
+		g_object_unref (parent);
+
+		if ((out = g_file_append_to (sess->scrollfile, G_FILE_CREATE_PRIVATE, NULL, NULL)))
+		{
+			g_output_stream_write_all (G_OUTPUT_STREAM (out), b->str, b->len, NULL, NULL, NULL);
+			g_object_unref (out);
+			if ((sess->scrollwritten > prefs.hex_text_max_lines && prefs.hex_text_max_lines > 0) ||
+				 sess->scrollwritten > SCROLLBACK_MAX)
+				scrollback_shrink (sess);
+		}
+	}
+	g_string_free (b, TRUE);
+}
+
+static int
+scrollback_flush_all (void *unused)
+{
+	GSList *l;
+
+	scrollback_tag = 0;
+	for (l = sess_list; l; l = l->next)
+		scrollback_flush (l->data);
+	return 0;
+}
+
 static void
 scrollback_save (session *sess, char *text, time_t stamp)
 {
-	GOutputStream *ostream;
 	char *buf;
 
 	if (sess->type == SESS_SERVER && prefs.hex_gui_tab_server == 1)
@@ -188,38 +234,21 @@ scrollback_save (session *sess, char *text, time_t stamp)
 		sess->scrollfile = g_file_new_for_path (buf);
 		g_free (buf);
 	}
-	else
-	{
-		/* Users can delete the folder after it's created... */
-		GFile *parent = g_file_get_parent (sess->scrollfile);
-		g_file_make_directory_with_parents (parent, NULL, NULL);
-		g_object_unref (parent);
-	}
-
-	ostream = G_OUTPUT_STREAM(g_file_append_to (sess->scrollfile, G_FILE_CREATE_PRIVATE, NULL, NULL));
-	if (!ostream)
-		return;
 
 	if (!stamp)
 		stamp = time(0);
-	if (sizeof (stamp) == 4)	/* gcc will optimize one of these out */
-		buf = g_strdup_printf ("T %d ", (int) stamp);
-	else
-		buf = g_strdup_printf ("T %" G_GINT64_FORMAT " ", (gint64)stamp);
-
-	g_output_stream_write (ostream, buf, strlen (buf), NULL, NULL);
-	g_output_stream_write (ostream, text, strlen (text), NULL, NULL);
+	if (!sess->scrollbuf)
+		sess->scrollbuf = g_string_new (NULL);
+	g_string_append_printf (sess->scrollbuf, "T %" G_GINT64_FORMAT " %s", (gint64) stamp, text);
 	if (!g_str_has_suffix (text, "\n"))
-		g_output_stream_write (ostream, "\n", 1, NULL, NULL);
-
-	g_free (buf);
-	g_object_unref (ostream);
+		g_string_append_c (sess->scrollbuf, '\n');
 
 	sess->scrollwritten++;
 
-	if ((sess->scrollwritten > prefs.hex_text_max_lines && prefs.hex_text_max_lines > 0) ||
-       sess->scrollwritten > SCROLLBACK_MAX)
-		scrollback_shrink (sess);
+	if (sess->scrollbuf->len > 256 * 1024)
+		scrollback_flush (sess);
+	else if (!scrollback_tag)
+		scrollback_tag = fe_timeout_add (SCROLLBACK_EVERY, scrollback_flush_all, NULL);
 }
 
 void
@@ -673,6 +702,8 @@ log_write (session *sess, char *text, time_t ts)
 	char *stamp;
 	char *file;
 	int len;
+	GString *line;
+	const time_t now = time (NULL);
 
 	if (sess->text_logging == SET_DEFAULT)
 	{
@@ -690,8 +721,11 @@ log_write (session *sess, char *text, time_t ts)
 		log_open (sess);
 	}
 
-	/* change to a different log file? */
-	file = log_create_pathname (sess->server->servername, sess->channel, server_get_network (sess->server, FALSE));
+	/* change to a different log file? (its name can have the date in it;
+	   looking once a second is enough) */
+	file = sess->logchecked == now ? NULL
+		: log_create_pathname (sess->server->servername, sess->channel, server_get_network (sess->server, FALSE));
+	sess->logchecked = now;
 	if (file)
 	{
 		if (g_access (file, F_OK) != 0)
@@ -712,23 +746,25 @@ log_write (session *sess, char *text, time_t ts)
 		return;
 	}
 
+	line = g_string_new (NULL);
 	if (prefs.hex_stamp_log)
 	{
-		if (!ts) ts = time(0);
+		if (!ts) ts = now;
 		len = get_stamp_str (prefs.hex_stamp_log_format, ts, &stamp);
 		if (len)
 		{
-			write_all (sess->logfd, stamp, len);
+			g_string_append_len (line, stamp, len);
 			g_free (stamp);
 		}
 	}
 
 	temp = strip_color (text, -1, STRIP_ALL);
-	len = strlen (temp);
-	write_all (sess->logfd, temp, len);
+	g_string_append (line, temp);
 	/* lots of scripts/plugins print without a \n at the end */
-	if (temp[len - 1] != '\n')
-		write_all (sess->logfd, "\n", 1);	/* emulate what xtext would display */
+	if (!line->len || line->str[line->len - 1] != '\n')
+		g_string_append_c (line, '\n');	/* emulate what xtext would display */
+	write_all (sess->logfd, line->str, line->len);
+	g_string_free (line, TRUE);
 	g_free (temp);
 }
 
@@ -1720,9 +1756,6 @@ pevent_check_all_loaded (void)
 	{
 		if (pntevts_text[i] == NULL)
 		{
-			/*printf ("%s\n", te[i].name);
-			g_snprintf(out, sizeof(out), "The data for event %s failed to load. Reverting to defaults.\nThis may be because a new version of nexchat is loading an old config file.\n\nCheck all print event texts are correct", evtnames[i]);
-			   gtkutil_simpledialog(out); */
 			/* make-te.c sets this 128 flag (DON'T call gettext() flag) */
 			if (te[i].num_args & 128)
 				pntevts_text[i] = g_strdup (te[i].def);
@@ -2263,7 +2296,7 @@ pevent_save (char *fn)
 		/*
 		   fe_message ("Error opening config file\n", FALSE); 
 		   If we get here when X-Chat is closing the fe-message causes a nice & hard crash
-		   so we have to use perror which doesn't rely on GTK
+		   so we have to use perror which doesn't rely on the UI
 		 */
 
 		perror ("Error opening config file\n");
@@ -2306,9 +2339,6 @@ sound_play (const char *file, gboolean quiet)
 {
 	char *buf;
 	char *wavfile;
-#ifndef WIN32
-	char *cmd;
-#endif
 
 	/* the pevents GUI editor triggers this after removing a soundfile */
 	if (!file[0])
@@ -2338,27 +2368,22 @@ sound_play (const char *file, gboolean quiet)
 			g_free (wavfile_utf16);
 		}
 #else
-#ifdef USE_LIBCANBERRA
-		if (ca_con == NULL)
-		{
-			ca_context_create (&ca_con);
-			ca_context_change_props (ca_con,
-											CA_PROP_APPLICATION_ID, "nexchat",
-											CA_PROP_APPLICATION_NAME, "nexchat",
-											CA_PROP_APPLICATION_ICON_NAME, "io.github.nexchat", NULL);
-		}
+		/* the file name goes in as an argument, not through a shell */
+		static const char *const players[] = { "afplay", "pw-play", "paplay", "play", "aplay", NULL };
+		int i;
 
-		if (ca_context_play (ca_con, 0, CA_PROP_MEDIA_FILENAME, wavfile, NULL) != 0)
-#endif
+		for (i = 0; players[i]; i++)
 		{
-			cmd = g_find_program_in_path ("play");
-	
+			char *cmd = g_find_program_in_path (players[i]);
+
 			if (cmd)
 			{
-				buf = g_strdup_printf ("%s \"%s\"", cmd, wavfile);
-				hexchat_exec (buf);
-				g_free (buf);
+				char *argv[] = { cmd, wavfile, NULL };
+
+				g_spawn_async (NULL, argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
+									NULL, NULL, NULL, NULL);
 				g_free (cmd);
+				break;
 			}
 		}
 #endif

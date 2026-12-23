@@ -1,22 +1,23 @@
 # nexchat TUI — design
 
+> [architecture.md](architecture.md) has the layout of the source. The `.c`
+> files named here as the GUI's (`setup.c`, `fkeys.c`, …) are HexChat's.
+
 `nexchat --tui` runs nexchat in the terminal: the same core (src/common:
 servers, sessions, text events, logging, plugins, bouncers, config), drawn
-with maya instead of GTK. It is the GUI's equal, not a stripped-down
+with maya instead of mayag. It is the GUI's equal, not a stripped-down
 `nexchat-text`: everything the main window does, with the keyboard AND the
 mouse.
 
-Status: the widget kit (src/fe-tui/widgets) and step 1 of §9 are done:
+Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
 `nexchat --tui` / `nexchat-tui` is a working IRC client with the mouse
-(src/fe-tui: fe-tui.c, ui.cpp, bridge.h). The rest of §9 follows.
+(src/fe-maya/app). The rest of §9 follows.
 
 ### Done so far
 
-* One binary per frontend; `nexchat --tui` execs `nexchat-tui` before
-  GTK starts (next to the GTK binary, then libexecdir/nexchat, then
-  $PATH). Installed to bindir with a libexecdir/nexchat symlink.
-* fe-tui.c implements every fe_* in fe.h; the TUI runs in GLib's loop
-  with coalesced redraws.
+* One binary: `nexchat --tui`, or its link `nexchat-tui`.
+* fe-core implements every fe_* in fe.h; the TUI is a jaal program that
+  maya draws, with GLib's loop as one of its streams.
 * Window: menu bar, topic, tree, chat, user list (the GUI's
   gui_ulist_sort order), status, input with the nick as prompt.
 * Keys: §5's set, the GUI's formatting keys, Alt-1…9, F1/F2/F3/F10, Ctrl-G
@@ -31,7 +32,7 @@ Status: the widget kit (src/fe-tui/widgets) and step 1 of §9 are done:
   place the caret, right-click menu, middle-click paste, wheel history).
 * Dialogs: fe_get_str/int/bool/file, fe_confirm, error messages; themes
   pickable from View → Theme (all of maya's schemes, saved in tui.conf).
-* Windows (src/fe-tui/*.cpp, each a widgets/Panel over the bridge):
+* Windows (src/fe-maya/app/windows/*.cpp, each a widgets/Panel over the bridge):
   - Network List (netlist.cpp + networks.c): the networks and the global
     user info; servers / autojoin / connect commands as editable lists,
     login method, TLS and the other flags; Connect, Add, Remove. Opens at
@@ -64,49 +65,38 @@ Status: the widget kit (src/fe-tui/widgets) and step 1 of §9 are done:
 
 ### Still to do
 
-* Packaging: the .app bundles nexchat-tui; Windows doesn't build it yet.
+* Windows doesn't build the terminal UI yet.
 
 ---
 
 ## 1. Shape of the program
 
 ```
-            ┌──────────────── one process, one thread ───────────────┐
- argv ──►  main (src/fe-tui/main.c) ── --tui? ──► the TUI frontend
-            │                          else      ──► the GTK frontend
-            │
-            │  GLib main loop  (the core's: sockets, timers, DNS, …)
-            │     ├─ tty readable   → maya::Screen::read → events → Ui
-            │     ├─ tty writable   → Screen::flush (only while backpressured)
-            │     ├─ SIGWINCH       → Screen::on_resize
-            │     ├─ redraw idle    → Screen::present(Ui::view())   ← coalesced
-            │     └─ escape timeout → Screen::resolve_pending_input
-            │
-            │  src/common  ──fe_*()──►  fe-tui glue (C ABI, C++ inside)
-            │                              │ owns Ui state, never draws
-            └──────────────────────────────┴───────────────────────────
+ nexchat ── --tui? ── no ──► the window (src/fe-mayag)
+                 └─── yes: the terminal
+
+ main thread: jaal's loop
+   ├─ the terminal (maya): keys, mouse, resize → events → Ui
+   ├─ GLib is ready  → nx_loop_run: the core's sockets, timers, DNS, …
+   │                     src/common ──fe_*()──► fe-core ──► Ui state
+   └─ Ui is dirty    → view() → maya draws one frame   ← coalesced
+
+ helper thread: nx_loop_wait, only waits on GLib's descriptors
 ```
 
-* **One binary, two frontends.** The core calls `fe_*` functions, and
-  fe-gtk and fe-tui both define every one of them, so they can't simply
-  link into one executable. The plan:
-  - `nexchat` (the GTK build) gains `--tui`. When it's given, `main`
-    `execv`s the TUI binary installed next to it (`nexchat-tui`, in
-    libexec on Linux and in `Contents/MacOS` in the .app; on Windows it's
-    `nexchat-tui.exe` beside `nexchat.exe`). The GTK binary never touches
-    a display in that case: the check runs before `gtk_init`.
-  - `nexchat-tui` is also installed and works on its own, which is what a
-    headless server (no GTK at all, built with `-Dgtk-frontend=false`)
-    gets.
-  - Tried and rejected: one binary with a frontend vtable. That means 95
-    `fe_*` functions rewritten as indirect calls in fe-gtk and the core,
-    a large risky diff to the GUI for no user-visible gain.
-* **No second event loop.** maya's `Screen` is a device with no loop
-  (screen.hpp). The core lives in GLib's loop, so the TUI is driven from
-  it, the same way the tui-gallery's hand-written loop drives it. jaal is
-  not linked (`MAYA_BUILD_APP=OFF`).
+* **One binary, two UIs.** Both UIs implement the same C functions, `nx_ui_*`
+  (src/fe-core/bridge.h). `gen-ui.py` reads that header when nexchat is built:
+  each UI's functions get names of their own (`nx_gui_ui_print`,
+  `nx_tui_ui_print`), and the `nx_ui_print` the core calls passes it on to the
+  one that's running. `--tui`, or being run as `nexchat-tui` (a link to
+  `nexchat`), chooses the terminal (src/nexchat/launch.c), before anything
+  touches a display.
+  A headless server can leave the window out: `-Dgui=disabled`.
+* **One loop.** jaal runs the main thread, and GLib's main context is one
+  of its streams (fe-core/runtime/loop.h): the core, and everything that
+  changes the Ui, runs on that thread only.
 * **Redraws are coalesced.** A `fe_*` callback only changes state and
-  calls `ui_dirty()`, which schedules one idle callback. A burst of 500
+  calls `ui_dirty()`, which marks the Ui for the next frame. A burst of 500
   lines of scrollback replay costs one frame. maya's frame acks come back
   as empty `read()`s and must never cause a redraw (learned in the
   gallery).
@@ -115,22 +105,10 @@ Status: the widget kit (src/fe-tui/widgets) and step 1 of §9 are done:
 
 ## 2. Layering
 
-```
-src/fe-tui/
-  widgets/        the kit: knows maya, not nexchat (done)
-  ui/             the app: knows the kit, not the C core
-     model.hpp      Buffer, Network, the window state, all plain C++
-     ui.hpp/.cpp    Ui: the state, key/mouse routing, view()
-     menus.cpp      menu bar, context menus, the command palette
-     dialogs.cpp    prompts, confirm, the dialogs (§6)
-  glue/           the C side: fe-tui.c implements fe.h, talks to Ui
-     fe-tui.c       every fe_* (C), calls nx_ui_* (C ABI to ui/)
-     bridge.cpp     nx_ui_* → Ui, and Ui → core (handle_command, …)
-  main.c          --tui dispatch (GTK binary) / plain main (TUI binary)
-```
+See [architecture.md](architecture.md).
 
-The rule: **ui/ never includes a core header, glue/ never includes
-maya.** The core's structs (`session`, `server`, `struct User`) cross the
+The rule: **a UI never includes a core header, fe-core never includes
+maya or mayag's drawing.** The core's structs (`session`, `server`, `struct User`) cross the
 bridge as opaque keys plus the values the UI shows, the same way the
 widgets already take `ChanEntry` / `UserEntry`. So the UI is testable
 without a server (unit tests drive `Ui` with fake events), and core
@@ -154,7 +132,7 @@ changes don't ripple into drawing code.
 
 * Built from MainLayout, plus a menu bar row (View → Menu Bar hides it,
   as in the GUI, and F10 still opens it), the input's nick button (click:
-  change nick, like fe-gtk's), and the reply bar above the input when
+  change nick, like the GUI's), and the reply bar above the input when
   replying.
 * `‖` marks the pane dividers. They're draggable: drag to resize the tree
   or the user list, double-click to collapse. Sizes persist in
@@ -234,7 +212,7 @@ layout: Ui keeps a `HitMap` (rect → target) filled in `view()`.
 
 ## 5. Keyboard — the GUI's keys, plus a terminal's
 
-The GUI's defaults (fe-gtk/fkeys.c `default_kb_cfg`) apply verbatim where
+The GUI's defaults (HexChat's fkeys.c, `default_kb_cfg`) apply verbatim where
 a terminal can deliver the key:
 
 * Alt-1…9 / Alt-` (auto) change buffer; Ctrl-PgUp/PgDn previous/next;
@@ -272,7 +250,7 @@ a terminal can deliver the key:
   fills in a partly typed command or sends a whole one, Esc closes it for
   that command, a click fills in. gui_input_cmdhelp turns it off.
 * keybindings.conf: the user's own bindings from the GUI's file are
-  loaded too (same parser, fe-gtk/fkeys.c's actions), where they map to
+  loaded too (same parser, fkeys.c's actions), where they map to
   keys a terminal sends.
 
 ## 6. Everything else the GUI has
@@ -294,7 +272,7 @@ with its own focus, Esc to close) or a special buffer:
 | `fe_get_str/int/bool/file` | prompt dialogs (file: a path entry with completion) |
 | `fe_message` | a toast; FE_MSG_ERROR/WAIT as a modal message box |
 | tray / notifications | terminal bell + OSC 9/777 notifications where supported; title activity mark |
-| Bouncer (bncwin/bncsetup) | Server → Bouncer…: the same window and Stay online setup (bouncerwin.cpp over bridge-bnc.h); detection and probing shared via common/bncprobe.c |
+| Bouncer (bncwin/bncsetup) | Server → Bouncer…: the same window and Stay online setup (windows/bouncer.cpp over bridge-bnc.h); detection and probing shared via common/bncprobe.c |
 
 Not in the TUI: the character chart (a terminal has its own input
 method), image previews, the spell checker.
@@ -308,12 +286,10 @@ the GUI's colors.conf. A theme switch is `maya::app_set_theme`.
 
 ## 8. Build, install, test
 
-* `-Dtui=auto|enabled|disabled` (done) builds the kit and, from this
-  plan, `nexchat-tui`; the GTK binary gets `--tui` only when the TUI is
-  built.
-* Packaging: the .app bundles `nexchat-tui` beside `nexchat`
-  (osx/make-app.py), the Windows packages ship `nexchat-tui.exe`, Linux
-  installs it to libexecdir plus a `nexchat-tui` symlink in bindir.
+* `-Dtui=auto|enabled|disabled` (done) builds the kit and links it into
+  `nexchat`. Without it, `nexchat --tui` says so.
+* Packaging: nothing of its own; `nexchat-tui` is installed as a link.
+  Windows doesn't have it yet.
 * Tests:
   - `tui-widgets` (done): the kit.
   - `tui-ui`: Ui driven by fake events (keys, clicks at coordinates),
@@ -332,4 +308,4 @@ the GUI's colors.conf. A theme switch is `maya::app_set_theme`.
 3. Menus: menu bar, context menus from popup_list etc., command palette.
 4. Dialogs: prompts/confirm/messages, then Network List, Preferences
    (with the theme picker), Channel List, transfers, lists.
-5. `--tui` dispatch in the GTK binary, packaging, smoke tests.
+5. `--tui` dispatch in `nexchat`, packaging, smoke tests.

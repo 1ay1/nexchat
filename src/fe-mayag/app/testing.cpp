@@ -1,0 +1,763 @@
+// testing.cpp: the program without a screen: NEXCHAT_SHOT draws a window into
+// a file; NEXCHAT_SELFTEST drives the real program, core and all, with clicks
+// and keys (tests/gui-smoke.sh)
+
+#include "app.hpp"
+
+namespace nx::gui {
+
+namespace {
+
+/// The program, with one of its other windows in the main one's place.
+std::uint64_t g_shot_window = 0;
+struct ShotApp : App {
+    static Node view(const Model& m) { return g_shot_window ? App::window_view(m, g_shot_window) : App::view(m); }
+};
+
+/// The first words in `n`.
+std::string words_of(const Node& n) {
+    if (n.kind() == NodeKind::text) return std::string{n.text()};
+    for (const Node& k : n.children()) if (std::string s = words_of(k); !s.empty()) return s;
+    return {};
+}
+/// Rows of `n` whose parts run into each other or out of the row, by their
+/// words. A row that clips (a list's, a tab strip) may be cut off, not overlap.
+void crowded(const Node& n, std::vector<std::string>& out) {
+    if (n.kind() == NodeKind::box && n.style().layout.axis == Axis::horizontal) {
+        const float edge = n.style().clip ? 1e9f : n.frame().origin.x + n.frame().size.x + 0.6f;
+        const float start = n.frame().origin.x - 0.6f;
+        float end = start, bottom = 1e9f;       // of the row so far, in a box that wraps
+        for (const Node& k : n.children()) {
+            if (k.style().layout.position != Positioning::flow || k.frame().size.x <= 0) continue;
+            const float x = k.frame().origin.x, w = k.frame().size.x, y = k.frame().origin.y, h = k.frame().size.y;
+            if (n.style().layout.wrap && y >= bottom - 0.6f) { end = start; bottom = y + h; }
+            else bottom = bottom > 1e8f ? y + h : std::max(bottom, y + h);
+            if (x < end - 0.6f || x + w > edge) out.push_back(words_of(n) + " / " + words_of(k));
+            end = x + w;
+        }
+    }
+    for (const Node& k : n.children()) crowded(k, out);
+}
+
+/// What a theme draws that can't be read, as "what contrast" (skin.hpp's make_legible).
+std::string unreadable(const Look& L) {
+    std::string out;
+    const auto need = [&](const char* what, Rgb ink, Rgb on, float least) {
+        if (const float r = contrast_ratio(ink, on); r < least - 0.06f) out += std::string{" "} + what + " " + std::to_string(r).substr(0, 4);
+    };
+    const Chrome& k = L.ui;
+    need("text", k.fg, L.solid_bg, ink_contrast);
+    need("list", k.text, k.base, ink_contrast);
+    need("disabled", k.dim, L.solid_bg, quiet_contrast);
+    need("accent", k.accent_ink, L.solid_bg, ink_contrast);
+    need("selected", k.selected_fg, k.selected_bg, fill_contrast);
+    need("tooltip", k.tooltip_fg, k.tooltip_bg, ink_contrast);
+    need("danger", hex(0xffffff), k.destructive, ink_contrast);
+    need("chat", L.pal.fg(), L.pal.bg(), ink_contrast);
+    need("marked", L.pal.mark_fg(), L.pal.mark_bg(), ink_contrast);
+    need("faint", mix(L.pal.bg(), L.pal.fg(), L.faint(0.0f)), L.pal.bg(), quiet_contrast);
+    for (int i = 18; i < 32; ++i) need(("color " + std::to_string(i)).c_str(), L.pal[i], L.pal.bg(), hue_contrast);
+    return out;
+}
+
+}  // namespace
+
+int shot(const char* png) {
+    App::Model m;
+    (void)App::init(m);
+    const char* ms = std::getenv("NEXCHAT_SHOT_MS");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds{ms ? std::atoi(ms) : 1500};
+    const bool trace = std::getenv("NEXCHAT_SHOT_TRACE") != nullptr;      // tests/perf/flood.py: each new longest time away from the window
+    double longest = 0;
+    while (std::chrono::steady_clock::now() < end && !nx_core_done()) {
+        const auto from = std::chrono::steady_clock::now();
+        nx_loop_run();
+        if (trace) {
+            tools_sync();
+            state().sync();
+            if (const double held = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); held > longest) std::fprintf(stderr, "held %.1f\n", longest = held);
+        }
+        else std::this_thread::sleep_for(5ms);
+    }
+    if (const char* t = std::getenv("NEXCHAT_SHOT_TYPE")) (void)App::update(m, msg::Typed{0, t});
+    if (const char* i = std::getenv("NEXCHAT_SHOT_MENU")) state().win.menu_open = std::atoi(i);
+    if (const char* i = std::getenv("NEXCHAT_SHOT_LINE"); i && *i) state().win.sess.chat.hover_line = std::atoi(i);
+    if (const char* i = std::getenv("NEXCHAT_SHOT_MARK"); i && *i) state().win.sess.chat.marker_after = std::atoi(i);
+    if (const char* i = std::getenv("NEXCHAT_SHOT_SEARCH")) {        // Find, with this in it
+        ask_find();
+        state().win.sess.search.in.text = i;
+        state().win.sess.search.in.sel_anchor = -1;
+        find_sync();
+    }
+    if (const char* i = std::getenv("NEXCHAT_SHOT_PASTE")) paste(i);
+    if (const char* i = std::getenv("NEXCHAT_SHOT_SENDING")) {        // said, and the server hasn't answered
+        nx_core_command(state().cur, "recv :srv CAP me ACK :echo-message");
+        nx_core_input(state().cur, i);
+        state().sync();
+        state().sending_since -= 2s;
+        (void)App::handle(msg::Sending{});
+    }
+    if (std::getenv("NEXCHAT_SHOT_REPLY")) state().win.sess.chat.can_reply = true;
+    if (std::getenv("NEXCHAT_SHOT_UNREAD")) state().win.sess.chat.unread = true;
+    if (std::getenv("NEXCHAT_SHOT_UP")) { state().win.sess.chat.scroll.offset.y = 0; state().win.sess.chat.new_lines = 3; }
+    std::optional<Tool> window;
+    if (const char* n = std::getenv("NEXCHAT_SHOT_TOOL")) { window = static_cast<Tool>(std::atoi(n)); tool_open(*window); nx_loop_run(); }
+    if (const char* n = std::getenv("NEXCHAT_SHOT_PAGE")) prefs_page(n);
+    if (const char* n = std::getenv("NEXCHAT_SHOT_FIND")) prefs_find(n);
+    if (const char* n = std::getenv("NEXCHAT_SHOT_CLICK")) {        // nodes: "swatch 4" or "bnc-list 1;bnc-do 6", at the right of the window
+        std::string all = std::string{n} + ';';
+        for (std::size_t end_ = 0; (end_ = all.find(';')) != std::string::npos; all.erase(0, end_ + 1)) {
+            const std::string id = all.substr(0, end_);
+            const auto sp = id.find(' ');
+            child_pointer() = {560, 200};
+            std::string copy;
+            tools_sync();
+            (void)tool_click({.node = sp == std::string::npos ? node_id(id) : node_id(id.substr(0, sp), static_cast<std::size_t>(std::atoi(id.c_str() + sp + 1))), .count = 1}, copy);
+        }
+    }
+    if (const char* n = std::getenv("NEXCHAT_SHOT_ASK")) state().questions.push_back({.kind = static_cast<decltype(Question::kind)>(std::atoi(n)), .text = std::getenv("NEXCHAT_SHOT_TEXT") ? std::getenv("NEXCHAT_SHOT_TEXT") : "Really?"});
+    if (std::getenv("NEXCHAT_SHOT_DARK")) state().dark = true;
+    const bool netlist = std::getenv("NEXCHAT_SHOT_NETLIST") != nullptr;
+    const char* edit = std::getenv("NEXCHAT_SHOT_NETEDIT");         // a row of the Network List
+    if (netlist || edit) netlist_open();
+    if (edit) netedit_open(std::atoi(edit));
+    tools_sync();
+    state().sync();
+    Vec2 size{800, 500};
+    if (window) { std::vector<WindowSpec> all; tool_windows(all); for (const WindowSpec& x : all) if (x.id == window_of(*window)) size = x.size; }
+    if (netlist) size = window_size("network-list");
+    if (edit) size = window_size("network-edit");
+    if (!state().questions.empty() && std::getenv("NEXCHAT_SHOT_ASK")) for (const WindowSpec& x : App::windows(m)) if (x.id == question_window) size = x.size;
+    typo::StackMeasurer sm{*fonts()};
+    g_shot_window = std::getenv("NEXCHAT_SHOT_ASK") ? question_window : window ? window_of(*window) : edit ? netedit_window : netlist ? netlist_window : 0;
+    const auto draw = [&](const std::string& file, float scale) {
+        const Theme t = App::theme(m);
+        Ctx c{size, scale, 0.0, t, nullptr};
+        c.text_measurer = &sm;
+        Node root = settled_view<ShotApp>(m, c, size, sm);
+        RenderOptions ro;
+        ro.background = t.background;
+        ro.theme = t;
+        ro.dpi_scale = scale;
+        ro.fonts = fonts();
+        ro.images.emplace_back(logo_texture, std::make_shared<const ImageData>(logo_pixels()));
+        return render_to_png(root, size, file, ro);
+    };
+    if (std::getenv("NEXCHAT_SHOT_THEMES") == nullptr) return draw(png, 2.0f) ? 0 : 1;
+    // every theme, light and dark: PNG is a directory
+    bool all = true;
+    for (const Skin& k : skins())
+        for (const bool dark : {false, true}) {
+            state().theme = k.id;
+            state().dark = dark;
+            all &= draw(std::string{png} + "/" + std::string{k.id} + (dark ? "-dark.png" : "-light.png"), 1.0f);
+        }
+    return all ? 0 : 1;
+}
+
+int self_test(mayag::AppConfig cfg) {
+    return run_headless<App>(std::move(cfg), [](auto& app) {
+        int fails = 0;
+        const auto ok = [&](bool c, const std::string& what) {
+            std::printf("%s %s\n", c ? "ok  " : "FAIL", what.c_str());
+            std::fflush(stdout);
+            if (!c) ++fails;
+        };
+        State& s = state();
+        const Mods ctrl{.ctrl = true};
+        const auto until = [&](auto&& f, int ms = 5000) { return app.settle([&](const App::Model&) { return f(); }, std::chrono::milliseconds{ms}); };
+        const auto child = [&](std::uint64_t win, std::uint64_t node, int count = 1, bool right = false) {
+            auto* c = app.host().child_window(win);
+            const auto r = app.host().child_node_rect(win, node);
+            if (c == nullptr || !r) return false;
+            c->click(r->center(), right ? MouseButton::right : MouseButton::left, count);
+            app.tick();
+            app.tick();
+            return true;
+        };
+        const auto last = [&] { const auto& l = s.win.sess.chat.lines; return l.empty() ? std::string{} : strip_irc(l.back().text); };
+        const auto has_line = [&](std::string_view t) {
+            return std::ranges::any_of(s.win.sess.chat.lines, [&](const ChatLine& l) { return strip_irc(l.text).find(t) != std::string::npos; });
+        };
+        // state changed from here, not by a message: an update makes it known
+        const auto drain = [&] { app.send(msg::Blink{}); for (int n = 0; n < 3; ++n) app.tick(); };
+
+        // ── the core, through the two loops ──
+        ok(s.theme == "clearlooks" && find_skin("no such theme").id == "clearlooks", "a new user starts in Clearlooks");
+        ok(until([&] { return s.win.sess.type == SessionView::channel && s.win.sess.users.size() > 10; }), "connects, joins, and lists the users");
+        ok(s.win.chans.size() >= 2 && s.win.chans[0].kind == ChanKind::server, "the tree has the network and the channel");
+        const std::size_t users = s.win.sess.users.size();
+
+        // ── typing ──
+        app.type("hello from the gui");
+        ok(s.win.sess.input.text == "hello from the gui", "typing goes in the input box");
+        app.press_key(Key::enter);
+        ok(until([&] { return has_line("hello from the gui"); }), "Return sends the line and shows it");
+        ok(s.win.sess.input.text.empty(), "and empties the box");
+        app.press_key(Key::up);
+        ok(s.win.sess.input.text == "hello from the gui", "Up brings it back");
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        ok(s.win.sess.input.text.empty(), "Ctrl+A, Backspace clears it");
+        app.type("ali");
+        app.press_key(Key::tab);
+        ok(s.win.sess.input.text.starts_with("alice"), "Tab completes a nick: \"" + s.win.sess.input.text + "\"");
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        app.press_key(Key::b, ctrl);
+        ok(s.win.sess.input.text == "\002", "Ctrl+B is bold, from the default key bindings");
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        app.type("/jo");
+        drain();
+        ok(s.win.sess.cmd_open && !s.win.sess.cmd.items.empty(), "\"/jo\" offers commands");
+        app.press_key(Key::escape);
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        app.send(msg::Pasted{0, "one\ntwo\n"});
+        app.press_key(Key::enter);
+        ok(until([&] { return has_line("two"); }), "a paste of two lines, sent, is two messages");
+
+        // ── spelling ──
+        if (w().spell->available() && pref("gui_input_spell") != 0) {
+            app.type("alice I think teh build is fine ");
+            const auto& bad = s.win.sess.input.misspelled;
+            ok(bad.size() == 1 && s.win.sess.input.text.substr(static_cast<std::size_t>(bad[0].first), 3) == "teh", "a misspelled word is underlined, a nick isn't");
+            app.press_key(Key::a, ctrl);
+            app.press_key(Key::backspace);
+        }
+
+        // ── tabs ──
+        const int front = s.win.current;
+        app.click(node_id("tree-row", 0));
+        ok(s.win.current == 0 && s.win.sess.type == SessionView::server, "a click in the tree shows that tab");
+        app.press_key(Key::page_down, ctrl);
+        ok(s.win.current == 1, "Ctrl+Page Down goes to the next");
+        while (s.win.current != front) app.press_key(Key::page_down, ctrl);
+        ok(s.win.sess.users.size() == users && has_line("hello from the gui"), "and going back, its text and users are there");
+
+        // ── the menu bar ──
+        const bool list = s.win.menu.userlist;
+        app.click(node_id("menubar", 1));
+        ok(s.win.menu_open == 1, "a click opens the View menu");
+        app.click(node_id("menu", 2));
+        ok(s.win.menu.userlist != list && s.win.menu_open < 0, "View > User List hides the user list");
+        app.press_key(Key::f7, ctrl);
+        ok(s.win.menu.userlist == list, "Ctrl+F7 brings it back");
+        app.click(node_id("menubar", 6));
+        app.press_key(Key::escape);
+        ok(s.win.menu_open < 0, "Escape closes a menu");
+
+        // every other entry: opened by its label, drawn, and closed
+        for (const char* l : {"Preferences", "Auto Replace", "CTCP Replies", "Dialog Buttons", "Keyboard Shortcuts", "Text Events", "URL Handlers",
+                              "User Commands", "User List Popup", "Usermenu", "Ban List", "Character Chart", "Direct Chat", "File Transfers",
+                              "Friends List", "Ignore List", "Mentions", "Plugins and Scripts", "Raw Log", "URL Grabber", "About"}) {
+            const auto t = App::menu_tool(l);
+            tool_open(*t);
+            drain();
+            auto* w = app.host().child_window(window_of(*t));
+            const bool drawn = w != nullptr && w->frames_presented() > 0;
+            app.send(msg::Close{window_of(*t)});
+            drain();
+            ok(drawn && !tool(*t).open && app.host().child_window(window_of(*t)) == nullptr, std::string{l} + " opens, draws and closes");
+        }
+
+        // ── Preferences ──
+        tool_open(Tool::prefs);
+        drain();
+        const int nicks = pref("text_color_nicks");
+        prefs_page("Appearance");
+        drain();
+        child(window_of(Tool::prefs), node_id("pref", static_cast<std::size_t>(pref_index("text_color_nicks"))));
+        ok(pref("text_color_nicks") == !nicks && s.prefs.color_nicks == !nicks, "a Preferences toggle applies at once");
+        set_pref("text_color_nicks", nicks);
+        prefs_page("Input box");
+        drain();
+        {
+            const std::uint64_t win = window_of(Tool::prefs);
+            const auto paste_max = static_cast<std::size_t>(pref_index("gui_input_paste_max"));
+            entry_focus("pref", paste_max, true);
+            app.send(msg::Typed{win, "7"});
+            ok(pref("gui_input_paste_max") == 7, "a number typed in Preferences is set");
+            app.send(msg::Typed{win, "x"});
+            ok(pref("gui_input_paste_max") == 7, "and nonsense isn't");
+            app.send(msg::Click{spin_arrow("pref", true, paste_max), 1, false, {}});
+            ok(pref("gui_input_paste_max") == 8, "its + adds one");
+
+            // the search goes over every page
+            app.send(msg::KeyDown{win, Key::f, ctrl});
+            app.send(msg::Typed{win, "marker line"});
+            drain();
+            const int marker = pref("text_show_marker");
+            ok(child(win, node_id("pref", static_cast<std::size_t>(pref_index("text_show_marker")))) && pref("text_show_marker") == !marker, "the search finds an option of another page, and it works there");
+            set_pref("text_show_marker", marker);
+            app.send(msg::KeyDown{win, Key::escape, {}});
+            ok(tool(Tool::prefs).open, "Escape empties the search first");
+
+            // the dropdown, with the keys
+            prefs_page("User list");
+            drain();
+            const int sort = pref("gui_ulist_sort");
+            child(win, node_id("pref", static_cast<std::size_t>(pref_index("gui_ulist_sort"))));
+            ok(drop().has_value(), "a dropdown opens");
+            app.send(msg::KeyDown{win, Key::down, {}});
+            app.send(msg::KeyDown{win, Key::enter, {}});
+            ok(!drop() && pref("gui_ulist_sort") == sort + 1, "Down and Return choose the next");
+            set_pref("gui_ulist_sort", sort);
+
+            // a theme, from its picture
+            prefs_page("Theme");
+            drain();
+            const std::string was = s.theme;
+            std::size_t nord = 0;
+            while (nord < skins().size() && skins()[nord].id != "nord") ++nord;
+            app.send(msg::Click{node_id("theme", nord), 1, false, {}});
+            ok(s.theme == "nord", "a click on a theme's picture is that theme");
+            nx_core_tui_set("gui_theme", was.c_str());
+            s.read_prefs();
+
+            // the colour picker: seen at once, kept by Done, dropped by Escape
+            prefs_page("Colors");
+            drain();
+            const int blue = nx_color_get(2);
+            app.send(msg::Click{node_id("swatch", 2), 1, false, {}});
+            entry_focus("col-hex", 0, true);
+            app.send(msg::Typed{win, "#ff8800"});
+            ok(color_preview() && color_preview()->second == 0xff8800 && nx_color_get(2) == blue, "a color typed is shown, not kept yet");
+            app.send(msg::KeyDown{win, Key::escape, {}});
+            ok(!color_preview() && nx_color_get(2) == blue, "Escape puts it back");
+            app.send(msg::Click{node_id("swatch", 2), 1, false, {}});
+            app.send(msg::Press{node_id("col-area"), 1, false, {color_area_size.x, 0}});
+            app.send(msg::Click{node_id("col-btn", 2), 1, false, {}});
+            ok(nx_color_get(2) >= 0 && nx_color_get(2) != blue, "a color picked by hand and Done is kept");
+            nx_color_set(2, blue);
+        }
+        app.send(msg::Close{window_of(Tool::prefs)});
+
+        // ── an editor: add a row, type in its cells, save ──
+        tool_open(Tool::replace);
+        drain();
+        const std::size_t rows = tool(Tool::replace).ls.rows.size();
+        ok(child(window_of(Tool::replace), node_id(tool_id(Tool::replace, "btn"), 0)), "Auto Replace has an Add button");
+        app.send(msg::Typed{window_of(Tool::replace), "tehh"});
+        app.send(msg::KeyDown{window_of(Tool::replace), Key::enter, {}});
+        ok(tool(Tool::replace).ls.rows.size() == rows + 1 && tool(Tool::replace).ls.rows.back()[0] == "tehh", "Add makes a row and its name is typed in place");
+        tool(Tool::replace).ls.rows.back()[1] = "the";
+        child(window_of(Tool::replace), node_id(tool_id(Tool::replace, "btn"), 5));
+        ok(!tool(Tool::replace).open && nx_list_count(NX_LIST_REPLACE) == static_cast<int>(rows) + 1, "Save writes the list and closes");
+        app.type("fix tehh");
+        app.press_key(Key::enter);
+        ok(until([&] { return has_line("fix the"); }), "and the replacement works in the input box");
+
+        // ── the other lists keep what they're given ──
+        nx_core_ignore_set("troll!*@*", NX_IG_CHAN);
+        tool_open(Tool::ignores);
+        drain();
+        child(window_of(Tool::ignores), node_id(tool_id(Tool::ignores, "list") + "-tog", 0 * 16 + 2));
+        int bits = 0;
+        (void)nx_core_ignore_get(0, &bits);
+        ok(bits == (NX_IG_CHAN | NX_IG_PRIV), "a click on Private in the Ignore List sets it");
+        app.send(msg::Close{window_of(Tool::ignores)});
+        nx_core_ignore_remove("troll!*@*");
+        ok(!s.raw.empty() && !s.raw.begin()->second.empty(), "the raw log records the connection");
+
+        // ── the Bouncer window: a list, its buttons, a page to add one ──
+        const auto bnc = window_of(Tool::bouncers);
+        const auto shows = [&](std::uint64_t node) { return app.host().child_window(bnc) != nullptr && app.host().child_node_rect(bnc, node).has_value(); };
+        bouncers_open(-1);
+        drain();
+        ok(shows(node_id("bnc-list-area")) && shows(node_id("bnc-do", 12)), "the Bouncer window has its list and Add Bouncer");
+        child(bnc, node_id("bnc-do", 12));
+        drain();
+        ok(shows(node_id("bnc", 0)) && w().entry.is("bnc", 0), "Add Bouncer asks for an address, with the caret in it");
+        app.send(msg::Typed{bnc, "irc.example.org"});
+        app.send(msg::KeyDown{bnc, Key::tab, {}});
+        ok(w().entry.is("bnc", 1) && *tool_entry_text("bnc", 0) == "irc.example.org", "Tab goes to its user name");
+        app.send(msg::KeyDown{bnc, Key::escape, {}});
+        drain();
+        ok(tool(Tool::bouncers).open && shows(node_id("bnc-list-area")), "Escape goes back to the list");
+        app.send(msg::KeyDown{bnc, Key::escape, {}});
+        ok(!tool(Tool::bouncers).open, "and then closes the window");
+
+        // ── the Network List ──
+        app.press_key(Key::s, ctrl);
+        drain();
+        ok(app.host().child_window(netlist_window) != nullptr, "Ctrl+S opens the Network List");
+        app.send(msg::Typed{netlist_window, "libera"});
+        ok(w().nl.filter == "libera" && !w().nl.networks.empty() && w().nl.networks.front().find("Libera") != std::string::npos, "typing there looks for a network");
+        app.send(msg::Close{netlist_window});
+        netlist_open();
+        drain();
+        ok(w().nl.filter.empty() && w().nl.networks.size() > 20, "and opened again it lists them all");
+        const int nets = nx_core_net_count();
+        child(netlist_window, node_id("nl-btn", 0));
+        app.send(msg::Typed{netlist_window, "TestNet"});
+        app.send(msg::KeyDown{netlist_window, Key::enter, {}});
+        bool named = false;
+        for (int i = 0; i < nx_core_net_count(); ++i) { nx_net n; nx_core_net_get(i, &n); named |= take(n.name) == "TestNet"; nx_core_net_free(&n); }
+        ok(nx_core_net_count() == nets + 1 && named, "Add makes a network and its name is typed in place");
+        for (std::size_t i = 0; i < w().nl.networks.size(); ++i) if (w().nl.networks[i] == "TestNet") w().nl.selected = static_cast<int>(i);
+        child(netlist_window, node_id("nl-btn", 2));
+        drain();
+        ok(app.host().child_window(netedit_window) != nullptr && w().ne.name == "TestNet", "Edit... opens its page");
+        const bool ssl = w().ne.ssl;
+        child(netedit_window, node_id("ne-check", 3));
+        nx_net n;
+        nx_core_net_get(w().ne_net, &n);
+        ok((n.ssl != 0) == !ssl, "a check box there is saved");
+        nx_core_net_free(&n);
+        app.send(msg::Close{netedit_window});
+        app.send(msg::Close{netlist_window});
+
+        // ── questions ──
+        bool said = false;
+        confirm("Really?", [&] { said = true; });
+        app.send(msg::Blink{});
+        drain();
+        child(question_window, node_id("q", 1));
+        ok(said && s.questions.empty(), "a yes/no question is answered by its button");
+        nx_core_command(s.cur, "dcc send alice");
+        drain();
+        ok(!s.questions.empty() && s.questions.front().text == "Send file to alice", "sending a file asks which");
+        app.send(msg::Close{question_window});
+        drain();
+        ok(s.questions.empty(), "and closing that sends nothing");
+
+        // ── right-click ──
+        {
+            const auto r = app.node_rect(node_id("ulist", 2));
+            if (r) { app.window().click(r->center(), MouseButton::right); app.tick(); }
+            ok(r && s.win.popup_at && s.win.popup.size() > 3, "a right click on a nick opens its menu");
+            app.press_key(Key::escape);
+        }
+
+        // ── the chat: names once, the line under the pointer, right-clicks ──
+        {
+            ok(left_nick("@alice") == "alice" && left_nick("<bob>") == "bob" && left_nick("-carol-") == "carol" && left_nick("*").empty() && left_nick("-->").empty(),
+               "the left of a line says who, or nobody");
+            const auto at_line = [&](std::string_view t) {
+                const auto& l = s.win.sess.chat.lines;
+                for (std::size_t i = 0; i < l.size(); ++i) if (l[i].text.find(t) != std::string::npos) return static_cast<int>(i);
+                return -1;
+            };
+            const int one = at_line("\tone"), two = at_line("\ttwo"), alice = at_line("morning everyone");
+            const auto shapes = ircpp::ui::detail::row_shapes(look(), s.win.sess.chat, -1);
+            const auto shape = [&](int i) { return shapes[static_cast<std::size_t>(i)]; };
+            ok(one >= 0 && two == one + 1 && shape(alice).name && !shape(two).name && shape(two).gap < shape(alice).gap, "two messages in a row name their sender once");
+            nx_core_pref_set_int("text_group", 0);
+            drain();
+            ok(ircpp::ui::detail::row_shapes(look(), s.win.sess.chat, -1)[static_cast<std::size_t>(two)].name, "text_group off names every line");
+            nx_core_pref_set_int("text_group", 1);
+            s.win.sess.chat.scroll.offset.y = 0;
+            drain();
+            const auto box = app.node_rect(node_id("chat"));
+            const auto spot = [&](int i, float x) {
+                const ChatState& ch = s.win.sess.chat;
+                const auto k = static_cast<std::size_t>(i);
+                return Vec2{box->min().x + x, box->min().y + ch.tops[k] + ch.body_dy[k] + ch.line_h / 2 - ch.scroll.offset.y};
+            };
+            app.window().move_to(spot(alice, s.win.sess.chat.text_x + 20));
+            app.tick();
+            app.tick();
+            ok(s.win.sess.chat.hover_line == alice, "the line under the pointer is known");
+            app.window().click(spot(alice, s.win.sess.chat.text_x - 20), MouseButton::right);
+            app.tick();
+            ok(s.win.popup_at && w().popup_for == Windows::nick && w().popup_text == "alice", "a right click on a name in the chat opens that person's menu");
+            app.press_key(Key::escape);
+            app.window().click(spot(alice, s.win.sess.chat.text_x + 20), MouseButton::right);
+            app.tick();
+            ok(s.win.popup_at && w().popup_for == Windows::chat && w().popup_text.ends_with("alice morning everyone"), "and one on a message can copy that line");
+            app.press_key(Key::escape);
+
+            // ── where rows end ──
+            using ircpp::ui::text_rows;
+            const float cell = ircpp::ui::chat_font().cell;
+            const auto whole = [&](const std::string& t, float width) {        // nothing lost, nothing past the edge, no character cut
+                const auto r = text_rows(t, width);
+                std::string all;
+                bool good = true;
+                for (int k = 0; k < r.rows(); ++k) {
+                    const int from = r.starts[static_cast<std::size_t>(k)];
+                    std::string row{r.text(from, r.row_end(k))};
+                    all += row;
+                    int ink = r.row_end(k);
+                    while (ink > from && r.text(ink - 1, ink) == " ") --ink;
+                    good &= r.at(ink) - r.at(from) <= width + 0.1f && r.head[static_cast<std::size_t>(from)] != 0;
+                }
+                return good && all == t;
+            };
+            bool fits = true;
+            for (const float cols : {10.0f, 17.0f, 33.0f, 80.0f})
+                for (const char* t : {"plain words of several lengths and averyveryverylongone indeed", "\u3053\u3093\u306b\u3061\u306f\u3001\u4eca\u65e5\u306f\u65b0\u3057\u3044\u3002\u3068\u3066\u3082\u901f\u304f\u3066 mixed",
+                                      "party \U0001F389\U0001F389\U0001F389\U0001F389\U0001F389\U0001F389 and \U0001F468\u200d\U0001F469\u200d\U0001F467 cafe\u0301", "\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u0941\u0928\u093f\u092f\u093e \u043f\u0440\u0438\u0432\u0435\u0442", "https://example.org/a/very/long/link/that/goes/on?and=on&on"})
+                    fits &= whole(t, cols * cell);
+            ok(fits, "kanji, emoji, accents and links wrap inside the column, and nothing is lost");
+            const auto link = text_rows("https://example.org/first/second/third", 30 * cell);
+            ok(link.rows() == 2 && link.text(0, link.row_end(0)).ends_with("/"), "a long link breaks after a slash");
+
+            // ── Find ──
+            ChatState& chat = s.win.sess.chat;
+            app.press_key(Key::f, ctrl);
+            app.type("MORNING");
+            drain();
+            ok(s.win.sess.search_open && chat.hits.size() >= 1 && chat.hits.back().from >= 0 && s.win.sess.input.text.empty(), "Ctrl+F finds as you type, in the bar under the chat");
+            s.win.sess.search.match_case = true;
+            drain();
+            ok(chat.hits.empty() && s.win.sess.search.found == 0, "Match case is minded");
+            s.win.sess.search.match_case = false;
+            app.press_key(Key::enter);
+            ok(chat.hit >= 0, "Return goes to one");
+            app.press_key(Key::escape);
+            drain();
+            ok(!s.win.sess.search_open && chat.hits.empty(), "Escape closes it");
+            app.type("x");
+            ok(s.win.sess.input.text == "x", "and typing is for the channel again");
+            app.press_key(Key::backspace);
+
+            // ── Reply, from the line itself ──
+            nx_core_command(s.cur, "recv @msgid=zz9 :alice!a@h PRIVMSG #nexchat :answer me from here");
+            ok(until([&] { return at_line("answer me from here") >= 0; }), "a message with an id comes");
+            app.tick();
+            const int ask_line = at_line("answer me from here");
+            chat.show_line = ask_line;
+            app.tick();
+            app.tick();
+            app.window().move_to({spot(ask_line, 0).x + chat.text_x + 20, box->min().y + chat.tops[static_cast<std::size_t>(ask_line)] + chat.body_dy[static_cast<std::size_t>(ask_line)] + 4 - std::min(chat.scroll.offset.y, chat.scroll.max_offset.y)});
+            app.tick();
+            app.tick();
+            ok(chat.hover_line == ask_line && chat.can_reply, "the line under the pointer can be answered");
+            const auto button_ = app.node_rect(node_id("chat", 3));
+            if (button_) { app.window().move_to(button_->center()); app.tick(); app.window().click(button_->center()); app.tick(); }
+            ok(button_ && s.front()->reply_to == "zz9" && s.win.sess.reply_open, "its Reply button begins the answer");
+            app.press_key(Key::escape);
+            ok(s.front()->reply_to.empty(), "Escape gives that up");
+
+            // ── while you're in another program ──
+            app.send(msg::Focus{false});
+            chat.marker_after = -1;
+            s.print(*s.front(), "bob\tsaid while you were away", std::time(nullptr), NX_LINE_MSG);
+            s.print(*s.front(), "bob\tand more", std::time(nullptr), NX_LINE_MSG);
+            const int gone = static_cast<int>(chat.lines.size()) - 3;
+            app.send(msg::Focus{true});
+            app.tick();
+            ok(chat.marker_after == gone, "the marker line is where you left, and what follows doesn't move it");
+
+            // ── a paste waits for Return ──
+            InputState& box_ = s.win.sess.input;
+            const auto pasted = [&](const char* t) { app.send(msg::Pasted{0, t}); app.tick(); };
+            pasted("paste one\r\n/quit two\npaste three\n");
+            ok(box_.text == "paste one\n/quit two\npaste three" && !has_line("paste one"), "a paste of several lines waits in the input box");
+            ok(box_.rows.size() == 3 && box_.row_h > 0 && app.node_rect(node_id("input"))->size.y > 2.5f * box_.row_h, "each on a row of its own");
+            app.press_key(Key::up);
+            ok(box_.row_of(box_.caret_at()) == 1, "Up goes to the row above");
+            app.press_key(Key::enter, Mods{.shift = true});
+            ok(box_.rows.size() == 4 && std::ranges::count(box_.text, '\n') == 3, "Shift+Return adds a line");
+            app.press_key(Key::z, ctrl);
+            ok(std::ranges::count(box_.text, '\n') == 2, "Undo takes it back");
+            app.press_key(Key::enter);
+            ok(until([&] { return has_line("paste three"); }) && has_line("paste one") && has_line("/quit two") && box_.text.empty(), "Return sends them, and a later line isn't a command");
+            pasted("m1\nm2\nm3\nm4\nm5\nm6\nm7\nm8\nm9\nm10");
+            app.press_key(Key::enter);
+            app.tick();
+            ok(!s.questions.empty() && !has_line("m1") && !box_.text.empty(), "many lines are asked about first");
+            answer(false);
+            ok(box_.text.starts_with("m1\n") && !has_line("m1"), "and No leaves them where they are");
+            app.press_key(Key::a, ctrl);
+            app.press_key(Key::backspace);
+
+            // ── an input method ──
+            app.type("a");
+            app.window().compose("\u3053\u3093");
+            app.tick();
+            ok(box_.text == "a" && box_.compose == "\u3053\u3093", "what an input method is working on is shown, but isn't text yet");
+            app.window().commit("\u4eca");
+            app.tick();
+            ok(box_.text == "a\u4eca" && box_.compose.empty(), "and what it settles on is");
+            ok(app.window().text_input_active() && app.window().text_input_caret().origin.x > app.node_rect(node_id("input"))->origin.x + 8, "it knows where the caret is, for its list of candidates");
+            app.press_key(Key::a, ctrl);
+            app.press_key(Key::backspace);
+
+            // ── on its way ──
+            nx_core_command(s.cur, "recv :srv CAP me ACK :echo-message");
+            app.type("is this thing on");
+            app.press_key(Key::enter);
+            app.tick();
+            ok(chat.ghosts == 1 && chat.lines.back().sending && last().find("is this thing on") != std::string::npos, "what you said shows at once, as being sent");
+            nx_core_command(s.cur, "recv :alice!a@h PRIVMSG #nexchat :something else");
+            drain();
+            ok(chat.ghosts == 1 && last().find("is this thing on") != std::string::npos, "and stays last until the server has it");
+            nx_core_command(s.cur, ("recv :" + s.win.sess.input.nick + "!u@h PRIVMSG #nexchat :is this thing on").c_str());
+            drain();
+            ok(chat.ghosts == 0 && !chat.lines.back().sending && last().find("is this thing on") != std::string::npos
+               && std::ranges::count_if(chat.lines, [](const ChatLine& l) { return l.text.find("is this thing on") != std::string::npos; }) == 1, "then it's an ordinary line, once");
+            nx_core_command(s.cur, "recv :srv CAP me ACK :-echo-message");
+
+            // ── a long scrollback ──
+            Buffer& home = *s.front();
+            for (int i = 0; i < 4000; ++i) s.print(home, "\00319who" + std::to_string(i % 7) + "\017\tline " + std::to_string(i) + " with enough words in it to need a second row in a window as wide as this one is, https://example.org/" + std::to_string(i), std::time(nullptr), NX_LINE_MSG);
+            drain();
+            app.tick();
+            const auto top_line = [&] { return chat.lines[static_cast<std::size_t>(chat.line_at(chat.scroll.offset.y))].text; };
+            chat.scroll.offset.y = chat.scroll.max_offset.y / 2;
+            app.tick();
+            const std::string reading = top_line();
+            for (int i = 0; i < 50; ++i) nx_ui_print_older(s.cur, "old\tan older line, long enough to be on two rows when the window isn't very wide, as this one isn't", 1000 + i);
+            nx_ui_older_done(s.cur, 50);
+            app.tick();
+            app.tick();
+            ok(top_line() == reading, "history loaded above leaves the line being read where it is");
+            nx_core_pref_set_int("text_zoom", 130);
+            drain();
+            app.tick();
+            ok(top_line() == reading, "so does a larger font");
+            nx_core_pref_set_int("text_zoom", 100);
+            drain();
+            app.tick();
+            const float was = chat.scroll.offset.y;
+            for (int i = 0; i < 1500; ++i) s.print(home, "new\tcoming in below", std::time(nullptr), NX_LINE_MSG);
+            app.tick();
+            ok(top_line() == reading && chat.scroll.offset.y != was, "and old lines dropped at the top");
+            // unread lines that begin above the view
+            chat.marker_after = static_cast<int>(chat.lines.size()) - 400;
+            chat.unread = true;
+            chat.scroll = {};                // as in a tab that hasn't been drawn yet
+            chat.scroll.offset.y = 1.0e9f;
+            app.tick();
+            app.tick();
+            const auto up = app.node_rect(node_id("chat", 2));
+            ok(up.has_value(), "unread lines above the view are pointed to");
+            if (up) { app.window().click(up->center()); app.tick(); app.tick(); }
+            const float mark = chat.tops[static_cast<std::size_t>(chat.marker_after)] - chat.scroll.offset.y;
+            ok(mark >= 0 && mark < chat.scroll.viewport.y && !chat.unread, "and a click goes to the first of them");
+            chat.scroll.offset.y = chat.scroll.max_offset.y / 2;
+            app.tick();
+            // held past the edge, the selection scrolls by itself
+            app.window().move_to({box->min().x + 300, box->min().y + 60});
+            app.send(msg::Press{node_id("chat"), 1, false, {300, 60}});
+            app.send(msg::Drag{node_id("chat"), {300, -40}, {}});
+            const float held = chat.scroll.offset.y;
+            for (int i = 0; i < 5; ++i) app.send(msg::Scroll{});
+            ok(chat.scroll.offset.y < held - 50 && chat.has_selection(), "a selection held past the edge goes on scrolling");
+            app.send(msg::Released{});
+            ok(!w().drag_past, "until it's let go");
+            chat_select::clear(chat);
+            const auto from = std::chrono::steady_clock::now();
+            for (int i = 0; i < 20; ++i) { chat.scroll.scroll_by({0, 30}); app.send(msg::Line{}); app.tick(); }
+            const double frame = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count() / 20;
+            std::printf("     (a frame while scrolling %zu lines: %.1f ms)\n", chat.lines.size(), frame);
+            ok(frame < 100, "scrolling a full scrollback is quick");
+            nx_core_command(s.cur, "clear");
+            drain();
+        }
+
+        // ── tabs along the bottom ──
+        {
+            const int layout_was = pref("gui_tab_layout"), pos_was = pref("gui_tab_pos");
+            const nx_key home = s.cur;
+            nx_core_pref_set_int("gui_tab_layout", 0);
+            nx_core_pref_set_int("gui_tab_pos", 6);
+            constexpr int many = 24;
+            for (int i = 0; i < many; ++i) nx_core_command(home, ("query -nofocus somebody" + std::to_string(i)).c_str());
+            drain();
+            const auto press = [&](std::uint64_t node) {
+                const auto r = app.node_rect(node);
+                if (!r) return false;
+                app.window().click(r->center(), MouseButton::left);
+                app.tick();
+                drain();
+                return true;
+            };
+            const std::size_t tabs = s.win.chans.size();
+            ok(tabs > many && app.node_rect(node_id("tabctl", 1)).has_value(), "more tabs than fit get arrows");
+            show_row(static_cast<int>(tabs) - 1);
+            drain();
+            const auto strip = app.node_rect(node_id("tab-area")), tab = app.node_rect(node_id("tab", tabs - 1));
+            ok(strip && tab && tab->center().x > strip->min().x && tab->center().x < strip->max().x, "the tab you go to is in view");
+            const float at = s.win.tab_scroll.offset.x;
+            ok(press(node_id("tabctl", 0)) && s.win.tab_scroll.offset.x < at, "the arrow goes back along the tabs");
+            ok(press(node_id("tabctl", 2)) && s.win.chans.size() == tabs - 1, "the strip's X closes the tab you're in");
+            std::vector<nx_key> extra;
+            for (const auto& [k, b] : s.bufs) if (b->name.starts_with("somebody")) extra.push_back(k);
+            for (const nx_key k : extra) nx_core_close(k);
+            nx_core_pref_set_int("gui_tab_layout", layout_was);
+            nx_core_pref_set_int("gui_tab_pos", pos_was);
+            s.show(home, true);
+            drain();
+        }
+
+        // ── looks: every theme, light and dark ──
+        for (const Skin& k : skins())
+            for (const bool dark : {false, true}) {
+                s.theme = k.id;
+                s.dark = dark;
+                app.send(msg::Blink{});
+                if (const std::string bad = unreadable(Look::of(k.id, dark)); !bad.empty()) ok(false, std::string{k.name} + (dark ? " dark" : " light") + " can be read:" + bad);
+            }
+        ok(true, "every theme draws");
+
+        // ── every window, at its smallest and its usual size: nothing runs into its neighbour ──
+        {
+            typo::StackMeasurer sm{*fonts()};
+            const App::Model m;
+            const auto roomy = [&](std::uint64_t win, Vec2 size, const std::string& what) {
+                g_shot_window = win;
+                const Theme t = App::theme(m);
+                Ctx c{size, 2.0f, 0.0, t, nullptr};
+                c.text_measurer = &sm;
+                std::vector<std::string> bad;
+                crowded(settled_view<ShotApp>(m, c, size, sm), bad);
+                // drawn once more it must come out the same, or the window would redraw forever
+                Node again = view_of<ShotApp>(m, c);
+                cascade_static(again, c.theme, size);
+                layout::layout_tree(again, size, sm);
+                if (take_scroll_geometry_changed()) ok(false, what + " at " + std::to_string(static_cast<int>(size.x)) + " in " + s.theme + " holds still");
+                g_shot_window = 0;
+                if (!bad.empty()) ok(false, what + " at " + std::to_string(static_cast<int>(size.x)) + " in " + s.theme + " has room: " + bad.front() + " (" + std::to_string(bad.size()) + ")");
+            };
+            for (int t = 0; t < static_cast<int>(Tool::count); ++t) tool_open(static_cast<Tool>(t));
+            netlist_open();
+            netedit_open(0);
+            drain();
+            std::vector<WindowSpec> all;
+            tool_windows(all);
+            ok(all.size() == static_cast<std::size_t>(Tool::count), "every window opens at once");
+            const auto& keys = tool(Tool::keys).ls.rows;
+            ok(!keys.empty() && keys.front().front() == "Ctrl+Page Up", "shortcuts are written as people write them");
+            for (const char* id : {"clearlooks", "ircpp", "adwaita", "phosphor"}) {
+                s.theme = id;
+                for (const WindowSpec& x : all)
+                    for (const Vec2 size : {x.size, x.min_size}) {
+                        if (x.id != window_of(Tool::prefs)) { roomy(x.id, size, x.title); continue; }
+                        for (const char* page : {"Theme", "Appearance", "Input box", "User list", "Channel switcher", "Colors", "Alerts", "Sounds", "Logging", "Network setup", "File transfers", "Identd"}) {
+                            prefs_page(page);
+                            roomy(x.id, size, std::string{"Preferences, "} + page);
+                        }
+                    }
+                for (const auto& [win, name] : {std::pair{netlist_window, "network-list"}, std::pair{netedit_window, "network-edit"}})
+                    for (const Vec2 size : {window_size(name), window_min_size(name)}) roomy(win, size, name);
+                for (const Vec2 size : {window_size("main"), window_min_size("main")}) roomy(0, size, "the main window");
+            }
+            for (const WindowSpec& x : all) app.send(msg::Close{x.id});
+            app.send(msg::Close{netedit_window});
+            app.send(msg::Close{netlist_window});
+            ok(true, "every window is laid out");
+        }
+
+        ok(s.questions.empty(), "nothing complained: " + (s.questions.empty() ? std::string{"no messages"} : s.questions.front().text));
+        ok(!app.busy_loop_detected(), "it's idle when nothing happens");
+        (void)last;
+        // the core sends no faster than servers allow: let it finish
+        const auto sent = [&](std::string_view t) {
+            for (const auto& [net, log] : s.raw) for (const RawLine& r : log) if (r.out && r.text.find(t) != std::string::npos) return true;
+            return false;
+        };
+        ok(until([&] { return sent("PRIVMSG #nexchat :fix the"); }, 20000), "everything typed goes out");
+        // and quitting right after: the QUIT goes out though the throttle is full
+        nx_core_quit();
+        ok(until([&] { return nx_core_done(); }), "quits cleanly");
+        std::printf("%d failed\n", fails);
+        return fails;
+    });
+}
+
+}  // namespace nx::gui

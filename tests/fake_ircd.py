@@ -66,7 +66,7 @@ def demo_names(nick):
 # read like a real afternoon instead of all being the same minute.
 SHOWCASE = {
     "#nexchat": {
-        "topic": "HexChat, continued \u2014 now on GTK4 | Be kind, be patient",
+        "topic": "HexChat, continued | Be kind, be patient",
         "setter": "maya",
         "users": ["~maya", "@rin", "@tobias", "%kestrel", "+lena", "+dmitri", "ana", "felix",
                   "guest_4821", "jonas", "kai", "marguerite", "noor", "priya", "sam", "theo",
@@ -85,7 +85,7 @@ SHOWCASE = {
             ("14:06", ":felix!felix@cafe.example PRIVMSG #nexchat :zooming with ctrl+scroll keeps the nick column straight now \U0001f44c"),
             ("14:07", ":theo!theo@mobile.example QUIT :Ping timeout: 240 seconds"),
             ("14:07", ":lena!lena@berlin.example PRIVMSG #nexchat :startup is quick too, and \x0310NEXCHAT_TIMING=1\x03 shows where the time goes"),
-            ("14:08", ":tobias!tobias@tobias.dev PRIVMSG #nexchat :\x0304\x02heads up:\x02\x03 please test the GTK4 build and file issues on github"),
+            ("14:08", ":tobias!tobias@tobias.dev PRIVMSG #nexchat :\x0304\x02heads up:\x02\x03 please test the new build and file issues on github"),
             ("14:08", ":noor!noor@uni.example PRIVMSG #nexchat :scripts too? my old perl stuff uses HexChat:: everywhere"),
             ("14:09", ":rin!rin@staff.nexchat PRIVMSG #nexchat :noor: both HexChat:: and Nexchat:: work, same for python and lua"),
             ("14:09", ":rin!rin@staff.nexchat MODE #nexchat +v ana"),

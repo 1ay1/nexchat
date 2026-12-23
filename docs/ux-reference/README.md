@@ -1,28 +1,22 @@
 # UX reference
 
-This is what HexChat 2.16.2 (GTK2) looks like and how it behaves. nexchat has to match it. Every port step gets checked against it.
+This is what HexChat 2.16.2 (GTK2) looks like and how it behaves. nexchat has to match it. The window (`src/fe-mayag`) is checked against it.
 
 - `gtk2/`: screenshots of the unchanged GTK2 build: main window (tree and tabs), every menu, every dialog, every preferences page, and right-click popups. Captured on Xvfb with Openbox, using the default GTK2 theme (Raleigh) at 96 dpi.
 - `surface/`: text dumps of the parts you can't see: default keybindings, the menu tree with mnemonics and accelerators, every `/set` pref, every built-in `/command`, and the preferences pages with their widgets.
 
-## Regenerating
+## Comparing
 
 ```sh
-# screenshots (needs Xvfb, xdotool, imagemagick; openbox optional)
-tests/ux/capture.py --bin <path to hexchat/nexchat binary> --out <dir> [--ld-library-path ...]
-
-# text dumps (parses the source, works for any toolkit)
-tests/ux/dump_surface.py --out <dir>
-
-# side by side, reference on the left
+# side by side, reference on the left (needs ImageMagick)
 tests/ux/compare.py docs/ux-reference/gtk2 <dir> /tmp/compare
 ```
 
-The GTK2 reference build links against a private GTK 2.24.33 build, because Arch no longer ships gtk2. See `tests/ux/build-gtk2-reference.sh`.
+The pictures and dumps are of HexChat itself, so they don't change. `NEXCHAT_SHOT=out.png` draws nexchat's window into a file.
 
 ## Parity checklist
 
-Each port phase has to keep all of these true. A difference only goes in if GTK4 or Wayland makes matching impossible, and then it's listed in ROADMAP.md section 9.
+What the window has to match. A difference on purpose is listed in [coming-from-hexchat.md](../coming-from-hexchat.md).
 
 Layout
 - [ ] Main window: channel tree on the left, topic bar on top, text box in the middle, user list on the right with the "N ops, M total" header, nick button + input box at the bottom.

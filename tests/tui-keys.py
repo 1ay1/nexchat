@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The TUI and the GUI's keybindings.conf (fe-gtk/fkeys.c), against
+"""The TUI and the GUI's keybindings.conf (HexChat's fkeys.c), against
 fake_ircd --demo:
 
   * no file: the TUI's own keys (the GUI's defaults), and the default

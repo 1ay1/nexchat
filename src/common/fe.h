@@ -32,7 +32,7 @@ typedef struct
 
 	char is_main;	/* is part of the Main menu? (not a popup) */
 	char state;	/* state of toggle items */
-	char markup;	/* use pango markup? */
+	char markup;	/* label has <b>, <i>... markup? */
 	char enable;	/* enabled? sensitivity */
 
 	int key;
@@ -140,12 +140,14 @@ void fe_set_nonchannel (struct session *sess, int state);
 void fe_set_nick (struct server *serv, char *newnick);
 void fe_ignore_update (int level);
 void fe_beep (session *sess);
-void fe_lastlog (session *sess, session *lastlog_sess, char *sstr, gtk_xtext_search_flags flags);
+void fe_lastlog (session *sess, session *lastlog_sess, char *sstr, search_flags flags);
 /* /LASTLOG -a: append sess's lines that match to lastlog_sess, after a
    heading with its name; returns how many (-1: bad regex) */
-int fe_lastlog_append (session *sess, session *lastlog_sess, char *sstr, gtk_xtext_search_flags flags);
+int fe_lastlog_append (session *sess, session *lastlog_sess, char *sstr, search_flags flags);
 void fe_set_lag (server *serv, long lag);
 void fe_set_throttle (server *serv);
+/* what the server doesn't have yet of what was said in sess changed (sending.h) */
+void fe_sending (struct session *sess);
 void fe_set_away (server *serv);
 void fe_serverlist_open (session *sess);
 void fe_get_bool (char *title, char *prompt, void *callback, void *userdata);
@@ -153,7 +155,7 @@ void fe_get_str (char *prompt, char *def, void *callback, void *ud);
 void fe_get_int (char *prompt, int def, void *callback, void *ud);
 #define FRF_WRITE 1				/* save file */
 #define FRF_MULTIPLE 2			/* multi-select */
-#define FRF_RECENTLYUSED 4		/* let gtk decide start dir instead of our config */
+#define FRF_RECENTLYUSED 4		/* the last folder used, not our config */
 #define FRF_CHOOSEFOLDER 8		/* choosing a folder only */
 #define FRF_FILTERISINITIAL 16	/* filter is initial directory */
 #define FRF_NOASKOVERWRITE 32	/* don't ask to overwrite existing files */

@@ -124,7 +124,7 @@ struct hexchatprefs
 	unsigned int hex_gui_input_cmdhelp;	/* "/" shows the command list */
 	int hex_gui_input_paste_max;	/* ask before sending more lines; 0 never asks */
 	unsigned int hex_gui_input_style;
-	int hex_gui_input_cursor;	/* 0 GTK's line, 1 thick bar, 2 block, 3 underline */
+	int hex_gui_input_cursor;	/* 0 a thin line, 1 thick bar, 2 block, 3 underline */
 	unsigned int hex_gui_input_blink;	/* off: the cursor doesn't blink */
 	unsigned int hex_gui_jump_button;
 	unsigned int hex_gui_zoom_keys;
@@ -225,6 +225,7 @@ struct hexchatprefs
 	unsigned int hex_text_show_marker;
 	unsigned int hex_text_show_sep;
 	unsigned int hex_text_day_sep;
+	unsigned int hex_text_group;	/* name and time once for messages in a row */
 	unsigned int hex_text_stripcolor_msg;
 	unsigned int hex_text_stripcolor_replay;
 	unsigned int hex_text_stripcolor_topic;
@@ -365,8 +366,8 @@ struct hexchatprefs
 #define LACT_CHAN		3		/* channel with messages */
 #define LACT_CHAN_DATA	4		/* channel with other data */
 
-/* Moved from fe-gtk for use in outbound.c as well -- */
-typedef enum gtk_xtext_search_flags_e {
+/* Moved from the GUI for use in outbound.c as well -- */
+typedef enum search_flags_e {
 	case_match = 1,
 	backward = 2,
 	highlight = 4,
@@ -375,7 +376,7 @@ typedef enum gtk_xtext_search_flags_e {
 	lastlog_all = 32,	/* /LASTLOG -a: every open buffer */
 	lastlog_logs_flag = 64,	/* /LASTLOG -l: the log files on disk */
 	lastlog_server = 128	/* /LASTLOG -s: the bouncer's history (soju.im/search) */
-} gtk_xtext_search_flags;
+} search_flags;
 
 typedef enum {
 	TAB_STATE_NONE = 0,
@@ -411,7 +412,11 @@ typedef struct session
 	int logfd;
 
 	GFile *scrollfile;							/* scrollback file */
+	GString *scrollbuf;						/* lines on their way there */
+	time_t logchecked;						/* when log_write last looked at the log's name */
 	int scrollwritten;					/* number of lines written */
+	GPtrArray *sending;					/* what we said and the server hasn't echoed (sending.c) */
+	gint64 sending_since;				/* monotonic: when that last changed */
 
 	char lastnick[NICKLEN];			  /* last nick you /msg'ed */
 
@@ -463,7 +468,7 @@ typedef struct session
 	guint readmarker_tag;	/* a MARKREAD waiting to go (readmarker_soon) */
 	GHashTable *typers;	/* who's typing here: nick -> expiry (batch.c) */
 	gint64 typing_sent;	/* when we last said +typing=active, or 0 */
-	gtk_xtext_search_flags lastlog_flags;
+	search_flags lastlog_flags;
 	void (*scrollback_replay_marklast) (struct session *sess);
 } session;
 
@@ -546,6 +551,9 @@ typedef struct server
 	int iotag;
 	int recondelay_tag;				/* reconnect delay timeout */
 	int joindelay_tag;				/* waiting before we send JOIN */
+	int ssl_io_tag;					/* the TLS handshake waits for the server */
+	gint64 ssl_since;					/* and began then (monotonic) */
+	int childfd;						/* a socket the child opened comes through here */
 	char hostname[128];				/* real ip number */
 	char servername[128];			/* what the server says is its name */
 	char password[1024];
@@ -567,6 +575,9 @@ typedef struct server
 	void *network;						/* points to entry in servlist.c or NULL! */
 
 	GSList *outbound_queue;
+	int sendq_tag;						/* tcp_send_queue's timer */
+	GByteArray *unsent;				/* what the socket had no room for yet */
+	int unsent_tag;					/* waiting for that room */
 	time_t next_send;						/* cptr->since in ircu */
 	time_t prev_now;					/* previous now-time */
 	int sendq_len;						/* queue size */

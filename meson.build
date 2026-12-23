@@ -1,6 +1,7 @@
 project('nexchat', 'c',
   version: '0.3.2',
   meson_version: '>= 0.61.0',
+  subproject_dir: 'third_party',
   default_options: [
     'c_std=gnu11',
     'buildtype=debugoptimized',
@@ -9,18 +10,15 @@ project('nexchat', 'c',
 )
 
 i18n = import('i18n')
-gnome = import('gnome')
 cc = meson.get_compiler('c')
 
 
-# GTK 4.14 itself needs GLib 2.76 (see GLIB_VERSION_MIN_REQUIRED below)
 libgio_dep = dependency('gio-2.0', version: '>= 2.76.0')
 libgmodule_dep = dependency('gmodule-2.0')
 
-libcanberra_dep = dependency('libcanberra', version: '>= 0.22',
-                             required: get_option('libcanberra'))
 # the remote API and --existing are GDBus (gio); off on Windows
-use_dbus = get_option('dbus').allowed() and host_machine.system() != 'windows'
+# macOS has no session bus: only when asked for
+use_dbus = get_option('dbus').disable_auto_if(host_machine.system() == 'darwin').allowed() and host_machine.system() != 'windows'
 if get_option('dbus').enabled() and not use_dbus
   error('dbus: not supported on Windows')
 endif
@@ -44,18 +42,12 @@ config_h.set10('ENABLE_NLS', true)
 
 # Optional features
 config_h.set('USE_OPENSSL', libssl_dep.found())
-config_h.set('USE_LIBCANBERRA', libcanberra_dep.found())
 config_h.set('USE_DBUS', use_dbus)
 config_h.set('USE_PLUGIN', get_option('plugin'))
 
 config_h.set('G_DISABLE_SINGLE_INCLUDES', true)
-# No deprecated API. These hide every deprecated declaration, so
-# reintroducing one is a compile error, not a warning.
-config_h.set('GTK_DISABLE_DEPRECATED', true)
-config_h.set('GDK_DISABLE_DEPRECATED', true)
-config_h.set('GTK_DISABLE_SINGLE_INCLUDES', true)
-config_h.set('GDK_PIXBUF_DISABLE_SINGLE_INCLUDES', true)
-# GTK 4.14 needs GLib 2.76 itself, so the build may use what 2.76 has
+# No deprecated GLib API: hidden, so reintroducing one is a compile error,
+# not a warning.
 config_h.set('GLIB_VERSION_MAX_ALLOWED', 'GLIB_VERSION_2_76')
 config_h.set('GLIB_VERSION_MIN_REQUIRED', 'GLIB_VERSION_2_76')
 
@@ -65,10 +57,6 @@ config_h.set('HAVE_STRINGS_H', cc.has_header('strings.h'))
 
 config_h.set_quoted('HEXCHATLIBDIR',
   join_paths(get_option('prefix'), get_option('libdir'), 'nexchat/plugins')
-)
-# where `nexchat --tui` looks for nexchat-tui (src/fe-gtk/fe-gtk.c)
-config_h.set_quoted('NEXCHAT_LIBEXECDIR',
-  join_paths(get_option('prefix'), get_option('libexecdir'), 'nexchat')
 )
 
 configure_file(output: 'config.h', configuration: config_h)
@@ -147,20 +135,15 @@ if get_option('plugin')
 endif
 if cc.get_id() != 'msvc'
   subdir('data')
-  subdir('po') # FIXME: build xgettext
+  subdir('po')
 
-  meson.add_install_script('meson_post_install.py',
-    '@0@'.format(get_option('theme-manager'))
-  )
+  meson.add_install_script('meson_post_install.py')
 endif
 
 # macOS: `ninja -C build app` makes a self-contained build/nexchat.app
 # (osx/make-app.py); osx/check-app.sh checks it runs on its own
-if host_machine.system() == 'darwin' and get_option('gtk-frontend')
-  app_deps = [hexchat_gtk]
-  if is_variable('nexchat_tui')
-    app_deps += nexchat_tui
-  endif
+if host_machine.system() == 'darwin' and is_variable('nexchat_gui')
+  app_deps = [nexchat_gui]
   run_target('app',
     command: [find_program('python3'), files('osx/make-app.py'), meson.current_build_dir()],
     depends: app_deps,
@@ -175,11 +158,11 @@ summary({
 }, section: 'Directories')
 
 summary({
-  'GTK': get_option('gtk-frontend') ? '4' : 'none',
+  'GUI (mayag)': is_variable('nexchat_gui'),
+  'Terminal UI (maya)': is_variable('nexchat_tui'),
   'TLS (openssl)': libssl_dep.found(),
   'Plugin Support': get_option('plugin'),
   'DBus Support': use_dbus,
-  'libcanberra': libcanberra_dep.found(),
 }, section: 'Features')
 
 summary({

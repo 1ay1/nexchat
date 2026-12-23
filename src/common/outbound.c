@@ -52,6 +52,7 @@
 #include "hexchatc.h"
 #include "servlist.h"
 #include "server.h"
+#include "sending.h"
 #include "tree.h"
 #include "outbound.h"
 #include "chanopt.h"
@@ -1220,7 +1221,7 @@ menu_add (char *path, char *label, char *cmd, char *ucmd, int pos, int state, in
 		/* FE has given us a stripped label */
 		g_free (me->label);
 		me->label = g_strdup (label);
-		g_free (label); /* this is from pango */
+		g_free (label);
 	}
 }
 
@@ -1268,7 +1269,7 @@ cmd_menu (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 		idx++;
 	}
 
-	/* -m to specify PangoMarkup language */
+	/* -m: the label has <b>, <i>, <u>... markup */
 	if (word[idx][0] == '-' && word[idx][1] == 'm')
 	{
 		markup = TRUE;
@@ -1314,7 +1315,7 @@ cmd_menu (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 
 	if (markup)
 	{
-		char *p;	/* to force pango closing tags through */
+		char *p;	/* '/' splits the path, so a closing tag's is written \003 */
 		for (p = label; p && *p; p++)
 			if (*p == 3)
 				*p = '/';
@@ -1971,6 +1972,10 @@ cmd_flushq (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 {
 	sprintf (tbuf, "Flushing server send queue, %d bytes.\n", sess->server->sendq_len);
 	PrintText (sess, tbuf);
+	GSList *l;
+	for (l = sess_list; l; l = l->next)
+		if (((session *) l->data)->server == sess->server)
+			sending_stop (l->data);
 	sess->server->flush_queue (sess->server);
 	return TRUE;
 }
@@ -2644,7 +2649,7 @@ log_search_done (GObject *src, GAsyncResult *res, gpointer user)
 
 /* the logs on disk (config dir/logs, every network and channel) */
 static void
-lastlog_logs (session *out, const char *search, gtk_xtext_search_flags flags)
+lastlog_logs (session *out, const char *search, search_flags flags)
 {
 	log_search *s = g_new0 (log_search, 1);
 	GError *err = NULL;
@@ -2676,7 +2681,7 @@ lastlog_logs (session *out, const char *search, gtk_xtext_search_flags flags)
 }
 
 static void
-lastlog (session *sess, char *search, gtk_xtext_search_flags flags)
+lastlog (session *sess, char *search, search_flags flags)
 {
 	session *lastlog_sess;
 
@@ -2761,7 +2766,7 @@ static int
 cmd_lastlog (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 {
 	int j = 2;
-	gtk_xtext_search_flags flags = 0;
+	search_flags flags = 0;
 	gboolean doublehyphen = FALSE;
 
 	while (word_eol[j] != NULL && word_eol [j][0] == '-' && !doublehyphen)
@@ -3126,6 +3131,7 @@ reply_send (session *sess, const char *msgid, const char *text)
 		g_free (who);
 		return;
 	}
+	sending_add (sess->server, sess->channel, text);
 	tcp_sendf (sess->server, "@+draft/reply=%s PRIVMSG %s :%s\r\n", msgid, sess->channel, text);
 	if (!sess->server->have_echo)
 	{
@@ -5296,7 +5302,8 @@ send_multiline (session *sess, char **lines, int n)
 		return FALSE;
 	for (i = 0; i < n; i++)
 	{
-		if (lines[i][0] == prefs.hex_input_command_char[0] && lines[i][1] != prefs.hex_input_command_char[0])
+		/* "//text" says "/text"; a later line is text whatever it begins with */
+		if (!i && lines[i][0] == prefs.hex_input_command_char[0] && lines[i][1] != prefs.hex_input_command_char[0])
 			return FALSE;
 		total += strlen (lines[i]) + 1;
 	}
@@ -5305,7 +5312,7 @@ send_multiline (session *sess, char **lines, int n)
 	/* how many protocol lines that makes, against max-lines */
 	for (i = 0; i < n; i++)
 	{
-		int len = strlen (lines[i]) - (lines[i][0] == prefs.hex_input_command_char[0]);
+		int len = strlen (lines[i]) - (!i && lines[i][0] == prefs.hex_input_command_char[0]);
 		sent += len ? (len + room - 1) / room : 1;
 	}
 	if (max_lines && sent > max_lines)
@@ -5320,9 +5327,11 @@ send_multiline (session *sess, char **lines, int n)
 		gboolean more = FALSE;
 
 		/* "//text" says "/text" */
-		if (t[0] == prefs.hex_input_command_char[0])
+		if (!i && t[0] == prefs.hex_input_command_char[0])
 			t++;
 		left = strlen (t);
+		if (left)
+			sending_add (serv, sess->channel, t);
 		if (!left)
 			/* blank line: fine inside, not concatenated */
 			tcp_sendf (serv, "@batch=%s PRIVMSG %s :\r\n", id, sess->channel);
@@ -5351,7 +5360,7 @@ send_multiline (session *sess, char **lines, int n)
 		for (i = 0; i < n; i++)
 			if (*lines[i])
 				inbound_chanmsg (serv, sess, sess->channel, serv->nick,
-									  lines[i] + (lines[i][0] == prefs.hex_input_command_char[0]),
+									  lines[i] + (!i && lines[i][0] == prefs.hex_input_command_char[0]),
 									  TRUE, FALSE, &no_tags);
 	return TRUE;
 }
@@ -5381,6 +5390,9 @@ handle_multiline (session *sess, char *cmd, int history, int nocommand)
 		}
 		g_strfreev (lines);
 	}
+	/* A first line that's text: so are the others, whatever they begin with. A
+	   pasted "/usr/bin/..." or "/quit" isn't a command. */
+	gboolean commands = nocommand || cmd[0] == prefs.hex_input_command_char[0];
 	while (*cmd)
 	{
 		char *cr = cmd + strcspn (cmd, "\n\r");
@@ -5391,6 +5403,8 @@ handle_multiline (session *sess, char *cmd, int history, int nocommand)
 		if (end_of_string)
 			break;
 		cmd = cr + 1;
+		if (!commands)
+			nocommand = TRUE;
 	}
 }
 

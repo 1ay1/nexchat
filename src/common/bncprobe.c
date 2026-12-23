@@ -11,7 +11,7 @@
    ZNC, a network that keeps you on, or a plain server, and is the password
    right"), what this computer has (soju / ZNC installed, anything
    answering on the usual ports), and the address parser the setup uses.
-   Shared by fe-gtk's bncsetup/bncwin and the TUI's bouncer windows, so
+   Shared by the GUI's Bouncers window and the TUI's bouncer windows, so
    both frontends find out the same things the same way. */
 
 #include "config.h"
@@ -45,7 +45,7 @@ typedef struct
 {
 	char *host;
 	int port;
-	gboolean tls;
+	gboolean tls, trust;
 	char *user, *pass;
 	gboolean znc, soju, persist;
 	GTlsCertificateFlags cert_errors;	/* what's wrong with its certificate */
@@ -60,6 +60,8 @@ typedef struct
 #endif
 	gint64 deadline;
 	gboolean done;
+	gboolean look_only;	/* untrusted certificate: CAP LS and no login */
+	gboolean need_trust;
 	char *kind, *error;	/* the answer */
 } probe;
 
@@ -98,7 +100,8 @@ probe_report (gpointer data)
 	r->kind = p->kind;
 	r->error = p->error;
 	p->kind = p->error = NULL;
-	if (!r->kind && !r->error)
+	r->need_trust = p->need_trust;
+	if (!r->kind && !r->error && !r->need_trust)
 		r->error = g_strdup (_("The connection was closed without an answer."));
 	r->seen = g_strdup (p->soju ? "soju" : p->znc ? "znc" : p->persist ? "persist" : NULL);
 	r->cert_untrusted = p->cert_errors != 0;
@@ -213,6 +216,18 @@ probe_recv (probe *p, char *buf, gsize size)
 	}
 }
 
+/* look_only: CAP LS is all we get. A bouncer waits for the user's word on
+   its certificate; anything else can be told without logging in */
+static void
+probe_looked (probe *p)
+{
+	probe_send (p, "QUIT");
+	if (p->soju || p->znc)
+		p->need_trust = p->done = TRUE;
+	else
+		probe_finish (p, p->persist ? "persist" : "plain", NULL);
+}
+
 /* one line from the server */
 static void
 probe_line (probe *p, char *line)
@@ -234,7 +249,13 @@ probe_line (probe *p, char *line)
 			p->soju = TRUE;
 		if (strstr (w[3], "draft/persistence"))
 			p->persist = TRUE;
+		/* "LS * :..." has more lines coming */
+		if (p->look_only && !g_str_has_prefix (w[3], "LS * "))
+			probe_looked (p);
 	}
+	else if (p->look_only && w[0] && w[1] && (!strcmp (w[1], "421") || !strcmp (w[1], "451")))
+		/* doesn't know CAP: no bouncer we can tell */
+		probe_looked (p);
 	else if (w[0] && w[1] && !strcmp (w[1], "001"))
 	{
 		probe_send (p, "QUIT");
@@ -363,20 +384,24 @@ probe_thread (gpointer data)
 #endif
 	}
 
+	p->look_only = p->cert_errors && !p->trust && *p->pass;
 	probe_send (p, "CAP LS 302");
-	if (*p->pass)
+	if (!p->look_only)
 	{
-		char *l = g_strdup_printf ("PASS %s", p->pass);
+		char *l;
+
+		if (*p->pass)
+		{
+			l = g_strdup_printf ("PASS %s", p->pass);
+			probe_send (p, l);
+			g_free (l);
+		}
+		probe_send (p, "NICK nxcheck");
+		l = g_strdup_printf ("USER %s 0 * :nexchat", *p->user ? p->user : "nexchat");
 		probe_send (p, l);
 		g_free (l);
+		probe_send (p, "CAP END");
 	}
-	probe_send (p, "NICK nxcheck");
-	{
-		char *l = g_strdup_printf ("USER %s 0 * :nexchat", *p->user ? p->user : "nexchat");
-		probe_send (p, l);
-		g_free (l);
-	}
-	probe_send (p, "CAP END");
 
 	/* lines until it's decided */
 	buf = g_string_new (NULL);
@@ -428,14 +453,15 @@ out:
 }
 
 void
-bncsetup_probe (const char *host, int port, gboolean tls, const char *user,
-					 const char *pass, bnc_probe_cb cb, gpointer data)
+bncsetup_probe (const char *host, int port, gboolean tls, gboolean trust,
+					 const char *user, const char *pass, bnc_probe_cb cb, gpointer data)
 {
 	probe *p = g_new0 (probe, 1);
 
 	p->host = g_strdup (host);
 	p->port = port;
 	p->tls = tls;
+	p->trust = trust;
 	p->user = g_strdup (user ? user : "");
 	p->pass = g_strdup (pass ? pass : "");
 	p->cb = cb;
@@ -712,7 +738,7 @@ port_open_cb (GObject *src, GAsyncResult *res, gpointer data)
 	g_io_stream_close (G_IO_STREAM (c), NULL, NULL);
 	g_object_unref (c);
 	/* the login fails without an account, but CAP LS still says what it is */
-	bncsetup_probe ("127.0.0.1", p->port, p->tls, "nexchat-detect", "x", port_done, p);
+	bncsetup_probe ("127.0.0.1", p->port, p->tls, FALSE, "nexchat-detect", "x", port_done, p);
 }
 
 static void

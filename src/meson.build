@@ -1,15 +1,12 @@
 subdir('common')
 
-if get_option('gtk-frontend')
-  subdir('fe-gtk')
-endif
-
 if get_option('text-frontend')
   subdir('fe-text')
 endif
 
-subdir('fe-tui')
-
-if get_option('theme-manager')
-  subdir('htm')
+subdir('fe-core')
+subdir('fe-mayag')
+subdir('fe-maya')
+if fe_core_ok
+  subdir('nexchat')
 endif

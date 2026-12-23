@@ -672,6 +672,7 @@ const struct prefs vars[] =
 	{"text_search_regexp", P_OFFINT (hex_text_search_regexp), TYPE_BOOL},
 	{"text_show_marker", P_OFFINT (hex_text_show_marker), TYPE_BOOL},
 	{"text_day_sep", P_OFFINT (hex_text_day_sep), TYPE_BOOL},
+	{"text_group", P_OFFINT (hex_text_group), TYPE_BOOL},
 	{"text_show_sep", P_OFFINT (hex_text_show_sep), TYPE_BOOL},
 	{"text_spell_langs", P_OFFSET (hex_text_spell_langs), TYPE_STR},
 	{"text_stripcolor_msg", P_OFFINT (hex_text_stripcolor_msg), TYPE_BOOL},
@@ -875,6 +876,9 @@ load_default_config(void)
 	prefs.hex_gui_transparency = 255;
 	prefs.hex_gui_tray = 1;
 	prefs.hex_gui_tray_blink = 1;
+#ifdef __APPLE__
+	prefs.hex_gui_tray_close = 1;	/* closing a Mac app's window doesn't quit it */
+#endif
 	prefs.hex_gui_ulist_count = 1;
 	prefs.hex_gui_ulist_icons = 1;
 	/* each person a colour of their own, in the chat and the user list:
@@ -910,6 +914,7 @@ load_default_config(void)
 	prefs.hex_text_show_marker = 1;
 	prefs.hex_text_show_sep = 1;
 	prefs.hex_text_day_sep = 1;
+	prefs.hex_text_group = 1;
 	prefs.hex_irc_group_joinpart = 1;
 	prefs.hex_text_stripcolor_replay = 1;
 	prefs.hex_text_stripcolor_topic = 1;

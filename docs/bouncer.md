@@ -31,6 +31,15 @@ Adding a bouncer elsewhere, or a network that keeps you on, goes through a
 short step-by-step window called **Stay online**, opened from the Bouncer
 window. Everything after that is in the Bouncer window itself.
 
+The graphical window is laid out like the Network List: your bouncers, each
+with its networks under it, and buttons for the one you choose. **This
+computer** is the one nexchat runs (**Set Up**, then **Keep Online** for each
+network, and **Login...** for its nick, account and channels). **Add
+Bouncer...** is for one you have elsewhere: **Check** tries the login, then
+**Connect** saves it. Double-click a network to open its tab.
+The tabs and step-by-step screens described below are the terminal UI's; they
+do the same things.
+
 ---
 
 ## 1. Your own bouncer (the easy way)
@@ -186,8 +195,9 @@ bouncer**.
    - *That's an IRC network, not a bouncer. But it can keep you online...* —
      it's an Ergo network: go back and use
      [section 3](#3-a-network-that-keeps-you-online-ergo) instead.
-   - a certificate it can't check (common for self-hosted bouncers): tick
-     **It's mine, trust this certificate** if it is.
+   - a certificate it can't check (common for self-hosted bouncers): your
+     password hasn't been sent yet. If the bouncer is yours, tick **It's
+     mine, trust this certificate**, and the password is checked.
 
    The address uses TLS unless you write `irc://` in front or use port 6667.
 4. *Which networks should it stay on?* Tick the popular networks you want,

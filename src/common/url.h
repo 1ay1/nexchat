@@ -28,7 +28,7 @@ extern void *url_tree;
 #define WORD_HOST6   4
 #define WORD_EMAIL   5
 #define WORD_NICK    6
-/* anything >0 will be displayed as a link by gtk_xtext_motion_notify() */
+/* anything >0 will be displayed as a link by the UI */
 #define WORD_DIALOG  -1
 #define WORD_PATH    -2
 

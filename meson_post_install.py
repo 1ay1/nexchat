@@ -2,12 +2,10 @@
 
 import os
 import shutil
-import sys
 import subprocess
 
 prefix = os.environ.get('MESON_INSTALL_PREFIX', '/usr/local')
 datadir = os.path.join(prefix, 'share')
-with_thememan = sys.argv[1] == 'true'
 
 
 def run(cmd):
@@ -21,6 +19,7 @@ def run(cmd):
 
 # Packaging tools define DESTDIR and this isn't needed for them
 if 'DESTDIR' not in os.environ:
+    # every desktop's icon cache, whatever the tool is called
     print('Updating icon cache...')
     run(['gtk-update-icon-cache', '-qtf',
          os.path.join(datadir, 'icons', 'hicolor')])
@@ -28,7 +27,3 @@ if 'DESTDIR' not in os.environ:
     print('Updating desktop database...')
     run(['update-desktop-database', '-q',
          os.path.join(datadir, 'applications')])
-
-    if with_thememan:
-        print('Updating mime database...')
-        run(['update-mime-database', os.path.join(datadir, 'mime')])

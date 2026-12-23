@@ -47,6 +47,7 @@
 #include "plugin-timer.h"
 #include "notify.h"
 #include "server.h"
+#include "sending.h"
 #include "servlist.h"
 #include "outbound.h"
 #include "text.h"
@@ -144,7 +145,7 @@ lastact_update(session *sess)
  * activity. Return NULL if no such session can be found.
  *
  * If filter is specified, skip a session if filter(session) returns 0. This
- * can be used for UI-specific needs, e.g. in fe-gtk we want to filter out
+ * can be used for UI-specific needs, e.g. in the GUI we want to filter out
  * detached sessions.
  */
 session *
@@ -240,6 +241,31 @@ lagcheck_update (void)
 	}
 }
 
+static int lag_watch_tag = 0;
+
+static int
+hexchat_lag_check_update (void)   /* every 0.5 seconds, while a ping is out */
+{
+	GSList *list;
+
+	lagcheck_update ();
+	for (list = serv_list; list && prefs.hex_gui_lagometer; list = list->next)
+		if (((server *) list->data)->lag_sent)
+			return 1;
+	/* nothing to count up: don't wake the program (and redraw it) twice a
+	   second for no reason */
+	lag_watch_tag = 0;
+	return 0;
+}
+
+/* a ping went out: move the lagometer until its answer comes */
+void
+lag_watch (void)
+{
+	if (prefs.hex_gui_lagometer && !lag_watch_tag)
+		lag_watch_tag = fe_timeout_add (500, hexchat_lag_check_update, NULL);
+}
+
 void
 lag_check (void)
 {
@@ -275,6 +301,7 @@ lag_check (void)
 				{
 					serv->lag_sent = tim;
 					fe_set_lag (serv, -1);
+					lag_watch ();
 				}
 			}
 		}
@@ -352,18 +379,10 @@ hexchat_lag_check (void)   /* this gets called every 30 seconds */
 	return 1;
 }
 
-static int
-hexchat_lag_check_update (void)   /* this gets called every 0.5 seconds */
-{
-	lagcheck_update ();
-	return 1;
-}
-
 /* call whenever timeout intervals change */
 void
 hexchat_reinit_timers (void)
 {
-	static int lag_check_update_tag = 0;
 	static int lag_check_tag = 0;
 	static int away_tag = 0;
 
@@ -391,15 +410,7 @@ hexchat_reinit_timers (void)
 	}
 
 	/* lag-o-meter */
-	if (prefs.hex_gui_lagometer && lag_check_update_tag == 0)
-	{
-		lag_check_update_tag = fe_timeout_add (500, hexchat_lag_check_update, NULL);
-	}
-	else if (!prefs.hex_gui_lagometer && lag_check_update_tag != 0)
-	{
-		fe_timeout_remove (lag_check_update_tag);
-		lag_check_update_tag = 0;
-	}
+	lag_watch ();	/* stops by itself */
 
 	/* network timeouts and lag-o-meter */
 	if ((prefs.hex_net_ping_timeout != 0 || prefs.hex_gui_lagometer)
@@ -677,6 +688,7 @@ session_free (session *killsess)
 
 	log_close (killsess);
 	scrollback_close (killsess);
+	sending_free (killsess);
 	chanopt_save (killsess);
 
 	send_quit_or_part (killsess);
@@ -852,11 +864,11 @@ xchat_init (void)
 	nx_mark ("  text events, sounds, notify, ignore");
 
 	g_snprintf (buf, sizeof (buf),
-		"NAME %s~%s~\n"				"CMD query %%s\n\n"\
-		"NAME %s~%s~\n"				"CMD send %%s\n\n"\
-		"NAME %s~%s~\n"				"CMD whois %%s %%s\n\n"\
-		"NAME %s~%s~\n"				"CMD notify -n ASK %%s\n\n"\
-		"NAME %s~%s~\n"				"CMD ignore %%s!*@* ALL\n\n"\
+		"NAME %s\n"				"CMD query %%s\n\n"\
+		"NAME %s\n"				"CMD send %%s\n\n"\
+		"NAME %s\n"				"CMD whois %%s %%s\n\n"\
+		"NAME %s\n"				"CMD notify -n ASK %%s\n\n"\
+		"NAME %s\n"				"CMD ignore %%s!*@* ALL\n\n"\
 
 		"NAME SUB\n"					"CMD %s\n\n"\
 			"NAME %s\n"					"CMD op %%a\n\n"\
@@ -881,11 +893,11 @@ xchat_init (void)
 			"NAME ENDSUB\n"			"CMD \n\n"\
 		"NAME ENDSUB\n"				"CMD \n\n",
 
-		_("_Open Dialog Window"), "gtk-go-up",
-		_("_Send a File" ELLIPSIS), "gtk-floppy",
-		_("_User Info (WhoIs)"), "gtk-info",
-		_("_Add to Friends List" ELLIPSIS), "gtk-add",
-		_("_Ignore"), "gtk-stop",
+		_("_Open Dialog Window"),
+		_("_Send a File" ELLIPSIS),
+		_("_User Info (WhoIs)"),
+		_("_Add to Friends List" ELLIPSIS),
+		_("_Ignore"),
 		_("O_perator Actions"),
 
 		_("Give Ops"),
@@ -1040,7 +1052,7 @@ set_locale (void)
 }
 
 /* time since the process was created, not since main(): dyld loading the
-   ~60 GTK/GLib libraries happens before main and is part of startup too */
+   libraries happens before main and is part of startup too */
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 static gint64
@@ -1099,8 +1111,8 @@ main (int argc, char *argv[])
 	srand ((unsigned int) time (NULL)); /* CL: do this only once! */
 
 	/* We must check for the config dir parameter, otherwise load_config() will behave incorrectly.
-	 * load_config() must come before fe_args() because fe_args() calls gtk_init() which needs to
-	 * know the language which is set in the config. The code below is copy-pasted from fe_args()
+	 * load_config() must come before fe_args() because fe_args() translates its help, which needs the
+	 * language set in the config. The code below is copy-pasted from fe_args()
 	 * for the most part. */
 	if (argc >= 2)
 	{
@@ -1140,13 +1152,13 @@ main (int argc, char *argv[])
 	}
 	nx_mark ("config loaded");
 
-	/* we MUST do this after load_config () AND before fe_init (thus gtk_init) otherwise it will fail */
+	/* after load_config (), and before anything the frontend shows */
 	set_locale ();
 
 	ret = fe_args (argc, argv);
 	if (ret != -1)
 		return ret;
-	nx_mark ("fe_args (GTK initialised)");
+	nx_mark ("fe_args");
 	
 #ifdef USE_DBUS
 	hexchat_remote ();
@@ -1162,10 +1174,10 @@ main (int argc, char *argv[])
 #endif
 
 	fe_init ();
-	nx_mark ("fe_init (palette, fonts, CSS, icons)");
+	nx_mark ("fe_init");
 
 	/* This is done here because cfgfiles.c is too early in
-	* the startup process to use gtk functions. */
+	* the startup process to show anything. */
 	if (g_access (get_xdir (), W_OK) != 0)
 	{
 		char buf[2048];

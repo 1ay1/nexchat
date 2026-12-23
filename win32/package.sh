@@ -9,7 +9,7 @@
 #                                             irc:// links), if Inno Setup's
 #                                             iscc is on PATH
 # Both carry nexchat.exe, the DLLs it loads (found by ntldd, so nothing
-# extra), GTK's runtime data and nexchat's translations and plugins.
+# extra), and nexchat's translations and plugins.
 set -eu
 build=$1
 version=$2
@@ -37,48 +37,17 @@ deps () {
 for f in $(deps "$stage"/bin/*.exe "$stage"/lib/nexchat/plugins/*.dll); do
 	cp -n "$(cygpath -u "$f")" "$stage/bin/" 2>/dev/null || true
 done
-# GTK loads these at run time, not by linking: the image loaders (SVG
-# icons) and GIO's modules
-cp -n "$prefix"/bin/librsvg-2-2.dll "$stage/bin/" 2>/dev/null || true
-for f in $(deps "$prefix"/bin/librsvg-2-2.dll); do cp -n "$(cygpath -u "$f")" "$stage/bin/" 2>/dev/null || true; done
-mkdir -p "$stage/lib/gdk-pixbuf-2.0"
-cp -R "$prefix/lib/gdk-pixbuf-2.0/2.10.0" "$stage/lib/gdk-pixbuf-2.0/"
-# the loader cache with paths relative to the bundle (the tool writes
-# absolute Windows paths; GTK resolves relative ones against lib\...)
-( cd "$stage" && "$prefix/bin/gdk-pixbuf-query-loaders.exe" lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll ) |
-	sed -e 's#^"[^"]*[/\\]\(lib[/\\]gdk-pixbuf-2\.0[/\\]2\.10\.0[/\\]loaders[/\\][^"]*\)"#"\1"#' \
-	> "$stage/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
-
-# GTK's settings schemas, icon theme and the bits of share/ it reads
-mkdir -p "$stage/share/glib-2.0/schemas" "$stage/share/icons"
-cp "$prefix"/share/glib-2.0/schemas/org.gtk.*.xml "$stage/share/glib-2.0/schemas/"
-glib-compile-schemas "$stage/share/glib-2.0/schemas"
-cp -R "$prefix/share/icons/Adwaita" "$stage/share/icons/" 2>/dev/null || true
-cp -R "$prefix/share/icons/hicolor" "$stage/share/icons/" 2>/dev/null || true
-gtk4-update-icon-cache -q -t -f "$stage/share/icons/Adwaita" 2>/dev/null || true
-# GTK's own translations, next to nexchat's
+# GLib's own translations, next to nexchat's
 for d in "$prefix"/share/locale/*/LC_MESSAGES; do
 	l=$(basename "$(dirname "$d")")
-	for m in gtk40 glib20; do
-		[ -f "$d/$m.mo" ] && mkdir -p "$stage/share/locale/$l/LC_MESSAGES" &&
-			cp "$d/$m.mo" "$stage/share/locale/$l/LC_MESSAGES/"
-	done
+	[ -f "$d/glib20.mo" ] && mkdir -p "$stage/share/locale/$l/LC_MESSAGES" &&
+		cp "$d/glib20.mo" "$stage/share/locale/$l/LC_MESSAGES/"
 done
 
 # licence and readme
 mkdir -p "$stage/share/doc/nexchat"
 cp "$here/COPYING" "$stage/share/doc/nexchat/COPYING.txt"
 cp "$here/readme.md" "$stage/share/doc/nexchat/readme.md"
-
-# spellcheck: language and country names (the repo carries a copy), and
-# enchant's providers
-mkdir -p "$stage/share/xml/iso-codes"
-cp "$here"/data/iso-codes/iso_639.xml "$here"/data/iso-codes/iso_3166.xml "$stage/share/xml/iso-codes/"
-if [ -d "$prefix/lib/enchant-2" ]; then
-	mkdir -p "$stage/lib/enchant-2"
-	cp "$prefix"/lib/enchant-2/*.dll "$stage/lib/enchant-2/" 2>/dev/null || true
-	for f in $(deps "$stage"/lib/enchant-2/*.dll); do cp -n "$(cygpath -u "$f")" "$stage/bin/" 2>/dev/null || true; done
-fi
 
 # nothing a user runs needs these
 rm -rf "$stage/include" "$stage/lib/pkgconfig" "$stage/share/man" "$stage/share/applications" \

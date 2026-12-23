@@ -220,31 +220,45 @@ _SSL_get_cipher_info (SSL * ssl)
 }
 
 
+/* what recv() and send() would have said: -1 and would_block() when it's only
+   a matter of waiting, 0 when the connection is over, else -1 and the error.
+   errno by itself doesn't tell: OpenSSL leaves an old EAGAIN there. */
+static int
+ssl_result (SSL *ssl, int num, char *what)
+{
+	int err = sock_error ();
+
+	switch (SSL_get_error (ssl, num))
+	{
+	case SSL_ERROR_WANT_READ:
+	case SSL_ERROR_WANT_WRITE:
+#ifdef WIN32
+		WSASetLastError (WSAEWOULDBLOCK);
+#else
+		errno = EAGAIN;
+#endif
+		return -1;
+	case SSL_ERROR_SYSCALL:
+		if (!err || would_block ())
+			return 0;
+		return -1;
+	case SSL_ERROR_SSL:
+		__SSL_fill_err_buf (what);
+		fprintf (stderr, "%s\n", err_buf);
+		return 0;
+	}
+	return 0;
+}
+
+
 int
 _SSL_send (SSL * ssl, char *buf, int len)
 {
 	int num;
 
-
+	ERR_clear_error ();
 	num = SSL_write (ssl, buf, len);
-
-	switch (SSL_get_error (ssl, num))
-	{
-	case SSL_ERROR_SSL:			  /* setup errno! */
-		/* ??? */
-		__SSL_fill_err_buf ("SSL_write");
-		fprintf (stderr, "%s\n", err_buf);
-		break;
-	case SSL_ERROR_SYSCALL:
-		/* ??? */
-		perror ("SSL_write/write");
-		break;
-	case SSL_ERROR_ZERO_RETURN:
-		/* fprintf(stderr, "SSL closed on write\n"); */
-		break;
-	}
-
-	return (num);
+	return num > 0 ? num : ssl_result (ssl, num, "SSL_write");
 }
 
 
@@ -253,27 +267,9 @@ _SSL_recv (SSL * ssl, char *buf, int len)
 {
 	int num;
 
-
+	ERR_clear_error ();
 	num = SSL_read (ssl, buf, len);
-
-	switch (SSL_get_error (ssl, num))
-	{
-	case SSL_ERROR_SSL:
-		/* ??? */
-		__SSL_fill_err_buf ("SSL_read");
-		fprintf (stderr, "%s\n", err_buf);
-		break;
-	case SSL_ERROR_SYSCALL:
-		/* ??? */
-		if (!would_block ())
-			perror ("SSL_read/read");
-		break;
-	case SSL_ERROR_ZERO_RETURN:
-		/* fprintf(stdeerr, "SSL closed on read\n"); */
-		break;
-	}
-
-	return (num);
+	return num > 0 ? num : ssl_result (ssl, num, "SSL_read");
 }
 
 
@@ -288,6 +284,8 @@ _SSL_socket (SSL_CTX *ctx, int sd)
 		__SSL_critical_error ("SSL_new");
 
 	SSL_set_fd (ssl, sd);
+	/* server.c keeps what didn't go out, and adds to it */
+	SSL_set_mode (ssl, SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
 
 	method = SSL_CTX_get_ssl_method (ctx);
 	if (method == TLS_client_method())

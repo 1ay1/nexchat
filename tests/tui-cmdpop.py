@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The TUI's command popup (fe-gtk/cmdpopup.c), against fake_ircd --demo:
+"""The TUI's command popup (HexChat's cmdpopup.c), against fake_ircd --demo:
 
   * "/" opens it: the everyday commands under "Most used", each with what
     to type after it and what it does, and the selected one's details

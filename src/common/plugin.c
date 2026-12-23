@@ -391,7 +391,7 @@ plugin_kill_all (void)
 }
 
 #if defined(USE_PLUGIN) || defined(WIN32)
-/* used for loading plugins, and in fe-gtk/notifications/notification-windows.c */
+/* used for loading plugins, and in HexChat's notifications/notification-windows.c */
 
 GModule *
 module_load (char *filename)

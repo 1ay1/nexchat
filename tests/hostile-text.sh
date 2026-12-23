@@ -1,6 +1,7 @@
 #!/bin/sh
 # What a hostile server/user can send: a DCC SEND whose file name and nick
-# try to leave the download dir, and a tagged message.
+# try to leave the download dir, a tagged message, and an AUTHENTICATE
+# nobody asked for (it crashed on a server that isn't in the Network List).
 # usage: tests/hostile-text.sh path/to/nexchat-text
 set -eu
 bin=$1
@@ -29,6 +30,8 @@ c=$(printf '\001')
 rlo=$(printf '\342\200\256')
 cat > "$tmp/script" <<EOF
 :../../evil!e@h PRIVMSG {nick} :${c}DCC SEND ../../../.escape 2130706433 $pport 5${c}
+AUTHENTICATE +
+:fake AUTHENTICATE +
 @solanum.chat/identified;time=2026-01-01T00:00:00.000Z :bob!b@h PRIVMSG #t :tagged-hello
 :mal${rlo}!m@h PRIVMSG #t :bidi-tail
 EOF
@@ -56,6 +59,7 @@ if [ -n "$outside" ]; then echo "FAIL: written outside the DCC dir: $outside"; f
 if ls -A "$tmp/dl/sub" | grep -q '^\.'; then echo "FAIL: dot file in the DCC dir"; fail=1; fi
 if ! ls "$tmp/dl/sub" | grep -q escape; then echo "FAIL: the file wasn't received at all"; fail=1; fi
 grep -q "tagged-hello" "$tmp/client.log" || { echo "FAIL: tagged message not shown"; fail=1; }
+if grep -q AUTHENTICATE "$tmp/server.log"; then echo "FAIL: answered an AUTHENTICATE nobody asked for"; fail=1; fi
 # a nick ending in RIGHT-TO-LEFT OVERRIDE is wrapped in FSI..PDI, so it
 # can't reverse the message after it (with colour on, an escape sits
 # between FSI and the nick)

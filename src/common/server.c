@@ -44,6 +44,7 @@
 #include "fe.h"
 #include "cfgfiles.h"
 #include "network.h"
+#include "sending.h"
 #include "notify.h"
 #include "hexchatc.h"
 #include "inbound.h"
@@ -110,14 +111,81 @@ tcp_send_real (void *ssl, int sok, GIConv write_converter, char *buf, int len)
 	return ret;
 }
 
+/* Send what waits, as much as the socket takes. A slow link, a big paste:
+   the rest goes when there's room, whole and in order. */
+
+static void server_flush (server *serv);
+
+static gboolean
+server_writable (GIOChannel *source, GIOCondition condition, server *serv)
+{
+	serv->unsent_tag = 0;
+	server_flush (serv);
+	return FALSE;		/* server_flush asks again if it must */
+}
+
+static void
+server_flush (server *serv)
+{
+	GByteArray *q = serv->unsent;
+	int n;
+
+	while (q && q->len)
+	{
+#ifdef USE_OPENSSL
+		if (serv->ssl)
+			n = _SSL_send (serv->ssl, (char *) q->data, q->len);
+		else
+#endif
+			n = send (serv->sok, (char *) q->data, q->len, 0);
+		if (n > 0)
+		{
+			g_byte_array_remove_range (q, 0, n);
+			continue;
+		}
+		if (n < 0 && would_block ())
+		{
+			if (!serv->unsent_tag)
+				serv->unsent_tag = fe_input_add (serv->sok, FIA_WRITE, server_writable, serv);
+			return;
+		}
+		/* the connection is gone: server_read finds out, and says so */
+		g_byte_array_set_size (q, 0);
+	}
+}
+
+static void
+server_drop_unsent (server *serv)
+{
+	if (serv->unsent_tag)
+	{
+		fe_input_remove (serv->unsent_tag);
+		serv->unsent_tag = 0;
+	}
+	g_clear_pointer (&serv->unsent, g_byte_array_unref);
+}
+
 static int
 server_send_real (server *serv, char *buf, int len)
 {
+	gsize n;
+	char *out;
+
+	if (!serv->connected)
+		return -1;
+
 	fe_add_rawlog (serv, buf, len, TRUE);
 
 	url_check_line (buf);
 
-	return tcp_send_real (serv->ssl, serv->sok, serv->write_converter, buf, len);
+	out = text_convert_invalid (buf, len, serv->write_converter, arbitrary_encoding_fallback_string, &n);
+	if (!serv->unsent)
+		serv->unsent = g_byte_array_new ();
+	g_byte_array_append (serv->unsent, (guint8 *) out, n);
+	g_free (out);
+	if (!serv->unsent_tag)
+		server_flush (serv);
+	return len;
 }
 
 /* new throttling system, uses the same method as the Undernet
@@ -183,13 +251,27 @@ tcp_send_queue (server *serv)
 	return 0;						  /* remove the timeout handler */
 }
 
+static int
+tcp_send_queue_cb (server *serv)
+{
+	if (tcp_send_queue (serv))
+		return 1;
+	if (is_server (serv))
+		serv->sendq_tag = 0;
+	return 0;
+}
+
 int
 tcp_send_len (server *serv, char *buf, int len)
 {
 	char *dbuf;
-	int noqueue = !serv->outbound_queue;
 
 	if (!prefs.hex_net_throttle)
+		return server_send_real (serv, buf, len);
+
+	/* the last line there is: the socket closes right after, and the queue goes
+	   with it, so held back it would be lost */
+	if (len >= 6 && g_ascii_strncasecmp (buf, "QUIT", 4) == 0 && (buf[4] == ' ' || buf[4] == '\r'))
 		return server_send_real (serv, buf, len);
 
 	dbuf = g_malloc (len + 2);	/* first byte is the priority */
@@ -239,8 +321,12 @@ keep_priority:
 	serv->outbound_queue = g_slist_append (serv->outbound_queue, dbuf);
 	serv->sendq_len += len; /* tcp_send_queue uses strlen */
 
-	if (tcp_send_queue (serv) && noqueue)
-		fe_timeout_add (500, tcp_send_queue, serv);
+	if (tcp_send_queue (serv))
+	{
+		if (!serv->sendq_tag)
+			serv->sendq_tag = fe_timeout_add (500, tcp_send_queue_cb, serv);
+		fe_set_throttle (serv);		/* there's a queue now */
+	}
 
 	return 1;
 }
@@ -303,15 +389,31 @@ server_inline (server *serv, char *line, gssize len)
 
 /* read data from socket */
 
+#define READ_FOR 8000		/* us at a time: a flood shares the thread with the window */
+
 static gboolean
 server_read (GIOChannel *source, GIOCondition condition, server *serv)
 {
 	int sok = serv->sok;
 	int error, i, len;
-	char lbuf[2050];
+	char lbuf[16384];
+	const gint64 until = g_get_monotonic_time () + READ_FOR;
+	const int tag = serv->iotag;
+
+	/* a TLS write may have been waiting for what's read here */
+	if (serv->unsent && serv->unsent->len && !serv->unsent_tag)
+		server_flush (serv);
 
 	while (1)
 	{
+		/* the rest is for the next turn (but what TLS has already taken off the
+		   socket wouldn't wake us) */
+		if (g_get_monotonic_time () > until
+#ifdef USE_OPENSSL
+			 && !(serv->ssl && SSL_pending (serv->ssl))
+#endif
+			)
+			return TRUE;
 #ifdef USE_OPENSSL
 		if (!serv->ssl)
 #endif
@@ -361,16 +463,17 @@ server_read (GIOChannel *source, GIOCondition condition, server *serv)
 			case '\n':
 				serv->linebuf[serv->pos] = 0;
 				server_inline (serv, serv->linebuf, serv->pos);
+				/* the line may have closed the connection, the tab, or begun
+				   another connection: what's left here is the old one's */
+				if (!is_server (serv) || !serv->connected || serv->iotag != tag)
+					return FALSE;
 				serv->pos = 0;
 				break;
 
 			default:
-				serv->linebuf[serv->pos] = lbuf[i];
-				if (serv->pos >= (sizeof (serv->linebuf) - 1))
-					fprintf (stderr,
-								"*** HEXCHAT WARNING: Buffer overflow - non-compliant server!\n");
-				else
-					serv->pos++;
+				/* longer than any line may be: its end is dropped */
+				if (serv->pos < (int) sizeof (serv->linebuf) - 1)
+					serv->linebuf[serv->pos++] = lbuf[i];
 			}
 			i++;
 		}
@@ -384,6 +487,8 @@ server_connected (server * serv)
 	serv->ping_recv = time (0);
 	serv->lag_sent = 0;
 	serv->connected = TRUE;
+	serv->pos = 0;
+	serv->next_send = 0;		/* the last connection's budget isn't this one's */
 	set_nonblocking (serv->sok);
 	serv->iotag = fe_input_add (serv->sok, FIA_READ|FIA_EX, server_read, serv);
 	if (!serv->no_login)
@@ -444,12 +549,18 @@ server_stopconnecting (server * serv)
 	}
 
 #ifndef WIN32
-	/* kill the child process trying to connect */
-	kill (serv->childpid, SIGKILL);
-	waitpid (serv->childpid, NULL, 0);
+	/* kill the child process trying to connect (never pid 0: that's our
+	   whole process group) */
+	if (serv->childpid > 0)
+	{
+		kill (serv->childpid, SIGKILL);
+		waitpid (serv->childpid, NULL, 0);
+	}
 
-	close (serv->childwrite);
 	close (serv->childread);
+	if (serv->childfd != -1)
+		close (serv->childfd);
+	serv->childfd = -1;
 #else
 	PostThreadMessage (serv->childpid, WM_QUIT, 0, 0);
 
@@ -467,6 +578,11 @@ server_stopconnecting (server * serv)
 	{
 		fe_timeout_remove (serv->ssl_do_connect_tag);
 		serv->ssl_do_connect_tag = 0;
+	}
+	if (serv->ssl_io_tag)
+	{
+		fe_input_remove (serv->ssl_io_tag);
+		serv->ssl_io_tag = 0;
 	}
 #endif
 
@@ -521,16 +637,18 @@ static int
 ssl_do_connect (server * serv)
 {
 	char buf[256]; // ERR_error_string() MUST have this size
+	int res;
 
 	g_sess = serv->server_session;
 
 	/* Set SNI hostname before connect */
 	SSL_set_tlsext_host_name(serv->ssl, serv->hostname);
 
-	if (SSL_connect (serv->ssl) <= 0)
+	ERR_clear_error ();
+	if ((res = SSL_connect (serv->ssl)) <= 0)
 	{
-		char err_buf[128];
-		int err;
+		char err_buf[256];
+		int err, sys = sock_error (), why = SSL_get_error (serv->ssl, res);
 
 		g_sess = NULL;
 		if ((err = ERR_get_error ()) > 0)
@@ -549,6 +667,24 @@ ssl_do_connect (server * serv)
 				auto_reconnect (serv, FALSE, -1);
 
 			return (0);				  /* remove it (0) */
+		}
+		/* hung up in the middle of it */
+		if (why != SSL_ERROR_WANT_READ && why != SSL_ERROR_WANT_WRITE)
+		{
+#ifndef WIN32
+			if (!sys || sys == EAGAIN)
+				sys = ECONNRESET;
+#else
+			if (!sys || sys == WSAEWOULDBLOCK)
+				sys = WSAECONNRESET;
+#endif
+			EMIT_SIGNAL (XP_TE_CONNFAIL, serv->server_session, errorstring (sys), NULL,
+							 NULL, NULL, 0);
+			bouncer_note_error (serv, errorstring (sys));
+			server_cleanup (serv);
+			if (prefs.hex_net_auto_reconnectonfail)
+				auto_reconnect (serv, FALSE, -1);
+			return (0);
 		}
 	}
 	g_sess = NULL;
@@ -669,18 +805,13 @@ conn_fail:
 
 		server_stopconnecting (serv);
 
-		/* activate gtk poll */
+		/* watch the socket */
 		server_connected (serv);
 
 		return (0);					  /* remove it (0) */
 	} else
 	{
-		SSL_SESSION *session = SSL_get_session (serv->ssl);
-#if OPENSSL_VERSION_NUMBER >= 0x30300000L
-		if (session && SSL_SESSION_get_time_ex (session) + SSLTMOUT < time (NULL))
-#else
-		if (session && SSL_SESSION_get_time (session) + SSLTMOUT < time (NULL))
-#endif
+		if (serv->ssl_since + SSLTMOUT * G_USEC_PER_SEC < g_get_monotonic_time ())
 		{
 			g_snprintf (buf, sizeof (buf), "SSL handshake timed out");
 			EMIT_SIGNAL (XP_TE_CONNFAIL, serv->server_session, buf, NULL,
@@ -695,6 +826,15 @@ conn_fail:
 
 		return (1);					  /* call it more (1) */
 	}
+}
+#endif
+
+#ifdef USE_OPENSSL
+/* the server's next part of the handshake is here */
+static gboolean
+ssl_connect_ready (GIOChannel *source, GIOCondition condition, server *serv)
+{
+	return ssl_do_connect (serv);
 }
 #endif
 
@@ -776,7 +916,7 @@ static void
 server_connect_success (server *serv)
 {
 #ifdef USE_OPENSSL
-#define	SSLDOCONNTMOUT	300
+#define	SSLDOCONNTMOUT	1000		/* to notice the time running out */
 	if (serv->use_ssl)
 	{
 		char *err;
@@ -796,6 +936,9 @@ server_connect_success (server *serv)
 		set_nonblocking (serv->sok);
 		serv->ssl_do_connect_tag = fe_timeout_add (SSLDOCONNTMOUT,
 																 ssl_do_connect, serv);
+		serv->ssl_io_tag = fe_input_add (serv->sok, FIA_READ, ssl_connect_ready, serv);
+		serv->ssl_since = g_get_monotonic_time ();
+		ssl_do_connect (serv);	/* says hello */
 		return;
 	}
 
@@ -817,7 +960,9 @@ server_read_child (GIOChannel *source, GIOCondition condition, server *serv)
 	char host[100];
 	char ip[100];
 
-	waitline2 (source, tbuf, sizeof tbuf);
+	/* the child died without a word */
+	if (waitline2 (source, tbuf, sizeof tbuf) < 0)
+		strcpy (tbuf, "2");
 
 	switch (tbuf[0])
 	{
@@ -841,7 +986,8 @@ server_read_child (GIOChannel *source, GIOCondition condition, server *serv)
 				auto_reconnect (serv, FALSE, -1);
 		break;
 	case '2':						  /* connection failed */
-		waitline2 (source, tbuf, sizeof tbuf);
+		if (waitline2 (source, tbuf, sizeof tbuf) < 0)
+			g_snprintf (tbuf, sizeof (tbuf), "%d", ECONNABORTED);
 		server_stopconnecting (serv);
 		closesocket (serv->sok4);
 		if (serv->proxy_sok4 != -1)
@@ -866,11 +1012,26 @@ server_read_child (GIOChannel *source, GIOCondition condition, server *serv)
 	case '4':						  /* success */
 		waitline2 (source, tbuf, sizeof (tbuf));
 		serv->sok = atoi (tbuf);
-		/* close the one we didn't end up using */
-		if (serv->sok == serv->sok4)
+		/* the child has said it all; its end isn't news */
+		if (serv->iotag)
+		{
+			fe_input_remove (serv->iotag);
+			serv->iotag = 0;
+		}
+#ifndef WIN32
+		/* one the child opened, for the host's second address or a later one */
+		if (serv->sok == -1)
+			serv->sok = net_recv_fd (serv->childfd);
+#endif
+		/* close the ones we didn't end up using */
+		if (serv->sok != serv->sok6 && serv->sok6 != -1)
 			closesocket (serv->sok6);
-		else
+		if (serv->sok != serv->sok4 && serv->sok4 != -1)
 			closesocket (serv->sok4);
+		/* and forget their numbers: closed again while TLS begins, they'd be
+		   somebody else's (a log's) */
+		serv->sok4 = serv->sok;
+		serv->sok6 = -1;
 		if (serv->proxy_sok != -1)
 		{
 			if (serv->proxy_sok == serv->proxy_sok4)
@@ -934,6 +1095,7 @@ static int
 server_cleanup (server * serv)
 {
 	fe_set_lag (serv, 0);
+	server_drop_unsent (serv);
 
 	if (serv->iotag)
 	{
@@ -998,6 +1160,9 @@ server_disconnect (session * sess, int sendquit, int err)
 	GSList *list;
 	char tbuf[64];
 	gboolean shutup = FALSE;
+
+	if (serv->connected)
+		sending_lost (serv);	/* while it's known what that is */
 
 	/* send our QUIT reason */
 	if (sendquit && serv->connected)
@@ -1363,6 +1528,18 @@ traverse_proxy (int proxy_type, int print_fd, int sok, char *ip, int port, netst
 	return 1;
 }
 
+/* What to call the connected socket: its number when the parent has it too;
+   one opened here is sent over, and called -1. */
+static int
+server_child_socket (server *serv, int sok)
+{
+#ifndef WIN32
+	if (sok != serv->sok4 && sok != serv->sok6 && net_send_fd (serv->childfd, sok))
+		return -1;
+#endif
+	return sok;
+}
+
 /* this is the child process making the connection attempt */
 
 static int
@@ -1520,6 +1697,7 @@ server_child (server * serv)
 			switch (traverse_proxy (proxy_type, serv->childwrite, psok, proxy_ip, port, ns_proxy, serv->sok4, serv->sok6, &sok, bound))
 			{
 			case 0:	/* success */
+				sok = server_child_socket (serv, sok);
 				g_snprintf (buf, sizeof (buf), "4\n%d\n", sok);	/* success */
 				write_all (serv->childwrite, buf, strlen (buf));
 				break;
@@ -1529,6 +1707,7 @@ server_child (server * serv)
 			}
 		} else
 		{
+			sok = server_child_socket (serv, sok);
 			g_snprintf (buf, sizeof (buf), "4\n%d\n", sok);	/* success */
 			write_all (serv->childwrite, buf, strlen (buf));
 		}
@@ -1553,10 +1732,26 @@ xit:
 	/* cppcheck-suppress memleak */
 }
 
+/* no pipe or no process to connect with: say why, and be disconnected
+   (not "connecting" for ever, with a child that doesn't exist) */
+static void
+server_connect_failed (server *serv, int err)
+{
+	serv->connecting = FALSE;
+	serv->childpid = 0;
+	EMIT_SIGNAL (XP_TE_CONNFAIL, serv->server_session, (char *) g_strerror (err),
+					 NULL, NULL, NULL, 0);
+	fe_progressbar_end (serv);
+	fe_server_event (serv, FE_SE_DISCONNECT, 0);
+}
+
 static void
 server_connect (server *serv, char *hostname, int port, int no_login)
 {
 	int pid, read_des[2];
+#ifndef WIN32
+	int fds[2];
+#endif
 	session *sess = serv->server_session;
 
 	if (!hostname[0])
@@ -1639,6 +1834,7 @@ server_connect (server *serv, char *hostname, int port, int no_login)
 
 	server_set_defaults (serv);
 	serv->connecting = TRUE;
+	serv->childpid = 0;
 	serv->port = port;
 	serv->no_login = no_login;
 
@@ -1651,7 +1847,10 @@ server_connect (server *serv, char *hostname, int port, int no_login)
 #else
 	if (pipe (read_des) < 0)
 #endif
+	{
+		server_connect_failed (serv, errno);
 		return;
+	}
 #ifdef __EMX__ /* os/2 */
 	setmode (read_des[0], O_BINARY);
 	setmode (read_des[1], O_BINARY);
@@ -1676,18 +1875,41 @@ server_connect (server *serv, char *hostname, int port, int no_login)
 	 */
 	rand();
 #endif
+	if (socketpair (AF_UNIX, SOCK_STREAM, 0, fds) < 0)
+		fds[0] = fds[1] = -1;
 	switch (pid = fork ())
 	{
 	case -1:
-		return;
+		{
+			int err = errno;
+			if (fds[0] != -1)
+			{
+				close (fds[0]);
+				close (fds[1]);
+			}
+			close (read_des[0]);
+			close (read_des[1]);
+			if (serv->sok4 != -1)
+				closesocket (serv->sok4);
+			if (serv->sok6 != -1)
+				closesocket (serv->sok6);
+			server_connect_failed (serv, err);
+			return;
+		}
 
 	case 0:
 		/* this is the child */
 		if (setuid (getuid ()) != 0)
 			_exit (1);
+		serv->childfd = fds[1];
 		server_child (serv);
 		_exit (0);
 	}
+	/* only the child writes: when it's gone, the pipe says so */
+	close (serv->childwrite);
+	if (fds[1] != -1)
+		close (fds[1]);
+	serv->childfd = fds[0];
 #endif
 	serv->childpid = pid;
 #ifdef WIN32
@@ -1770,6 +1992,7 @@ server_new (void)
 
 	serv->id = id++;
 	serv->sok = -1;
+	serv->childfd = -1;
 	strcpy (serv->nick, prefs.hex_irc_nick1);
 	server_set_defaults (serv);
 
@@ -1811,6 +2034,8 @@ server_set_defaults (server *serv)
 	serv->end_of_motd = FALSE;
 	serv->http_reply = FALSE;
 	serv->sent_capend = FALSE;
+	serv->waiting_on_cap = FALSE;
+	serv->waiting_on_sasl = FALSE;
 	serv->use_listargs = FALSE;
 	serv->is_away = FALSE;
 	serv->supports_watch = FALSE;
@@ -1960,6 +2185,8 @@ server_free (server *serv)
 
 	dcc_notify_kill (serv);
 	serv->flush_queue (serv);
+	if (serv->sendq_tag)
+		fe_timeout_remove (serv->sendq_tag);
 	server_away_free_messages (serv);
 	batch_reset (serv);
 	bouncer_reset (serv);

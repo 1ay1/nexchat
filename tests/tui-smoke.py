@@ -199,7 +199,9 @@ def main():
         # mouse: the wheel scrolls the chat (the "↓ N more" hint appears);
         # fill it past a screen first
         for i in range(3):
-            t.type("/echo filler line %d %s\r" % (i, "x" * 200), 0.2)
+            # as long as a paste, so maya takes it as one: Enter comes after it
+            t.type("/echo filler line %d %s" % (i, "x" * 200), 0.2)
+            t.type("\r", 0.2)
         t.pump(0.5)
         t.wheel(COLS // 2, ROWS // 2, up=True)
         t.wheel(COLS // 2, ROWS // 2, up=True)

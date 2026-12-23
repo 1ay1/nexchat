@@ -7,30 +7,36 @@ _pkgname=nexchat
 epoch=1
 pkgver=0.3.0.r0.g90d588ed
 pkgrel=1
-pkgdesc="IRC client: HexChat continued on GTK4, with a terminal UI (git master)"
+pkgdesc="IRC client: HexChat continued, drawn with mayag, with a terminal UI (git master)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/1ay1/nexchat"
 license=('GPL-2.0-or-later')
-depends=('gtk4' 'glib2' 'openssl' 'dbus-glib' 'libcanberra' 'iso-codes' 'pciutils' 'wayland')
+depends=('glib2' 'openssl' 'pciutils' 'wayland' 'libxkbcommon')
 makedepends=('git' 'meson' 'ninja' 'cmake' 'python' 'perl' 'luajit' 'python-cffi'
-             'wayland-protocols' 'desktop-file-utils')
-optdepends=('enchant: spell checking'
+             'desktop-file-utils')
+optdepends=('vulkan-driver: drawing on the GPU'
+            'enchant: spell checking'
             'perl: Perl scripts'
             'python: Python scripts'
             'python-cffi: Python scripts'
             'luajit: Lua scripts')
 provides=("$_pkgname")
 conflicts=("$_pkgname")
-# maya draws the terminal UI (nexchat --tui); its own jaal submodule isn't used
+# jaal runs both UIs; mayag draws the window, maya the terminal (nexchat --tui)
 source=("git+https://github.com/1ay1/nexchat.git"
-        "git+https://github.com/1ay1/maya.git")
-sha256sums=('SKIP' 'SKIP')
+        "git+https://github.com/1ay1/maya.git"
+        "git+https://github.com/1ay1/mayag.git"
+        "git+https://github.com/xibe-ai/jaal.git")
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 prepare() {
 	cd "$_pkgname"
-	git submodule init subprojects/maya
-	git config submodule.subprojects/maya.url "$srcdir/maya"
-	git -c protocol.file.allow=always submodule update subprojects/maya
+	local lib
+	for lib in jaal maya mayag; do
+		git submodule init third_party/$lib
+		git config submodule.third_party/$lib.url "$srcdir/$lib"
+		git -c protocol.file.allow=always submodule update third_party/$lib
+	done
 }
 
 pkgver() {
@@ -49,6 +55,7 @@ build() {
 		-Dinstall-hexchat-compat=false \
 		-Dtext-frontend=true \
 		-Dtui=enabled \
+		-Dgui=enabled \
 		-Dwith-lua=luajit \
 		-Dwith-perl=perl \
 		-Dwith-python=python3
@@ -56,9 +63,8 @@ build() {
 }
 
 check() {
-	# the ones that need no display (the GUI tests need Xvfb and more)
 	meson test -C build --no-rebuild --print-errorlogs \
-		palette-roundtrip smoke-text hostile-text echo-message batch \
+		smoke-text hostile-text echo-message batch \
 		chathistory lastlog-logs reply multiline migrate-config
 }
 

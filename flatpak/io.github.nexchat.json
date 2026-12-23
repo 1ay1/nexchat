@@ -1,18 +1,20 @@
 {
   "app-id": "io.github.nexchat",
   "branch": "stable",
-  "runtime": "org.gnome.Platform",
-  "runtime-version": "51",
-  "sdk": "org.gnome.Sdk",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "26.08",
+  "sdk": "org.freedesktop.Sdk",
   "command": "nexchat",
   "finish-args": [
     "--share=ipc",
-    "--socket=x11",
+    "--socket=wayland",
+    "--device=dri",
     "--share=network",
     "--socket=pulseaudio",
     "--filesystem=xdg-download",
 
     "--talk-name=org.freedesktop.Notifications",
+    "--talk-name=org.kde.StatusNotifierWatcher",
 
     "--talk-name=org.mpris.MediaPlayer2.*"
   ],
@@ -29,19 +31,7 @@
   },
   "modules": [
     "shared-modules/lua5.3/lua-5.3.5.json",
-    "shared-modules/libcanberra/libcanberra.json",
     "python3-cffi.json",
-    {
-      "name": "lgi",
-      "buildsystem": "meson",
-      "sources": [
-        {
-          "type": "git",
-          "url": "https://github.com/pavouk/lgi.git",
-          "commit": "95418635aa8151a516d43166227ea2b9d4c4403f"
-        }
-      ]
-    },
     {
       "name": "nexchat",
       "buildsystem": "meson",
@@ -50,6 +40,7 @@
         "-Ddbus-service-use-appid=true",
         "-Dwith-perl=false",
         "-Dwith-lua=lua",
+        "-Dgui=enabled",
         "-Dtui=disabled"
       ],
       "build-options": {

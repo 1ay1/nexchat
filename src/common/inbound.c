@@ -80,6 +80,12 @@ sts_upgrade_later (server *serv, int port)
 	u->port = port;
 	/* nothing more on the plain connection: no CAP END, no NICK/USER */
 	serv->sent_capend = TRUE;
+	/* and nothing more is read from it: server_read stops when this is gone */
+	if (serv->iotag)
+	{
+		fe_input_remove (serv->iotag);
+		serv->iotag = 0;
+	}
 	g_idle_add (sts_upgrade_cb, u);
 }
 #endif
@@ -2195,12 +2201,18 @@ inbound_sasl_authenticate (server *serv, char *data)
 		char *user;
 		const char *mech = sasl_mechanisms[serv->sasl_mech];
 
+		/* only while logging in with SASL: a server that sends this out of
+		 * the blue isn't owed the password */
+		if (!serv->waiting_on_sasl)
+			return;
+
 		/* Got a list of supported mechanisms from outdated inspircd
 		 * just ignore it as it goes against spec */
 		if (strchr (data, ',') != NULL)
 			return;
 
-		if (net->user && !(net->flags & FLAG_USE_GLOBAL))
+		/* net is NULL for a server that isn't in the Network List */
+		if (net && net->user && !(net->flags & FLAG_USE_GLOBAL))
 			user = net->user;
 		else
 			user = prefs.hex_irc_user_name;

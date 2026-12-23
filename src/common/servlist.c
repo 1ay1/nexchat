@@ -964,12 +964,32 @@ servlist_load_defaults (void)
 	}
 }
 
+/* one whole line, however long, without its \n; FALSE at the end. (In
+   pieces, the rest of a long name would be read as a line of its own.) */
+static gboolean
+servlist_read_line (FILE *fp, GString *line)
+{
+	char chunk[1024];
+
+	g_string_truncate (line, 0);
+	while (fgets (chunk, sizeof (chunk), fp))
+	{
+		g_string_append (line, chunk);
+		if (line->len && line->str[line->len - 1] == '\n')
+		{
+			g_string_truncate (line, line->len - 1);
+			return TRUE;
+		}
+	}
+	return line->len > 0;
+}
+
 static int
 servlist_load (void)
 {
 	FILE *fp;
-	char buf[2048];
-	int len;
+	GString *line;
+	char *buf;
 	ircnet *net = NULL;
 
 	/* simple migration we will keep for a short while */
@@ -988,13 +1008,12 @@ servlist_load (void)
 	if (!fp)
 		return FALSE;
 
-	while (fgets (buf, sizeof (buf) - 2, fp))
+	line = g_string_new (NULL);
+	while (servlist_read_line (fp, line))
 	{
-		len = strlen (buf);
-		if (!len)
+		buf = line->str;
+		if (line->len < 2)	/* no "X=" */
 			continue;
-		buf[len] = 0;
-		buf[len-1] = 0;	/* remove the trailing \n */
 		if (net)
 		{
 			switch (buf[0])
@@ -1068,6 +1087,7 @@ servlist_load (void)
 		if (buf[0] == 'N')
 			net = servlist_net_add (buf + 2, /* comment */ NULL, FALSE);
 	}
+	g_string_free (line, TRUE);
 	fclose (fp);
 
 	return TRUE;
@@ -1104,6 +1124,18 @@ servlist_check_encoding (char *charset)
 	}
 
 	return FALSE;
+}
+
+/* "K=value\n". A line break in the value would start a line of its own (a
+   connect command, say) the next time the file is read: a space instead. */
+static void
+servlist_put (FILE *fp, char key, const char *value)
+{
+	fputc (key, fp);
+	fputc ('=', fp);
+	for (; *value; value++)
+		fputc (*value == '\n' || *value == '\r' ? ' ' : *value, fp);
+	fputc ('\n', fp);
 }
 
 int
@@ -1149,22 +1181,22 @@ servlist_save (void)
 	{
 		net = list->data;
 
-		fprintf (fp, "N=%s\n", net->name);
+		servlist_put (fp, 'N', net->name);
 		if (net->nick)
-			fprintf (fp, "I=%s\n", net->nick);
+			servlist_put (fp, 'I', net->nick);
 		if (net->nick2)
-			fprintf (fp, "i=%s\n", net->nick2);
+			servlist_put (fp, 'i', net->nick2);
 		if (net->user)
-			fprintf (fp, "U=%s\n", net->user);
+			servlist_put (fp, 'U', net->user);
 		if (net->real)
-			fprintf (fp, "R=%s\n", net->real);
+			servlist_put (fp, 'R', net->real);
 		if (net->pass)
-			fprintf (fp, "P=%s\n", net->pass);
+			servlist_put (fp, 'P', net->pass);
 		if (net->logintype)
 			fprintf (fp, "L=%d\n", net->logintype);
 		if (net->encoding)
 		{
-			fprintf (fp, "E=%s\n", net->encoding);
+			servlist_put (fp, 'E', net->encoding);
 			if (!servlist_check_encoding (net->encoding))
 			{
 				buf = g_strdup_printf (_("Warning: \"%s\" character set is unknown. No conversion will be applied for network %s."),
@@ -1180,7 +1212,7 @@ servlist_save (void)
 		while (netlist)
 		{
 			serv = netlist->data;
-			fprintf (fp, "S=%s\n", serv->hostname);
+			servlist_put (fp, 'S', serv->hostname);
 			netlist = netlist->next;
 		}
 
@@ -1188,7 +1220,7 @@ servlist_save (void)
 		while (cmdlist)
 		{
 			cmd = cmdlist->data;
-			fprintf (fp, "C=%s\n", cmd->command);
+			servlist_put (fp, 'C', cmd->command);
 			cmdlist = cmdlist->next;
 		}
 
@@ -1199,11 +1231,13 @@ servlist_save (void)
 
 			if (favchan->key)
 			{
-				fprintf (fp, "J=%s,%s\n", favchan->name, favchan->key);
+				buf = g_strdup_printf ("%s,%s", favchan->name, favchan->key);
+				servlist_put (fp, 'J', buf);
+				g_free (buf);
 			}
 			else
 			{
-				fprintf (fp, "J=%s\n", favchan->name);
+				servlist_put (fp, 'J', favchan->name);
 			}
 
 			favlist = favlist->next;

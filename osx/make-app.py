@@ -6,10 +6,9 @@
 Copies the nexchat binary, the bundled plugins and translations into
 nexchat.app, then every non-system library they load (recursively) into
 Contents/Frameworks, rewriting the install names to @rpath / @loader_path
-so the bundle runs on a Mac without Homebrew. GTK's runtime data goes in
-Contents/Resources (GSettings schemas, the gdk-pixbuf loaders and their
-cache, hicolor icons); the binary finds it through macos_bundle_setup()
-in src/fe-gtk/platform-macos.m. Signed ad hoc unless --sign is given
+so the bundle runs on a Mac without Homebrew. The program finds its
+plugins and translations through nx_fe_setup() in src/fe-mayag/platform/desktop.c.
+Signed ad hoc unless --sign is given
 (Apple Silicon refuses unsigned code).
 """
 import argparse
@@ -43,19 +42,6 @@ def run(*cmd, check=True):
     if check and r.returncode:
         sys.exit(f"{' '.join(cmd)}: {r.stderr.strip()}")
     return r.stdout
-
-
-def install_prefix(binary):
-    """the package manager prefix the binary's GTK comes from: /opt/homebrew
-    for /opt/homebrew/opt/gtk4/lib/libgtk-4.1.dylib, /opt/local for
-    /opt/local/lib/libgtk-4.1.dylib -- where the shared loaders, schemas
-    and tools of all its packages live, whichever is first in PATH"""
-    for line in run("otool", "-L", binary).splitlines()[1:]:
-        dep = line.strip().split(" (")[0]
-        if os.path.basename(dep).startswith("libgtk-4"):
-            m = re.match(r"(.*)/opt/[^/]+/lib/", dep)
-            return m.group(1) if m else os.path.dirname(os.path.dirname(dep))
-    sys.exit(f"{binary} doesn't link GTK 4")
 
 
 def meson_value(name):
@@ -155,18 +141,10 @@ for d in (macos, fw, res):
 
 # the program, and what it links
 exe = os.path.join(macos, "nexchat")
-exe_src = os.path.join(build, "src", "fe-gtk", "nexchat")
+exe_src = os.path.join(build, "src", "nexchat", "nexchat")
 shutil.copy2(exe_src, exe)
 bundle_libs(exe, exe_src)
 fix(exe, "../Frameworks")
-
-# the terminal UI (`nexchat --tui` runs it from beside nexchat), when built
-tui_src = os.path.join(build, "src", "fe-tui", "nexchat-tui")
-if os.path.exists(tui_src):
-    tui = os.path.join(macos, "nexchat-tui")
-    shutil.copy2(tui_src, tui)
-    bundle_libs(tui, tui_src)
-    fix(tui, "../Frameworks")
 
 # plugins (fishlim, sysinfo, checksum, ...): Resources/lib/nexchat/plugins
 plugdir = os.path.join(res, "lib", "nexchat", "plugins")
@@ -182,7 +160,7 @@ for top, _, files in os.walk(os.path.join(build, "plugins")):
             fix(dst, "../../../../Frameworks")
 
 # OpenSSL's provider modules: FiSH needs "legacy" for Blowfish, loaded
-# from OPENSSL_MODULES (macos_bundle_setup points it here)
+# from OPENSSL_MODULES (nx_fe_setup points it here)
 ossl = [d for d in copied if d.startswith("libcrypto")]
 if ossl:
     crypto = os.path.realpath(os.path.join(fw, ossl[0]))
@@ -208,45 +186,6 @@ for top, _, files in os.walk(os.path.join(build, "po")):
             dst = os.path.join(res, "share", "locale", rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(os.path.join(top, f), dst)
-
-# GTK runtime data: the gdk-pixbuf loaders GTK uses for PNG/SVG images
-# (GTK4 has PNG/JPEG/TIFF built in; SVG icons need librsvg's loader)
-prefix = install_prefix(os.path.join(build, "src", "fe-gtk", "nexchat"))
-# GTK in a prefix of its own (osx/build-gtk.sh): gdk-pixbuf, librsvg and
-# GLib's schemas and tools are still where Homebrew put them
-dprefix = prefix if os.path.isdir(os.path.join(prefix, "lib", "gdk-pixbuf-2.0")) else \
-    os.path.dirname(os.path.dirname(shutil.which("glib-compile-schemas") or "/opt/homebrew/bin/x"))
-pixbuf = os.path.join(dprefix, "lib", "gdk-pixbuf-2.0", "2.10.0", "loaders")
-ldir = os.path.join(res, "lib", "gdk-pixbuf-2.0", "2.10.0", "loaders")
-os.makedirs(ldir)
-if os.path.isdir(pixbuf):
-    for f in sorted(os.listdir(pixbuf)):
-        if not f.endswith((".so", ".dylib")) or (f.endswith(".so") and os.path.exists(os.path.join(pixbuf, f[:-3] + ".dylib"))):
-            continue
-        src = os.path.realpath(os.path.join(pixbuf, f))
-        dst = os.path.join(ldir, f)
-        shutil.copy2(src, dst)
-        bundle_libs(dst, src)
-        fix(dst, "../../../../../Frameworks")
-# loaders.cache: gdk-pixbuf resolves a relative module path against the
-# loaders directory, so the cache stays valid wherever the bundle goes
-query = os.path.join(dprefix, "bin", "gdk-pixbuf-query-loaders")
-if os.access(query, os.X_OK):
-    text = run(query, *[os.path.join(ldir, f) for f in sorted(os.listdir(ldir))])
-    text = text.replace(ldir + "/", "")
-    with open(os.path.join(res, "lib", "gdk-pixbuf-2.0", "2.10.0", "loaders.cache"), "w") as f:
-        f.write(text)
-else:
-    print("warning: no gdk-pixbuf-query-loaders, SVG icons won't load")
-
-# GSettings schemas GTK reads (file chooser, colour chooser)
-schemas = os.path.join(prefix, "share", "glib-2.0", "schemas")
-sdst = os.path.join(res, "share", "glib-2.0", "schemas")
-os.makedirs(sdst)
-for f in os.listdir(schemas):
-    if f.startswith("org.gtk.") and f.endswith(".xml"):
-        shutil.copy2(os.path.join(schemas, f), sdst)
-run(shutil.which("glib-compile-schemas") or os.path.join(prefix, "bin", "glib-compile-schemas"), sdst)
 
 # icons
 shutil.copy2(os.path.join(HERE, "nexchat.icns"), os.path.join(res, "nexchat.icns"))
@@ -282,8 +221,6 @@ for top, _, files in os.walk(contents):
         if f.endswith((".dylib", ".so")):
             run("codesign", "--force", "--sign", a.sign, p)
 run("codesign", "--force", "--sign", a.sign, exe)
-if os.path.exists(os.path.join(macos, "nexchat-tui")):
-    run("codesign", "--force", "--sign", a.sign, os.path.join(macos, "nexchat-tui"))
 run("codesign", "--force", "--sign", a.sign, app)
 
 size = run("du", "-sh", app).split()[0]

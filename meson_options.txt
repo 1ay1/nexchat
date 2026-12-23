@@ -1,15 +1,12 @@
 # Applications
-option('gtk-frontend', type: 'boolean',
-  description: 'Main graphical interface (GTK4)'
+option('gui', type: 'feature', value: 'auto',
+  description: 'The graphical interface, drawn with mayag; needs a C++26 compiler'
 )
 option('text-frontend', type: 'boolean', value: false,
   description: 'Text interface (not generally useful)'
 )
 option('tui', type: 'feature', value: 'auto',
   description: 'Terminal UI (nexchat --tui), drawn with maya; needs a C++23 compiler and CMake'
-)
-option('theme-manager', type: 'boolean', value: false,
-  description: 'Utility to help manage themes, requires mono/.net'
 )
 
 # Features
@@ -21,9 +18,6 @@ option('plugin', type: 'boolean',
 )
 option('dbus', type: 'feature', value: 'auto',
   description: 'Support used for single-instance and scripting interface, Unix only'
-)
-option('libcanberra', type: 'feature', value: 'auto',
-  description: 'Support for sound alerts, Unix only'
 )
 
 # Install options
@@ -58,9 +52,6 @@ option('with-python', type: 'string', value: 'python3',
 )
 option('with-sysinfo', type: 'boolean',
   description: 'System information plugin, requires libpci on Unix'
-)
-option('with-upd', type: 'boolean',
-  description: 'Update plugin, Windows only'
 )
 option('with-winamp', type: 'boolean',
   description: 'Winamp plugin, Windows only'
