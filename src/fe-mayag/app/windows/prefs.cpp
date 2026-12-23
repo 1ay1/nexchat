@@ -257,8 +257,7 @@ std::vector<Node> sound_rows(const Ui& u) {
 std::string stamp_now(const std::string& format) {
     if (format.empty()) return {};
     const std::time_t t = std::time(nullptr);
-    std::tm tm{};
-    localtime_r(&t, &tm);
+    const std::tm tm = nx::local_time(t);
     char b[128];
     return std::string(b, std::strftime(b, sizeof b, format.c_str(), &tm));
 }

@@ -71,8 +71,7 @@ void State::show(nx_key k, bool tell) {
 }
 
 std::string State::stamp_text(std::time_t t) const {
-    std::tm tm{};
-    localtime_r(&t, &tm);
+    const std::tm tm = nx::local_time(t);
     char out[128];
     const std::string& f = prefs.stamp_format;
     return f.empty() || std::strftime(out, sizeof out, f.c_str(), &tm) == 0 ? std::string{} : std::string{out};
@@ -81,13 +80,11 @@ std::string State::stamp_text(std::time_t t) const {
 namespace {
 
 int day_of(std::time_t t) {
-    std::tm tm{};
-    localtime_r(&t, &tm);
+    const std::tm tm = nx::local_time(t);
     return tm.tm_year * 366 + tm.tm_yday;
 }
 std::string day_text(std::time_t t) {
-    std::tm tm{};
-    localtime_r(&t, &tm);
+    const std::tm tm = nx::local_time(t);
     char out[64];
     return std::strftime(out, sizeof out, "%A, %e %B", &tm) == 0 ? std::string{} : std::string{out};
 }

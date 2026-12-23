@@ -1,7 +1,7 @@
 {
   "name": "nexchat",
   "short_name": "nexchat",
-  "description": "Free, open source IRC client for Linux, BSD, Windows, macOS and the terminal: HexChat, continued on GTK4.",
+  "description": "Free, open source IRC client for Linux, BSD, Windows, macOS and the terminal: HexChat, continued.",
   "lang": "en",
   "categories": ["social", "utilities", "productivity"],
   "start_url": "/nexchat/",

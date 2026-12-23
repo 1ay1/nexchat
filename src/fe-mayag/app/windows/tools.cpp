@@ -155,8 +155,7 @@ std::string lower(std::string s) {
 }
 std::string when(std::time_t t, const char* fmt) {
     if (t == 0) return "Never";
-    std::tm tm{};
-    localtime_r(&t, &tm);
+    const std::tm tm = nx::local_time(t);
     char b[64];
     return std::strftime(b, sizeof b, fmt, &tm) ? b : "";
 }

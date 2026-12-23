@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nexchat — free IRC client for Linux, Windows & macOS | HexChat, continued</title>
 <meta name="description" content="Free, open source IRC client for Linux, BSD, Windows, macOS and the terminal. HexChat, continued: IRCv3, bouncers, scripts, and your HexChat setup carries over.">
-<meta name="keywords" content="IRC client, HexChat, HexChat alternative, HexChat replacement, XChat, GTK4, IRCv3, terminal IRC client, TUI, Linux, Windows, macOS, BSD, Libera.Chat, OFTC, soju, ZNC, bouncer">
+<meta name="keywords" content="IRC client, HexChat, HexChat alternative, HexChat replacement, XChat, IRCv3, terminal IRC client, TUI, Linux, Windows, macOS, BSD, Libera.Chat, OFTC, soju, ZNC, bouncer">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <meta name="author" content="nexchat contributors">
@@ -34,7 +34,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="nexchat">
 <meta property="og:title" content="nexchat — the free IRC client, HexChat continued">
-<meta property="og:description" content="Free, open source IRC client for Linux, BSD, Windows and macOS, on GTK4 and in the terminal. HexChat's layout, your config and scripts carry over.">
+<meta property="og:description" content="Free, open source IRC client for Linux, BSD, Windows and macOS, on the desktop and in the terminal. HexChat's layout, your config and scripts carry over.">
 <meta property="og:url" content="https://1ay1.github.io/nexchat/">
 <meta property="og:image" content="https://1ay1.github.io/nexchat/img/og.png">
 <meta property="og:image:secure_url" content="https://1ay1.github.io/nexchat/img/og.png">
@@ -45,7 +45,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="nexchat — the free IRC client, HexChat continued">
-<meta name="twitter:description" content="Free, open source IRC client for Linux, BSD, Windows and macOS, on GTK4 and in the terminal. HexChat, continued.">
+<meta name="twitter:description" content="Free, open source IRC client for Linux, BSD, Windows and macOS, on the desktop and in the terminal. HexChat, continued.">
 <meta name="twitter:image" content="https://1ay1.github.io/nexchat/img/og.png">
 <meta name="twitter:image:alt" content="The nexchat window: channel tree, a conversation with coloured nicks, and the user list">
 
@@ -63,7 +63,7 @@
           "nexchat IRC client",
           "NexChat"
         ],
-        "description": "A free, open source IRC client for Linux, BSD, Windows and macOS, on the desktop and in the terminal. It continues HexChat on GTK4, keeping its layout, menus and keybindings; HexChat configs, plugins and scripts carry over.",
+        "description": "A free, open source IRC client for Linux, BSD, Windows and macOS, on the desktop and in the terminal. It continues HexChat, keeping its layout, menus and keybindings; HexChat configs, plugins and scripts carry over.",
         "applicationCategory": "CommunicationApplication",
         "applicationSubCategory": "IRC client",
         "operatingSystem": [
@@ -101,7 +101,7 @@
           "C",
           "C++"
         ],
-        "keywords": "IRC, IRC client, HexChat, XChat, IRCv3, GTK4, terminal, TUI, bouncer, soju, ZNC",
+        "keywords": "IRC, IRC client, HexChat, XChat, IRCv3, terminal, TUI, bouncer, soju, ZNC",
         "isBasedOn": {
           "@type": "SoftwareApplication",
           "name": "HexChat",
@@ -109,7 +109,7 @@
         },
         "featureList": [
           "Channel tree or tabs, user list with mode icons",
-          "GTK4 on every platform, HiDPI and Wayland",
+          "The same window on every platform, HiDPI and Wayland",
           "A full terminal client: nexchat --tui, keys and mouse",
           "Follows the system light/dark mode; 800+ colour schemes",
           "IRCv3: SASL, STS, chat history, multiline, replies, typing, read markers, message redaction",
@@ -164,7 +164,7 @@
             "name": "Is HexChat discontinued?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. HexChat's repository was archived in 2024, and it never left GTK2. nexchat continues it on GTK4, keeping the layout, menus and keybindings."
+              "text": "Yes. HexChat's repository was archived in 2024, and it never left GTK2. nexchat continues it, keeping the layout, menus and keybindings."
             }
           },
           {
@@ -172,7 +172,7 @@
             "name": "What is a good HexChat alternative?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "nexchat is a drop-in HexChat replacement: the same window, menus and keybindings, your settings, plugins and scripts imported on first start, on GTK4 and kept up to date."
+              "text": "nexchat is a drop-in HexChat replacement: the same window, menus and keybindings, your settings, plugins and scripts imported on first start, and kept up to date."
             }
           },
           {
@@ -356,7 +356,7 @@
 
 <section class="hero">
   <h1>An IRC client for the desktop and the terminal.</h1>
-  <p class="lead"><a href="https://hexchat.github.io/">HexChat</a>, continued: the same window, menus and keys, on GTK4, with IRCv3 and bouncers. <span class="dim">Your HexChat setup carries over.</span></p>
+  <p class="lead"><a href="https://hexchat.github.io/">HexChat</a>, continued: the same window, menus and keys, with IRCv3 and bouncers. <span class="dim">Your HexChat setup carries over.</span></p>
 
   <dl class="kv">
     <dt>mac, linux</dt><dd><code class="cmd">curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh</code></dd>
@@ -380,13 +380,12 @@
   <h2>what's in it</h2>
   <dl class="kv">
     <dt>layout</dt><dd>HexChat's window, unchanged: a channel tree or tabs, the user list with mode icons.</dd>
-    <dt>gtk4</dt><dd>HiDPI and Wayland done properly, on Linux, the BSDs, Windows and macOS.</dd>
+    <dt>drawing</dt><dd>HiDPI and Wayland done properly, on Linux, the BSDs, Windows and macOS.</dd>
     <dt>ircv3</dt><dd>SASL, STS, chat history, multiline, replies, typing, read markers, redaction.</dd>
     <dt>bouncers</dt><dd>set up soju in one click, or use yours: soju networks and search, ZNC playback. <a href="https://github.com/1ay1/nexchat/blob/master/docs/bouncer.md">the bouncer manual</a></dd>
     <dt>colours</dt><dd>follow the system's light and dark; 800+ schemes; colours you set stay put.</dd>
     <dt>scripts</dt><dd>Python, Perl, Lua and C plugins. The HexChat API, unchanged.</dd>
-    <dt>macos</dt><dd>the system menu bar, &#8984; shortcuts, a menu bar icon, one <code>nexchat.app</code>.</dd>
-    <dt>tray</dt><dd>StatusNotifierItem on Linux and BSD, the notification area on Windows.</dd>
+    <dt>macos</dt><dd>the system menu bar, &#8984; shortcuts, one <code>nexchat.app</code>.</dd>
     <dt>the rest</dt><dd>DCC, FiSH, logs, notify lists, auto-replace, the URL grabber, and a network list with Libera.Chat, OFTC and dozens more.</dd>
   </dl>
 </section>
@@ -455,7 +454,7 @@
 
 <section id="build">
   <h2>build from source</h2>
-  <p>meson 0.59, GTK 4.14, GLib 2.76 and OpenSSL. The terminal client also wants a C++23 compiler and cmake; it's built when they're there.</p>
+  <p>meson 0.61, cmake, GLib 2.76, OpenSSL 3, and GCC 16 or clang 22 (the window is C++26). With an older compiler, <code>-Dgui=disabled</code> builds the terminal client alone.</p>
 
   <details open>
     <summary>Linux and BSD</summary>
@@ -463,24 +462,24 @@
 cd nexchat
 meson setup build
 ninja -C build
-./build/src/fe-gtk/nexchat          <span class="c"># the window</span>
-./build/src/fe-gtk/nexchat --tui    <span class="c"># the terminal client</span></code></pre>
+./build/src/nexchat/nexchat          <span class="c"># the window</span>
+./build/src/nexchat/nexchat --tui    <span class="c"># the terminal client</span></code></pre>
   </details>
 
   <details>
     <summary>macOS, with Homebrew</summary>
-<pre><code>brew install meson gtk4 openssl@3 cmake
+<pre><code>brew install meson llvm glib openssl@3 cmake
 git clone --recursive https://github.com/1ay1/nexchat
 cd nexchat
-meson setup build -Ddbus=disabled
+CXX=$(brew --prefix llvm)/bin/clang++ meson setup build -Ddbus=disabled
 ninja -C build app
 open build/nexchat.app</code></pre>
   </details>
 
   <details>
     <summary>Windows, in an MSYS2 UCRT64 shell</summary>
-<pre><code>pacman -S mingw-w64-ucrt-x86_64-{gcc,pkg-config,meson,gtk4,gettext,openssl}
-git clone https://github.com/1ay1/nexchat
+<pre><code>pacman -S mingw-w64-ucrt-x86_64-{gcc,pkg-config,meson,cmake,glib2,gettext,openssl}
+git clone --recursive https://github.com/1ay1/nexchat
 cd nexchat
 meson setup build -Ddbus=disabled -Dwith-perl=false
 ninja -C build</code></pre>
@@ -491,9 +490,9 @@ ninja -C build</code></pre>
   <h2>questions</h2>
   <dl class="faq">
     <dt>Is HexChat discontinued?</dt>
-    <dd>Yes. HexChat's repository was archived in 2024, and it never left GTK2. nexchat continues it on GTK4, keeping the layout, menus and keybindings.</dd>
+    <dd>Yes. HexChat's repository was archived in 2024, and it never left GTK2. nexchat continues it, keeping the layout, menus and keybindings.</dd>
     <dt>What is a good HexChat alternative?</dt>
-    <dd>nexchat is a drop-in HexChat replacement: the same window, menus and keybindings, your settings, plugins and scripts imported on first start, on GTK4 and kept up to date.</dd>
+    <dd>nexchat is a drop-in HexChat replacement: the same window, menus and keybindings, your settings, plugins and scripts imported on first start, and kept up to date.</dd>
     <dt>Can I keep my HexChat settings, plugins and scripts?</dt>
     <dd>Yes. On first start nexchat copies your HexChat configuration folder and leaves the original alone. C plugins build against the unchanged plugin API, and Python, Perl and Lua scripts keep working under their HexChat names.</dd>
     <dt>Can I use nexchat over SSH or without a desktop?</dt>

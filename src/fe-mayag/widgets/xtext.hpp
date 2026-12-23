@@ -24,6 +24,7 @@
 
 #include "chat_text.hpp"
 #include "controls.hpp"
+#include "local_time.hpp"
 #include <ircpp/irc/format.hpp>
 
 #include <algorithm>
@@ -722,9 +723,9 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
             if (fresh++ == 0) since = l.at;
         }
         if (fresh > 0) {
-            std::tm tm{};
+            const std::tm tm = nx::local_time(since);
             char at[16] = "";
-            if (localtime_r(&since, &tm) != nullptr) (void)std::strftime(at, sizeof at, "%H:%M", &tm);
+            (void)std::strftime(at, sizeof at, "%H:%M", &tm);
             pill(2, "\u2191 " + std::to_string(fresh) + " new since " + at, true, true);
         }
     }
