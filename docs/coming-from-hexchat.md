@@ -114,7 +114,8 @@ are off until you turn them on.
 - **Deleted messages**: on servers that allow it, `/delete` takes back your
   last message, and when someone deletes one you see what it was.
 - **Reactions**: an emoji someone puts on a message is shown after it, with
-  who did. Right-click a message for React, or type `/react +1`.
+  who did. Right-click a message for React (Alt+E in the terminal), or type
+  `/react +1`.
 - **Private messages you missed**: on servers and bouncers with history,
   whoever wrote to you while you were away gets a tab with what they said.
 - **Accounts**: `/register <password> [email]` makes your nick an account

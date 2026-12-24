@@ -73,6 +73,12 @@ test('modern', find_program('sh'),
   timeout: 90,
 )
 
+# history with joins, modes and reactions in it; "@#chan"
+test('playback', find_program('sh'),
+  args: [files('../../tests/playback.sh'), hexchat_text],
+  timeout: 90,
+)
+
 test('multiline', find_program('sh'),
   args: [files('../../tests/multiline.sh'), hexchat_text],
   timeout: 90,

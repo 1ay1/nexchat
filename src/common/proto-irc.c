@@ -46,6 +46,7 @@
 #include "url.h"
 #include "servlist.h"
 #include "batch.h"
+#include "chanopt.h"
 #include "bouncer.h"
 
 static void
@@ -1021,6 +1022,103 @@ process_numeric (session * sess, int n,
 	}
 }
 
+/* a line of a history batch that isn't a message (draft/event-playback: who
+   came and went, modes, topics): said in the window the history is for, at
+   its time. Nothing follows from it: who's in the channel now, its modes and
+   its topic are what the server said when we joined.
+   FALSE: a message, a reaction or a batch inside, handled as ever */
+static gboolean
+history_event (server *serv, char *type, char *nick, char *ip, char *word[], char *word_eol[],
+					const message_tags_data *tags_data)
+{
+	session *sess;
+	time_t when = tags_data->timestamp;
+	gboolean coming = !strcmp (type, "JOIN") || !strcmp (type, "PART") || !strcmp (type, "QUIT");
+	gboolean shown;
+	char *text;
+
+	if (!strcmp (type, "PRIVMSG") || !strcmp (type, "NOTICE") || !strcmp (type, "BATCH") ||
+		 !strcmp (type, "REDACT"))
+		return FALSE;
+	sess = batch_history_session (serv, tags_data->batch);
+	if (!strcmp (type, "TAGMSG"))
+	{
+		batch_history_event (serv, tags_data->batch, sess, tags_data->msgid, when, FALSE);
+		return FALSE;
+	}
+	if (!sess)
+		return TRUE;
+	shown = coming || !strcmp (type, "KICK") || !strcmp (type, "NICK") || !strcmp (type, "TOPIC") ||
+		(!strcmp (type, "MODE") && is_channel (serv, word[3]));
+	/* joins and parts hidden here, or only shown for people who just spoke
+	   (which nobody of back then has) */
+	if (coming && (chanopt_is_set (prefs.hex_irc_conf_mode, sess->text_hidejoinpart) || prefs.hex_irc_smart_filter))
+		shown = FALSE;
+	/* or none of it wanted: only what was said */
+	if (!prefs.hex_irc_history_events)
+		shown = FALSE;
+	batch_history_event (serv, tags_data->batch, sess, tags_data->msgid, when, shown);
+	if (!shown)
+		return TRUE;
+
+	/* a run of them as one line, where the frontend does that (below what's
+	   shown: a line that goes on top has no run to join) */
+	if (coming && prefs.hex_irc_group_joinpart && sess->type == SESS_CHANNEL && !serv->line_is_older &&
+		 fe_print_joinpart (sess, !strcmp (type, "JOIN") ? 0 : !strcmp (type, "QUIT") ? 2 : 1, nick, when))
+		return TRUE;
+
+	if (!strcmp (type, "JOIN"))
+	{
+		char *chan = word[3][0] == ':' ? word[3] + 1 : word[3];
+		char *account = word[4][0] && strcmp (word[4], "*") ? word[4] : NULL;
+
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_JOIN, sess, nick, chan, ip, account, 0, when);
+	}
+	else if (!strcmp (type, "PART"))
+	{
+		char *chan = word[3][0] == ':' ? word[3] + 1 : word[3];
+
+		text = word_eol[4][0] == ':' ? word_eol[4] + 1 : word_eol[4];
+		if (*text)
+			EMIT_SIGNAL_TIMESTAMP (XP_TE_PARTREASON, sess, nick, ip, chan, text, 0, when);
+		else
+			EMIT_SIGNAL_TIMESTAMP (XP_TE_PART, sess, nick, ip, chan, NULL, 0, when);
+	}
+	else if (!strcmp (type, "QUIT"))
+	{
+		text = word_eol[3][0] == ':' ? word_eol[3] + 1 : word_eol[3];
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_QUIT, sess, nick, text, ip, NULL, 0, when);
+	}
+	else if (!strcmp (type, "KICK"))
+	{
+		text = word_eol[5][0] == ':' ? word_eol[5] + 1 : word_eol[5];
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_KICK, sess, nick, word[4], word[3], text, 0, when);
+	}
+	else if (!strcmp (type, "NICK"))
+	{
+		text = word_eol[3][0] == ':' ? word_eol[3] + 1 : word_eol[3];
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_CHANGENICK, sess, nick, text, NULL, NULL, 0, when);
+	}
+	else if (!strcmp (type, "TOPIC"))
+	{
+		text = word_eol[4][0] == ':' ? word_eol[4] + 1 : word_eol[4];
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_NEWTOPIC, sess, nick, text, word[3], NULL, 0, when);
+	}
+	else
+	{
+		text = word_eol[4][0] == ':' ? word_eol[4] + 1 : word_eol[4];
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_RAWMODES, sess, nick, text, NULL, NULL, 0, when);
+	}
+	return TRUE;
+}
+
+/* what was said to "@#chan": the text with whom it was for in front */
+static char *
+statusmsg_text (char status, const char *chan, const char *text)
+{
+	return g_strdup_printf ("\00314(to %c%s)\017 %s", status, chan, text);
+}
+
 /* handle named messages that starts with a ':' */
 
 static void
@@ -1047,6 +1145,9 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 		ex[0] = '!';
 	}
 
+	/* joins, modes and the like replayed with the history: said, nothing more */
+	if (serv->line_is_history && history_event (serv, type, nick, ip, word, word_eol, tags_data))
+		return;
 
 	/** Update the account for this message's source. */
 	if (serv->have_account_tag)
@@ -1167,6 +1268,10 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 			   connect, nothing to tell anyone */
 			if (!g_ascii_strcasecmp (word[3], "CHATHISTORY") && !g_ascii_strcasecmp (word[5], "TARGETS"))
 				return;
+			/* FAIL CHATHISTORY <code> <subcommand> [<target>...] :text: what
+			   was waiting for it stops waiting */
+			if (!g_ascii_strcasecmp (word[3], "CHATHISTORY"))
+				chathistory_failed (serv, word[6][0] && word[6][0] != ':' ? word[6] : NULL);
 			/* /delete refused: in the window it was for */
 			if (!g_ascii_strcasecmp (word[3], "REDACT"))
 			{
@@ -1392,10 +1497,18 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 				int len;
 				if (*to)
 				{
-					/* Handle limited channel messages, for now no special event */
+					/* to a channel's operators only ("@#chan", STATUSMSG): in
+					   the channel, saying so */
+					char status = 0;
+					char *marked = NULL;
+
 					if (strchr (serv->chantypes, to[0]) == NULL
-						&& strchr (serv->nick_prefixes, to[0]) != NULL)
+						&& strchr (serv->nick_prefixes, to[0]) != NULL
+						&& to[1] && strchr (serv->chantypes, to[1]) != NULL)
+					{
+						status = to[0];
 						to++;
+					}
 						
 					text = word_eol[4];
 					if (*text == ':')
@@ -1460,15 +1573,21 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 						{
 							if (!serv->line_is_history)
 								sending_echoed (is_channel (serv, to) ? find_channel (serv, to) : find_dialog (serv, to), text);
+							if (status)
+								text = marked = statusmsg_text (status, to, text);
 							inbound_chanmsg (serv, NULL, to, nick, text, TRUE, FALSE, tags_data);
+							g_free (marked);
 							return;
 						}
 						if (is_channel (serv, to))
 						{
 							if (ignore_check (word[1], IG_CHAN))
 								return;
+							if (status)
+								text = marked = statusmsg_text (status, to, text);
 							inbound_chanmsg (serv, NULL, to, nick, text, FALSE, tags_data->identified,
 												  tags_data);
+							g_free (marked);
 						} else
 						{
 							if (ignore_check (word[1], IG_PRIV))

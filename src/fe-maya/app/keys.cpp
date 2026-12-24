@@ -24,6 +24,7 @@ void Ui::show_keys() {
         "Ctrl-L          user list\n"
         "Ctrl-F          find (↑↓/Enter older/newer, Alt-C case, Alt-R regex, Alt-A all)\n"
         "Alt-R           reply to a message\n"
+        "Alt-E           react to a message (an emoji on it)\n"
         "Alt-J           move to the marker line (the first unread)\n"
         "Ctrl-B/I/U/R/O  bold / italic / underline / reverse / reset\n"
         "Ctrl-K          colour\n"
@@ -162,6 +163,7 @@ void Ui::key(const maya::KeyEvent& k_in) {
         // Help is last (a script's menu can sit before it)
         if (c == 'h') { menubar.open(static_cast<int>(menubar.entries().size()) - 1); return; }
         if (c == 'r') { if (b) open_reply_picker(core_key(cur)); return; }
+        if (c == 'e') { if (b) open_reply_picker(core_key(cur), true); return; }
         if (c == 'j') { act(A_JumpUnread); return; }
     }
     if (sk) {

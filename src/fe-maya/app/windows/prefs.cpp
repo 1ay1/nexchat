@@ -145,6 +145,7 @@ const std::vector<Page>& pages() {
             {T::Text, "Real name", "irc_real_name"},
             {T::Toggle, "Use server time if supported", "irc_cap_server_time"},
             {T::Toggle, "Get missed messages on join", "irc_chathistory"},
+            {T::Toggle, "Joins, topics and modes in missed messages", "irc_history_events"},
             {T::Toggle, "Reconnect automatically on disconnect", "net_auto_reconnect"},
             {T::Number, "Auto reconnect delay", "net_reconnect_delay"},
             {T::Number, "Auto join delay", "irc_join_delay"},

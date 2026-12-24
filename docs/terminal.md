@@ -81,6 +81,7 @@ list.
 | <kbd>Alt</kbd>+<kbd>1</kbd> ... <kbd>Alt</kbd>+<kbd>9</kbd> | Go to tab 1 to 9 |
 | <kbd>Alt</kbd>+<kbd>Left</kbd> / <kbd>Alt</kbd>+<kbd>Right</kbd> | Previous / next tab |
 | <kbd>Alt</kbd>+<kbd>A</kbd> | The next tab with activity |
+| <kbd>Alt</kbd>+<kbd>R</kbd> / <kbd>Alt</kbd>+<kbd>E</kbd> | Reply to a message / put an emoji on one, chosen from a list |
 | <kbd>PgUp</kbd> / <kbd>PgDn</kbd> | Scroll the chat |
 | <kbd>Tab</kbd> | Complete a nick, channel or command |
 | <kbd>Esc</kbd> | Closes whatever is open, then cancels a reply |

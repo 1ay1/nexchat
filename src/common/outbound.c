@@ -3396,6 +3396,22 @@ cmd_msg (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 			newsess = find_dialog (sess->server, nick);
 			if (!newsess)
 				newsess = find_channel (sess->server, nick);
+			/* "@#chan": to the channel's operators; it's said in the channel */
+			if (!newsess && *word[2] != '=' && nick[0] && nick[1] &&
+				 strchr (sess->server->nick_prefixes, nick[0]) && strchr (sess->server->chantypes, nick[1]))
+			{
+				newsess = find_channel (sess->server, nick + 1);
+				if (newsess && !sess->server->have_echo)
+				{
+					message_tags_data no_tags = MESSAGE_TAGS_DATA_INIT;
+					char *marked = g_strdup_printf ("\00314(to %c%s)\017 %s", nick[0], newsess->channel, msg);
+
+					inbound_chanmsg (newsess->server, NULL, newsess->channel, newsess->server->nick,
+										  marked, TRUE, FALSE, &no_tags);
+					g_free (marked);
+					return TRUE;
+				}
+			}
 			/* with echo-message the server sends an open window's copy back
 			   and that's what is shown; DCC chats (=nick) aren't echoed */
 			if (newsess && *word[2] != '=' && sess->server->have_echo)

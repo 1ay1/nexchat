@@ -79,6 +79,7 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 | `irc_logging` | Writes chats to log files. | on |
 | `irc_logmask` | Log file name. `%n` network, `%c` channel, `%s` server. | `%n/%c.log` |
 | `irc_chathistory` | Asks the server for what you missed when you join, where it can. | on |
+| `irc_history_events` | Shows who joined and left, topics and modes in that history, where the server sends them. | on |
 | `net_auto_reconnect` | Reconnects when the connection drops. | on |
 | `net_reconnect_delay` | Seconds to wait before reconnecting. | 10 |
 | `irc_join_delay` | Seconds to wait for your login before joining your channels. | 5 |

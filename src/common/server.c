@@ -2066,6 +2066,7 @@ server_set_defaults (server *serv)
 	serv->have_redact = FALSE;
 	serv->have_register = FALSE;
 	serv->targets_asked = FALSE;
+	serv->msgref_no_msgid = FALSE;
 	serv->bot_flag = 0;
 	batch_reset (serv);
 	bouncer_reset (serv);

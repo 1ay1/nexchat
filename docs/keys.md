@@ -56,6 +56,7 @@ order.
 | Select all | <kbd>Ctrl</kbd>+<kbd>A</kbd> | - |
 | Cut / copy / paste | <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> | right-click menu, or paste in your terminal |
 | Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | - |
+| Reply to a message / react to one | its Reply button / right-click, **React** | <kbd>Alt</kbd>+<kbd>R</kbd> / <kbd>Alt</kbd>+<kbd>E</kbd> |
 | Cancel a reply, close what is open | <kbd>Esc</kbd> | same |
 
 In the window, when the input holds several lines, <kbd>Up</kbd> and

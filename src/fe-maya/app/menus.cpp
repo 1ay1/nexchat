@@ -35,6 +35,7 @@ void Ui::build_menubar() {
             {"Change Nick…", "", A_Nick},
             MenuItem::sep(),
             {"Reply to a Message…", "Alt-R", A_Reply},
+            {"React to a Message…", "Alt-E", A_React},
         }},
         {"Window", {
             {"Go to…", "^G", A_GoTo},
@@ -164,6 +165,13 @@ void Ui::open_nick_menu(nx_key b, const std::string& nick, int x, int y) {
     items.push_back({"Copy Nick", "", A_NickCopy});
     // answer their last message here (+draft/reply)
     if (nx_core_pref_int("gui_replies")) items.push_back({"Reply", "", A_NickReply});
+    // an emoji on it (+draft/react)
+    if (nx_core_pref_int("gui_reactions")) {
+        std::vector<MenuItem> with;
+        for (int i = 0; i < static_cast<int>(std::size(kReactions)); ++i)
+            with.push_back({std::string(kReactions[i].emoji) + "  " + kReactions[i].name, "", A_NickReactBase + i});
+        items.push_back({"React", "", A_None, -1, true, std::move(with)});
+    }
     items.push_back(MenuItem::sep());
     // popup.conf, the GUI's nick menu (SUB / ENDSUB / SEP / TOGGLE)
     std::vector<std::vector<MenuItem>*> stack{&items};
@@ -281,6 +289,11 @@ void Ui::act(int a) {
         nx_core_nick_command(ctx_buf ? ctx_buf : cur, cmd, ctx_word.c_str());
         return;
     }
+    if (a >= A_NickReactBase && a < A_NickReactBase + static_cast<int>(std::size(kReactions))) {
+        // their last message here
+        nx_core_command(ctx_buf ? ctx_buf : cur, ("react " + ctx_word + " " + kReactions[a - A_NickReactBase].emoji).c_str());
+        return;
+    }
     switch (a) {
     case A_NickUnignore:
         nx_core_nick_command(ctx_buf ? ctx_buf : cur, "unignore %s!*@*", ctx_word.c_str());
@@ -369,6 +382,7 @@ void Ui::act(int a) {
     case A_InputCopy: copy(input.text()); break;
     case A_NickReply: nx_core_command(ctx_buf ? ctx_buf : cur, ("reply " + ctx_word).c_str()); break;
     case A_Reply: if (b) open_reply_picker(core_key(cur)); break;
+    case A_React: if (b) open_reply_picker(core_key(cur), true); break;
     case A_InputCut: copy(input.text()); input.clear(); break;
     case A_InputPaste: input.paste(clipboard); break;
     case A_InputClear: input.clear(); break;

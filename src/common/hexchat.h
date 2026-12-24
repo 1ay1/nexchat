@@ -197,6 +197,7 @@ struct hexchatprefs
 	unsigned int hex_irc_whois_front;
 	unsigned int hex_irc_cap_server_time;
 	unsigned int hex_irc_chathistory;	/* ask a server that has it for history on join */
+	unsigned int hex_irc_history_events;	/* ...and show its joins, topics and modes (draft/event-playback) */
 	unsigned int hex_irc_bouncer_sync;	/* the bouncer's networks in the Network List */
 	unsigned int hex_gui_typing_show;	/* show "alice is typing..." */
 	unsigned int hex_gui_url_preview;	/* hovering an image link pops it up */
@@ -460,6 +461,10 @@ typedef struct session
 	time_t history_oldest;	/* the oldest message seen, to ask for what came before it */
 	unsigned int history_older_pending:1;	/* a CHATHISTORY BEFORE is out */
 	unsigned int history_older_done:1;	/* the server had nothing older */
+	unsigned int history_marked:1;	/* catching up: "While you were away" is printed */
+	int history_older_shown;	/* lines the BEFORE that's out has put on top */
+	int history_older_hops;		/* ...pages of it that showed nothing (hidden joins), in a row */
+	int history_events_shown;	/* catching up: joins, modes... shown (they aren't messages) */
 	unsigned int history_paging:1;	/* catching up: CHATHISTORY AFTER, page after page */
 	int history_pages;			/* ...pages asked so far */
 	int history_caught;			/* ...messages they brought */
@@ -650,6 +655,7 @@ typedef struct server
 	unsigned int have_redact:1;	/* cap draft/message-redaction */
 	unsigned int have_register:1;	/* cap draft/account-registration */
 	unsigned int targets_asked:1;	/* CHATHISTORY TARGETS sent on this connection */
+	unsigned int msgref_no_msgid:1;	/* ISUPPORT MSGREFTYPES without msgid: history is asked by time */
 	unsigned int line_is_history:1;	/* the line being handled is from a chathistory batch */
 	unsigned int line_is_older:1;	/* ...from one asked BEFORE what's shown (goes on top) */
 	unsigned int have_sasl:1;		/* SASL capability */

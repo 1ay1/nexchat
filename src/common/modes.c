@@ -920,6 +920,14 @@ inbound_005 (server * serv, char *word[], const message_tags_data *tags_data)
 			g_clear_pointer (&serv->tagdeny, g_free);
 			if (tokadding && *tokvalue)
 				serv->tagdeny = g_strdup (tokvalue);
+		} else if (g_strcmp0 (tokname, "MSGREFTYPES") == 0)
+		{
+			/* how a place in the history may be named: "timestamp" alone
+			   (soju with its logs on disk) means not by msgid */
+			char **refs = g_strsplit (tokadding ? tokvalue : "", ",", 0);
+
+			serv->msgref_no_msgid = tokadding && *tokvalue && !g_strv_contains ((const char * const *) refs, "msgid");
+			g_strfreev (refs);
 		} else if (g_strcmp0 (tokname, "BOT") == 0)
 		{
 			/* the user mode bots set, which is also their flag in WHO */

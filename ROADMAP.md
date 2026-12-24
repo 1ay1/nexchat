@@ -20,12 +20,11 @@ This file is what's left to do. What's been done, and how, is in the git history
 
 What the protocol has and nexchat doesn't use yet ([docs/ircv3.md](docs/ircv3.md) is what it does):
 
-- [ ] Reactions in history: they come with `draft/event-playback`, which also replays joins and modes, and those must not touch the user list.
 - [ ] `labeled-response`: an answer shown in the tab that asked.
 - [ ] `draft/metadata-2`: avatars and display names.
-- [ ] A message to a channel's operators only (`STATUSMSG`) looks like any other line.
 - [ ] Bots are marked in the user list, not next to what they say.
-- [ ] Reactions in the terminal are typed (`/react`); the window also has them in a message's menu.
+- [ ] Joins and parts in history are one line each, also where live ones are grouped, when they come on top (scrolling up).
+- [ ] History asked by time (`MSGREFTYPES=timestamp`) is to the second: a page that ends inside a busy second repeats that second's lines.
 
 ## Releases
 

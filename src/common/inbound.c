@@ -1861,6 +1861,13 @@ inbound_toggle_caps (server *serv, const char *extensions_str, gboolean enable)
 	{
 		const char *extension = extensions[i];
 
+		/* CAP ACK :-cap: it's off now */
+		if (extension[0] == '-' && enable)
+		{
+			inbound_toggle_caps (serv, extension + 1, FALSE);
+			continue;
+		}
+
 		bouncer_cap_toggle (serv, extension, enable);
 		if (!strcmp (extension, "solanum.chat/identify-msg"))
 			serv->have_idmsg = enable;
@@ -2111,6 +2118,17 @@ inbound_cap_ls (server *serv, char *nick, char *extensions_str,
 			{
 				g_strlcat (buffer, "draft/pre-away ", sizeof (buffer));
 				want_cap = pre_away = TRUE;
+			}
+			continue;
+		}
+
+		/* joins, modes and reactions with the history: only where history is wanted */
+		if (!g_strcmp0 (extension, "draft/event-playback"))
+		{
+			if (prefs.hex_irc_chathistory)
+			{
+				g_strlcat (buffer, "draft/event-playback ", sizeof (buffer));
+				want_cap = TRUE;
 			}
 			continue;
 		}

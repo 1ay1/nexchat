@@ -20,6 +20,7 @@ void Ui::open_theme_picker() {
     picking_theme = true;
     palette_open = false;
     picking_reply = false;
+    picking_emoji = false;
     switcher.title = "Theme";
     // each scheme's own colours: its background with its accent, primary
     // and text on it (the schemes are in the maya table: literal colours)
@@ -44,16 +45,23 @@ void Ui::switcher_done(Switcher::Outcome o) {
         if (picking_theme) set_theme(theme_of(*switcher.picked()));     // keep it (saved)
         else if (palette_open) { palette_open = false; palette_pick(*switcher.picked()); }
         else if (picking_reply) { picking_reply = false; reply_pick_done(*switcher.picked()); }
+        else if (picking_emoji) {
+            picking_emoji = false;
+            // on the message, or off it if it's ours already
+            if (const auto i = *switcher.picked(); i < std::size(kReactions)) nx_core_react(core_key(cur), react_to.c_str(), kReactions[i].emoji);
+        }
         else switch_to(*switcher.picked());
     } else if (picking_theme) {
         if (o == Switcher::Outcome::Cancelled) set_theme(theme_before, false);   // back
         else if (auto c = switcher.current()) set_theme(theme_of(*c), false);   // preview
     } else if (o == Switcher::Outcome::Cancelled) {
         picking_reply = false;
+        picking_emoji = false;
     }
 }
 
-void Ui::open_reply_picker(nx_key k) {
+void Ui::open_reply_picker(nx_key k, bool react) {
+    if (react && !nx_core_pref_int("gui_reactions")) { flash("reactions are turned off (Preferences)"); return; }
     std::vector<ChanEntry> e;
     std::vector<std::string> right;
     reply_ids.clear();
@@ -67,17 +75,38 @@ void Ui::open_reply_picker(nx_key k) {
         e.push_back({reply_ids.size() - 1, nick + ": " + text, ChanKind::Other});
         right.push_back("");
     }
-    if (e.empty()) { flash("nothing here to reply to yet"); return; }
+    if (e.empty()) { flash(react ? "nothing here to react to yet" : "nothing here to reply to yet"); return; }
     picking_theme = false;
     palette_open = false;
     picking_reply = true;
+    picking_react = react;
+    picking_emoji = false;
     switcher.swatch = nullptr;
-    switcher.title = "Reply to";
+    switcher.title = react ? "React to" : "Reply to";
     switcher.open(std::move(e), std::move(right));
 }
 
 void Ui::reply_pick_done(std::uintptr_t i) {
-    if (i < reply_ids.size()) set_reply(cur, reply_ids[i]);
+    if (i >= reply_ids.size()) return;
+    if (picking_react) open_emoji_picker(reply_ids[i]);
+    else set_reply(cur, reply_ids[i]);
+}
+
+void Ui::open_emoji_picker(std::string msgid) {
+    std::vector<ChanEntry> e;
+    std::vector<std::string> right;
+    for (std::size_t i = 0; i < std::size(kReactions); ++i) {
+        e.push_back({i, std::string(kReactions[i].emoji) + "  " + kReactions[i].name, ChanKind::Other});
+        right.push_back("");
+    }
+    react_to = std::move(msgid);
+    picking_theme = false;
+    palette_open = false;
+    picking_reply = picking_react = false;
+    picking_emoji = true;
+    switcher.swatch = nullptr;
+    switcher.title = "React with";
+    switcher.open(std::move(e), std::move(right));
 }
 
 void Ui::set_reply(nx_key k, std::string msgid) {
@@ -109,6 +138,7 @@ void Ui::open_switcher() {
     picking_theme = false;
     palette_open = false;
     picking_reply = false;
+    picking_emoji = false;
     switcher.swatch = nullptr;
     switcher.title = "Go to";
     switcher.open(entries(), std::move(nn));
@@ -152,6 +182,7 @@ void Ui::open_palette() {
     picking_theme = false;
     palette_open = true;
     picking_reply = false;
+    picking_emoji = false;
     switcher.swatch = nullptr;
     switcher.title = "Command Palette";
     switcher.open(std::move(e), std::move(right));

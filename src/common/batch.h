@@ -43,11 +43,16 @@ void chathistory_seen (server *serv);
 gboolean chathistory_older (session *sess, time_t oldest);
 /* the line with this batch id is from such a request (goes on top) */
 gboolean batch_is_older (server *serv, const char *id);
-/* a chathistory batch for target starts / ends */
-void chathistory_begin (server *serv, const char *target);
-void chathistory_end (server *serv, const char *target, int lines);
+/* the server refused a CHATHISTORY (target NULL: it didn't say whose) */
+void chathistory_failed (server *serv, const char *target);
 /* a message of a history batch about to be shown in sess (marks the start) */
 void batch_history_count (server *serv, const char *id, session *sess, const char *msgid);
+/* the window the history batch id is for, or NULL */
+session *batch_history_session (server *serv, const char *id);
+/* a line of it that isn't a message (draft/event-playback); shown: it's
+   about to be printed in sess */
+void batch_history_event (server *serv, const char *id, session *sess, const char *msgid,
+								  time_t when, gboolean shown);
 
 /* IRCv3 draft/read-marker: the server says target was read up to t (on
    another device, or what it remembers from before): clear its unread

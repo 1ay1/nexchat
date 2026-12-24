@@ -195,7 +195,7 @@ Cmd App::action(const std::string& l, int top) {
     else if (l == "Search Previous") find(-1);
     else if (const auto t = menu_tool(l)) tool_open(*t);
     else if (l == "Bouncer...") bouncers_open(nx_core_buffer_netlist_index(s.cur));
-    else if (l == "Contents") nx_core_open_url("https://hexchat.readthedocs.io");
+    else if (l == "Contents") nx_core_open_url("https://1ay1.github.io/nexchat/docs/");
     return {};
 }
 

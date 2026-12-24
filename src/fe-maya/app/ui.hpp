@@ -104,7 +104,7 @@ enum Action : int {
     A_Prev, A_Next, A_NextActive, A_GoTo, A_Palette,
     A_BanList, A_Mentions, A_Plugins, A_UrlGrabber,
     A_Theme, A_ThemeNative, A_Keys, A_About,
-    A_Join, A_Part, A_Topic, A_Reply, A_JumpUnread,
+    A_Join, A_Part, A_Topic, A_Reply, A_React, A_JumpUnread,
     // context menus
     A_NickPopupBase = 1000,      // + popup_list index
     A_PluginMenuBase = 100000,   // + /MENU item index
@@ -113,10 +113,17 @@ enum Action : int {
     A_ChanJoin = 960, A_ChanCopy,
     A_TreeClose = 970, A_TreeFocus, A_TreeCollapse, A_TreeDisconnect, A_TreeReconnect,
     A_InputCut = 980, A_InputCopy, A_InputPaste, A_InputSelectAll, A_InputClear,
+    A_NickReactBase = 990,       // + kReactions index
     A_ViewPrefBase = 800,        // + kViewPrefs index
     A_NarrowStacked = 850, A_NarrowGaps,
     A_OneColBase = 860,          // + kOneColWidths index
 };
+
+// What React offers (the ones people use; any other with /react).
+struct Reaction { const char* emoji; const char* name; };
+constexpr Reaction kReactions[] = {
+    {"\U0001F44D", "Thumbs up"}, {"\u2764\uFE0F", "Heart"}, {"\U0001F602", "Laugh"}, {"\U0001F389", "Hooray"},
+    {"\U0001F440", "Looking"}, {"\u2705", "Done"}, {"\U0001F64F", "Thanks"}, {"\U0001F525", "Fire"}, {"\U0001F44E", "Thumbs down"}};
 
 // The chat's look, as View menu toggles: conf = a hexchat.conf int pref,
 // else tui.conf; def is what an unset tui.conf key means.
@@ -329,7 +336,11 @@ public:
     bool picking_reply = false;
     std::string reply_text;   // the bar, for this frame
     std::vector<std::string> reply_ids;
-    void open_reply_picker(nx_key k);
+    // react: the same list (Alt-E), then one of kReactions for the message picked
+    bool picking_react = false, picking_emoji = false;
+    std::string react_to;
+    void open_reply_picker(nx_key k, bool react = false);
+    void open_emoji_picker(std::string msgid);
     void reply_pick_done(std::uintptr_t i);
     void set_reply(nx_key k, std::string msgid);
     std::string reply_bar();

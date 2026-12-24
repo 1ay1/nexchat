@@ -55,6 +55,14 @@ shown between `--- While you were away ---` and
 `--- N messages you missed, up to here ---`. Scroll up past the top to load
 older lines. History lines don't alert you and are not logged a second time.
 
+Where the server sends them, the history also has what happened between the
+messages, at the time it happened: who joined, left or was kicked, new nicks,
+topics and modes, and the reactions people put on messages. None of it changes
+who is in the channel now. Joins and parts you have hidden stay hidden. To see
+only what was said (and the reactions to it), turn off **Preferences >
+Chatting > Advanced > Show joins, topics and modes in missed messages**
+(`irc_history_events`).
+
 Turn it off in **Preferences > Chatting > Advanced > Get missed messages from
 the server on join**, or:
 
@@ -117,6 +125,10 @@ To react, right-click a message and choose **React**, or type `/react`:
 /react alice heart
 /unreact alice heart
 ```
+
+In the terminal, <kbd>Alt</kbd>+<kbd>E</kbd> (or **Server > React to a
+Message**) lists the messages here: choose one, then the emoji. A right-click
+on a nick has **React** too, for that person's last message.
 
 `/react` with only an emoji is for the newest message here. With a nick first,
 it is for that person's last message. You can type the emoji itself or a name
@@ -218,6 +230,9 @@ server has it.
   user list.
 - **Answers in the right place.** A private answer from a bot to something
   you asked in a channel is shown in that channel.
+- **Messages for operators only.** `/msg @#channel text` reaches only the
+  channel's operators. Such a message is shown in the channel and starts with
+  `(to @#channel)`, yours and other people's.
 - **Away from the first second.** If the connection drops while you are
   away, you are marked away again before you rejoin, not after.
 - **Your real name.** `/setname New Name` changes the name `/whois` shows,
@@ -225,7 +240,7 @@ server has it.
 - **Nothing sent in vain.** Typing notices, replies and reactions are not
   sent to a server that says it drops them.
 
-nexchat does not use labeled-response, metadata or event playback.
+nexchat does not use labeled-response or metadata.
 
 ## Reference
 
@@ -236,6 +251,7 @@ nexchat does not use labeled-response, metadata or event playback.
 | `server-time`, `znc.in/server-time`, `znc.in/server-time-iso` | the real time of each message |
 | `batch` | netsplits as one line; needed for history and multi-line messages |
 | `draft/chathistory`, `chathistory` | missed messages on join, older lines on scrolling up, private messages you missed |
+| `draft/event-playback` | joins, parts, topics, modes and reactions in that history (asked for only when history is on) |
 | `message-tags` | replies, reactions and typing notices |
 | `echo-message` | your own lines confirmed by the server |
 | `draft/multiline` | several lines as one message (asked for only when `gui_multiline` is on) |
@@ -265,4 +281,6 @@ These are not capabilities, but nexchat reads them from the server too:
 | `+draft/channel-context` | a private answer shown in the channel it is about |
 | `bot` on a message, `BOT` in the server's features | `bot` in the user list |
 | `CLIENTTAGDENY` in the server's features | does not send what the server drops |
+| `MSGREFTYPES` in the server's features | asks for history by time where the server can't find a message by its id |
+| a message to `@#channel` | shown in the channel, saying whom it was for |
 | `FAIL`, `WARN`, `NOTE` | errors and notes from the server, in plain words |

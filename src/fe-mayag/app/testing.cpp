@@ -563,6 +563,54 @@ int self_test(mayag::AppConfig cfg) {
                 app.tick();
             }
 
+            // ── history with what happened in it (draft/event-playback) ──
+            {
+                const auto here = [&](std::string_view n) { return std::ranges::any_of(s.win.sess.users, [&](const User& u) { return u.nick == n; }); };
+                const std::size_t had = chat.lines.size(), people = s.win.sess.users.size();
+                // what's asked of the server here isn't what the end of the test waits for
+                nx_core_pref_set_int("net_throttle", 0);
+                nx_core_command(s.cur, "recv :srv CAP me ACK :batch draft/chathistory");
+                nx_core_command(s.cur, "recv :srv BATCH +ev chathistory #nexchat");
+                nx_core_command(s.cur, "recv @batch=ev;time=2026-01-03T10:00:00.000Z :ghost!g@h JOIN #nexchat");
+                nx_core_command(s.cur, "recv @batch=ev;time=2026-01-03T10:01:00.000Z;msgid=ev1 :ghost!g@h PRIVMSG #nexchat :said back then");
+                nx_core_command(s.cur, "recv @batch=ev;time=2026-01-03T10:02:00.000Z;+draft/react=\xF0\x9F\x91\x8D;+draft/reply=ev1 :bob!b@h TAGMSG #nexchat");
+                nx_core_command(s.cur, "recv @batch=ev;time=2026-01-03T10:03:00.000Z :alice!a@h KICK #nexchat bob :then");
+                nx_core_command(s.cur, "recv :srv BATCH -ev");
+                app.tick();
+                const int then = at_line("said back then");
+                ok(then >= 0 && chat.lines[static_cast<std::size_t>(then)].text.ends_with("\xF0\x9F\x91\x8D bob\x0f"), "a reaction that comes with the history is on its message");
+                ok(has_line("ghost") && has_line("kicked") && s.win.sess.users.size() == people && !here("ghost") && here("bob"),
+                   "who joined and was kicked back then is said, and isn't who's here now");
+                app.tick();
+                if (chat.lines.size() > had) nx_ui_clear(s.cur, -static_cast<int>(chat.lines.size() - had));
+
+                // a page of older lines goes on top when it's all here: so does what's on them
+                Buffer& b = *s.front();
+                const bool asked_older = nx_core_history_older(s.cur, 1000) != 0;
+                nx_core_command(s.cur, "recv :srv BATCH +od chathistory #nexchat");
+                nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:01:00.000Z;msgid=od1 :ghost!g@h PRIVMSG #nexchat :older and liked");
+                nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:02:00.000Z;+draft/react=\xF0\x9F\x8E\x89;+draft/reply=od1 :bob!b@h TAGMSG #nexchat");
+                nx_core_command(s.cur, "recv :srv BATCH -od");
+                app.tick();
+                const int liked = at_line("older and liked");
+                ok(asked_older && liked >= 0 && liked < 3 && chat.lines[static_cast<std::size_t>(liked)].text.ends_with("\xF0\x9F\x8E\x89 bob\x0f"),
+                   "a reaction to a line of an older page is on it once the page is in");
+                if (chat.lines.size() > had) nx_ui_clear(s.cur, static_cast<int>(chat.lines.size() - had));
+
+                // the server says no: nothing is waited for
+                b.older_none = false;
+                b.older_asked = nx_core_history_older(s.cur, 900) != 0;
+                nx_core_command(s.cur, "recv :srv FAIL CHATHISTORY INVALID_TARGET BEFORE #nexchat :not for you");
+                app.tick();
+                ok(!b.older_asked && b.older_none, "history the server refuses isn't waited for");
+                b.older_none = false;
+                nx_core_command(s.cur, "recv :srv CAP me ACK :-batch -draft/chathistory");
+                nx_core_pref_set_int("net_throttle", 1);
+                app.tick();
+                if (chat.lines.size() > had) nx_ui_clear(s.cur, -static_cast<int>(chat.lines.size() - had));
+                app.tick();
+            }
+
             // ── while you're in another program ──
             app.send(msg::Focus{false});
             chat.marker_after = -1;

@@ -36,6 +36,11 @@ typedef struct
 	GString *text;		/* the message so far, lines joined by \n */
 	int lines;			/* multiline: lines so far; history: messages in it */
 	session *older;	/* history: the window that asked BEFORE (lines go on top) */
+	/* history with draft/event-playback: joins, modes, reactions between the messages */
+	int events;			/* how many (shown or not) */
+	int shown;			/* ...of them printed */
+	time_t oldest;		/* the earliest of them */
+	gboolean marked;	/* "While you were away" is above this batch's lines */
 } irc_batch;
 
 /* tags of the line being handled (irc_inline), for a BATCH + line */
@@ -170,6 +175,13 @@ batch_command (server *serv, char *word[], char *word_eol[])
 }
 
 static session *history_target (server *serv, const char *target);
+static void history_before (session *sess, time_t oldest);
+static void react_flush (session *sess);
+static void chathistory_end (server *serv, const char *target, irc_batch *b);
+
+/* an older page that showed nothing (joins and parts, and they're hidden)
+   is followed by the one before it, this many times */
+#define HISTORY_HOPS_MAX 8
 
 /* ref "+id"/"-id", then the type and its first parameter and all of them */
 void
@@ -190,9 +202,9 @@ batch_line (server *serv, const char *ref, const char *type, const char *param1,
 			if (s && s->history_older_pending)
 			{
 				s->history_older_pending = FALSE;
+				s->history_older_shown = 0;
 				b->older = s;
 			}
-			chathistory_begin (serv, param1);
 		}
 		else if (!g_ascii_strcasecmp (b->type, "soju.im/search"))
 			bouncer_search_batch (serv, ref + 1, TRUE);
@@ -211,13 +223,27 @@ batch_line (server *serv, const char *ref, const char *type, const char *param1,
 				batch_end (serv, b);
 			else if (b->older)
 			{
-				if (is_session (b->older))
-					fe_history_older_done (b->older, b->lines);
-				if (is_session (b->older) && !b->lines)
-					b->older->history_older_done = TRUE;
+				session *s = b->older;
+
+				if (!is_session (s))
+					;
+				else if (!s->history_older_shown && b->events > 0 && b->oldest > 0 &&
+							s->history_older_hops < HISTORY_HOPS_MAX)
+				{
+					s->history_older_hops++;
+					history_before (s, b->oldest);
+				}
+				else
+				{
+					fe_history_older_done (s, s->history_older_shown);
+					if (!s->history_older_shown)
+						s->history_older_done = TRUE;
+					/* what was put on lines that are only shown now */
+					react_flush (s);
+				}
 			}
 			else if (!g_ascii_strcasecmp (b->type, "chathistory") || is_playback_type (b->type))
-				chathistory_end (serv, b->params, b->lines);
+				chathistory_end (serv, b->params, b);
 			else if (!g_ascii_strcasecmp (b->type, "soju.im/search"))
 				bouncer_search_batch (serv, ref + 1, FALSE);
 			else if (is_multiline_type (b->type))
@@ -258,31 +284,92 @@ batch_is_older (server *serv, const char *id)
 	return b && b->older;
 }
 
+static irc_batch *
+history_batch (server *serv, const char *id)
+{
+	irc_batch *b;
+
+	if (!id || !serv->batches)
+		return NULL;
+	b = g_hash_table_lookup (serv->batches, id);
+	if (!b || (g_ascii_strcasecmp (b->type, "chathistory") && !is_playback_type (b->type)))
+		return NULL;
+	return b;
+}
+
+/* the marker above what a history batch brings: once per batch, and once
+   for all the pages of one catching up */
+static void
+history_mark (irc_batch *b, session *sess)
+{
+	if (b->marked)
+		return;
+	b->marked = TRUE;
+	if (sess->history_paging)
+	{
+		if (sess->history_marked)
+			return;
+		sess->history_marked = TRUE;
+	}
+	PrintTextf (sess, _("\00323*\t--- While you were away ---\n"));
+}
+
 /* a message in a history batch, about to be shown in sess: the first one
    gets the marker above it, all are counted for the line at the end */
 void
 batch_history_count (server *serv, const char *id, session *sess, const char *msgid)
 {
-	irc_batch *b;
+	irc_batch *b = history_batch (serv, id);
 
-	if (!id || !serv->batches || !sess)
+	if (!b || !sess)
 		return;
-	b = g_hash_table_lookup (serv->batches, id);
-	if (!b || (g_ascii_strcasecmp (b->type, "chathistory") && !is_playback_type (b->type)))
-		return;
+	b->lines++;
 	if (b->older)
-	{
-		/* older lines: just counted, no "while you were away" */
-		b->lines++;
-		return;
-	}
+		return;		/* older lines: just counted, no "while you were away" */
 	/* catching up: where the next page starts */
 	if (sess->history_paging)
 		g_strlcpy (sess->history_page_last,
 					  msgid && strlen (msgid) < sizeof sess->history_page_last ? msgid : "",
 					  sizeof sess->history_page_last);
-	if (!b->lines++ && !(sess->history_paging && sess->history_caught > 0))
-		PrintTextf (sess, _("\00323*\t--- While you were away ---\n"));
+	history_mark (b, sess);
+}
+
+/* the window a history batch is for */
+session *
+batch_history_session (server *serv, const char *id)
+{
+	irc_batch *b = history_batch (serv, id);
+
+	return b ? history_target (serv, b->params) : NULL;
+}
+
+/* a line of a history batch that isn't a message (draft/event-playback: a
+   join, a mode, a reaction), from when; shown: it's about to be printed in
+   sess. Counted either way: a page full of them isn't the end. */
+void
+batch_history_event (server *serv, const char *id, session *sess, const char *msgid,
+							time_t when, gboolean shown)
+{
+	irc_batch *b = history_batch (serv, id);
+
+	if (!b || !sess)
+		return;
+	b->events++;
+	if (when > 0 && (!b->oldest || when < b->oldest))
+		b->oldest = when;
+	if (b->older)
+		return;
+	if (when > sess->history_until)
+		sess->history_until = when;
+	if (sess->history_paging)
+		g_strlcpy (sess->history_page_last,
+					  msgid && strlen (msgid) < sizeof sess->history_page_last ? msgid : "",
+					  sizeof sess->history_page_last);
+	if (shown)
+	{
+		b->shown++;
+		history_mark (b, sess);
+	}
 }
 
 /* a QUIT or JOIN of nick in sess, tagged with batch id: TRUE if it was
@@ -388,8 +475,9 @@ history_after (session *sess, time_t from)
 	sess->history_page_from = from;
 	sess->history_pages++;
 	/* right after the last line we have: by its msgid, exact; a timestamp
-	   in whole seconds would repeat the lines of that second */
-	if (sess->history_page_last[0])
+	   in whole seconds would repeat the lines of that second (a server
+	   that only takes timestamps gets one: MSGREFTYPES) */
+	if (sess->history_page_last[0] && !serv->msgref_no_msgid)
 	{
 		tcp_sendf (serv, "CHATHISTORY AFTER %s msgid=%s %d\r\n", sess->channel,
 					  sess->history_page_last, history_page (serv));
@@ -421,6 +509,8 @@ chathistory_request (session *sess)
 		sess->history_paging = TRUE;
 		sess->history_pages = 0;
 		sess->history_caught = 0;
+		sess->history_events_shown = 0;
+		sess->history_marked = FALSE;
 		sess->history_page_last[0] = 0;	/* the first page: from our newest line's time */
 		history_after (sess, sess->history_until);
 	}
@@ -569,6 +659,24 @@ history_target (server *serv, const char *target)
 	return sess;
 }
 
+static void
+history_before (session *sess, time_t oldest)
+{
+	server *serv = sess->server;
+	char *iso;
+
+	sess->history_older_pending = TRUE;
+	if (oldest <= 0)
+	{
+		tcp_sendf (serv, "CHATHISTORY LATEST %s * %d\r\n", sess->channel, history_page (serv));
+		return;
+	}
+	/* BEFORE is exclusive: the line we have isn't sent again */
+	iso = iso_time (oldest);
+	tcp_sendf (serv, "CHATHISTORY BEFORE %s timestamp=%s %d\r\n", sess->channel, iso, history_page (serv));
+	g_free (iso);
+}
+
 /* scrolled to the top: ask for what came before the oldest line shown
    (oldest: its time, 0 = from the newest). One at a time; nothing more
    once the server has run out. FALSE if it can't be asked. */
@@ -576,8 +684,6 @@ gboolean
 chathistory_older (session *sess, time_t oldest)
 {
 	server *serv = sess->server;
-	GDateTime *dt;
-	char *iso;
 
 	if (!serv || !serv->connected || !serv->have_chathistory || !serv->have_batch ||
 		 !prefs.hex_irc_chathistory || !sess->channel[0] ||
@@ -585,56 +691,70 @@ chathistory_older (session *sess, time_t oldest)
 		return FALSE;
 	if (sess->history_older_pending || sess->history_older_done)
 		return FALSE;
-	sess->history_older_pending = TRUE;
-	if (oldest <= 0)
-	{
-		tcp_sendf (serv, "CHATHISTORY LATEST %s * %d\r\n", sess->channel, history_page (serv));
-		return TRUE;
-	}
-	dt = g_date_time_new_from_unix_utc (oldest);
-	/* BEFORE is exclusive: the line we have isn't sent again */
-	iso = g_date_time_format (dt, "%Y-%m-%dT%H:%M:%S.000Z");
-	tcp_sendf (serv, "CHATHISTORY BEFORE %s timestamp=%s %d\r\n", sess->channel, iso, history_page (serv));
-	g_free (iso);
-	g_date_time_unref (dt);
+	sess->history_older_hops = 0;
+	history_before (sess, oldest);
 	return TRUE;
+}
+
+/* the server said no to a CHATHISTORY (FAIL): nothing is waited for any
+   more, in target's window or (NULL: it didn't say which) in all of them */
+void
+chathistory_failed (server *serv, const char *target)
+{
+	session *only = target && *target ? history_target (serv, target) : NULL;
+	GSList *l;
+
+	for (l = sess_list; l; l = l->next)
+	{
+		session *sess = l->data;
+
+		if (sess->server != serv || (only && sess != only))
+			continue;
+		sess->history_paging = FALSE;
+		if (sess->history_older_pending)
+		{
+			sess->history_older_pending = FALSE;
+			sess->history_older_done = TRUE;
+			fe_history_older_done (sess, 0);
+		}
+	}
 }
 
 /* the start is only marked when something comes: an empty replay prints
    nothing at all */
-void
-chathistory_begin (server *serv, const char *target)
-{
-	(void) serv;
-	(void) target;
-}
-
-void
-chathistory_end (server *serv, const char *target, int lines)
+static void
+chathistory_end (server *serv, const char *target, irc_batch *b)
 {
 	session *sess = history_target (serv, target);
+	int lines = b->lines, shown = b->shown;
 
 	if (!sess)
 		return;
 	/* catching up: a full page means there's more; ask from the newest line
-	   it brought. The marker comes once, when it's all here */
+	   it brought (a join or a mode is a line of the page too). The marker
+	   comes once, when it's all here */
 	if (sess->history_paging)
 	{
 		sess->history_caught += MAX (lines, 0);
-		if (lines >= history_page (serv) && sess->history_pages < HISTORY_PAGES_MAX &&
-			 (sess->history_page_last[0] || sess->history_until > sess->history_page_from))
+		sess->history_events_shown += shown;
+		if (lines + b->events >= history_page (serv) && sess->history_pages < HISTORY_PAGES_MAX &&
+			 ((sess->history_page_last[0] && !serv->msgref_no_msgid) ||
+			  sess->history_until > sess->history_page_from))
 		{
 			history_after (sess, sess->history_until);
 			return;
 		}
 		sess->history_paging = FALSE;
 		lines = sess->history_caught;
+		shown = sess->history_events_shown;
 	}
-	if (lines <= 0)
-		return;
-	PrintTextf (sess, g_dngettext (GETTEXT_PACKAGE,
-				"\00323*\t--- %d message you missed, up to here ---\n",
-				"\00323*\t--- %d messages you missed, up to here ---\n", lines), lines);
+	if (lines > 0)
+		PrintTextf (sess, g_dngettext (GETTEXT_PACKAGE,
+					"\00323*\t--- %d message you missed, up to here ---\n",
+					"\00323*\t--- %d messages you missed, up to here ---\n", lines), lines);
+	/* nobody said anything; people came and went */
+	else if (shown > 0)
+		PrintTextf (sess, _("\00323*\t--- up to here ---\n"));
 }
 
 /* ---- draft/read-marker ---- */
@@ -1177,6 +1297,37 @@ react_has (session *sess, const char *msgid, const char *emoji, const char *nick
 	return has;
 }
 
+/* reactions that came in a page of older history, before its lines were
+   in the window: session, msgid, session, msgid... */
+static GPtrArray *react_later;
+
+static void
+react_flush (session *sess)
+{
+	reply_store *s = reply_get (sess, FALSE);
+	guint i;
+
+	for (i = 0; react_later && i + 1 < react_later->len;)
+	{
+		char *msgid = react_later->pdata[i + 1];
+		const char *line;
+		char *summary;
+
+		if (react_later->pdata[i] != sess)
+		{
+			i += 2;
+			continue;
+		}
+		line = s ? g_hash_table_lookup (s->byid, msgid) : NULL;
+		summary = s ? react_summary (g_hash_table_lookup (s->reacts, msgid)) : NULL;
+		if (line && summary)
+			fe_react (sess, line, summary);
+		g_free (summary);
+		g_free (msgid);
+		g_ptr_array_remove_range (react_later, i, 2);
+	}
+}
+
 void
 react_from (server *serv, const char *nick, const char *target, const char *msgid,
 				const char *emoji, gboolean add, time_t when)
@@ -1251,7 +1402,15 @@ react_from (server *serv, const char *nick, const char *target, const char *msgi
 		mine = !serv->p_cmp (who, serv->nick) && serv->p_cmp ((char *) nick, serv->nick);
 		g_free (who);
 	}
-	if (!fe_react (sess, line, summary ? summary : ""))
+	if (serv->line_is_older)
+	{
+		/* its line isn't in the window until the page is */
+		if (!react_later)
+			react_later = g_ptr_array_new ();
+		g_ptr_array_add (react_later, sess);
+		g_ptr_array_add (react_later, g_strdup (msgid));
+	}
+	else if (!fe_react (sess, line, summary ? summary : ""))
 	{
 		char *plain = strip_color (strchr (line, '\t') + 1, -1, STRIP_ALL);
 
@@ -1277,6 +1436,18 @@ react_from (server *serv, const char *nick, const char *target, const char *msgi
 void
 reply_free (session *sess)
 {
+	guint i;
+
+	for (i = 0; react_later && i + 1 < react_later->len;)
+	{
+		if (react_later->pdata[i] != sess)
+		{
+			i += 2;
+			continue;
+		}
+		g_free (react_later->pdata[i + 1]);
+		g_ptr_array_remove_range (react_later, i, 2);
+	}
 	if (stores)
 		g_hash_table_remove (stores, sess);
 }

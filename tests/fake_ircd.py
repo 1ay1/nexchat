@@ -35,6 +35,8 @@ p.add_argument("--history-pages", type=int, default=0,
 p.add_argument("--after-lines", type=int, default=0,
                help="CHATHISTORY AFTER: this many missed lines in all, sent a page (the"
                     " limit asked for) at a time, each with a msgid")
+p.add_argument("--after-events", action="store_true",
+               help="every other one of them isn't a message: someone joining (draft/event-playback)")
 a = p.parse_args()
 
 DEMO_USERS = ["~founder", "&admin", "@alice", "@carol", "%helper", "+bob", "+dave",
@@ -155,7 +157,7 @@ with open(a.portfile, "w") as f:
 
 conn, _ = srv.accept()
 conn.settimeout(a.timeout)
-log = open(a.log, "w", buffering=1)
+log = open(a.log, "w", buffering=1, encoding="utf-8")  # not the system's (cp1252 on Windows)
 nick = "*"
 echo = False
 buf = b""
@@ -210,11 +212,20 @@ try:
                 # missed lines m0..mN-1, a page at a time from the msgid (or the
                 # start, for a timestamp) as many as asked
                 target, ref, limit = parts[2], parts[3], int(parts[4])
-                start = int(ref.split("=m", 1)[1]) + 1 if ref.startswith("msgid=m") else 0
+                start = 0
+                if ref.startswith("msgid=m"):
+                    start = int(ref.split("=m", 1)[1]) + 1
+                elif ref.startswith("timestamp=2026-01-02T"):
+                    # line n is n seconds into that day
+                    h, m, s = ref.split("T", 1)[1][:8].split(":")
+                    start = int(h) * 3600 + int(m) * 60 + int(s) + 1
                 send(f":fake BATCH +ha chathistory {target}")
                 for n in range(start, min(start + limit, a.after_lines)):
                     t = "2026-01-02T%02d:%02d:%02d.000Z" % (n // 3600 % 24, n // 60 % 60, n % 60)
-                    send(f"@batch=ha;time={t};msgid=m{n} :bob!u@h PRIVMSG {target} :missed-{n}")
+                    if a.after_events and n % 2:
+                        send(f"@batch=ha;time={t};msgid=m{n} :passerby{n}!u@h JOIN {target}")
+                    else:
+                        send(f"@batch=ha;time={t};msgid=m{n} :bob!u@h PRIVMSG {target} :missed-{n}")
                 send(":fake BATCH -ha")
             elif cmd == "CHATHISTORY" and len(parts) >= 3:
                 # three old lines in a batch, the middle one naming us

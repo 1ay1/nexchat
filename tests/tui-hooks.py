@@ -172,6 +172,15 @@ def main():
         t.pump(0.5)
         check(re.search(r"\+1 alice, carol\s+\S+\s+tester", t.text()) is not None and "reacted" not in t.text(),
               "ours is on the line too, not a line of its own")
+        # Alt-E: which message, then which emoji
+        t.send(b"\x1be", 0.4)
+        check("React to" in t.text(), "Alt-E: the messages there are to react to")
+        t.send(b"\r", 0.4)
+        check("React with" in t.text() and "Thumbs up" in t.text(), "Enter on one: what to put on it")
+        t.send(b"\r", 0.6)
+        sent = open(log).read()
+        check(re.search("@\\+draft/react=\U0001F44D;\\+draft/reply=\\S+ TAGMSG #demo", sent) is not None and "React with" not in t.text(),
+              "Enter on an emoji puts it there")
 
         # several lines in one message (gui_multiline): Alt+Enter, shown ↵
         t.type("line one", 0.2)

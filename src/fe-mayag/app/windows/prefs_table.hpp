@@ -185,6 +185,7 @@ struct PrefPage { std::string_view group, name; std::vector<PrefDef> rows; };
             {P::toggle, "Display lists in compact mode", "gui_compact", "Use less spacing between user list/channel tree rows and lines of chat.", "", 0},
             {P::toggle, "Use server time if supported", "irc_cap_server_time", "Display timestamps obtained from server if it supports the time-server extension.", "", 0},
             {P::toggle, "Get missed messages from the server on join", "irc_chathistory", "On servers and bouncers with chat history (soju, Ergo), show what was said while you were away when you join.", "", 0},
+            {P::toggle, "Show joins, topics and modes in missed messages", "irc_history_events", "Where the server sends them with the history: who joined, left or was kicked, new nicks, topics and modes, at the time they happened. Reactions are shown either way.", "", 0},
             {P::toggle, "Automatically reconnect to servers on disconnect", "net_auto_reconnect", "", "", 0},
             {P::number, "Auto reconnect delay:", "net_reconnect_delay", "", "", 9999},
             {P::number, "Auto join delay:", "irc_join_delay", "", "", 9999},
