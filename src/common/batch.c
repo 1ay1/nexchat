@@ -16,6 +16,7 @@
 
 #include "hexchat.h"
 #include "hexchatc.h"
+#include "cfgfiles.h"
 #include "text.h"
 #include "server.h"
 #include "fe.h"
@@ -427,6 +428,137 @@ chathistory_request (session *sess)
 		tcp_sendf (serv, "CHATHISTORY LATEST %s * %d\r\n", sess->channel, history_page (serv));
 }
 
+/* ---- CHATHISTORY TARGETS: who wrote to us while we weren't here ----
+   A channel asks for what it missed when it's joined. A private message
+   that came while we were away has no tab to ask from: the server is asked
+   who we've talked with since we were last here, and each gets its tab and
+   its history. When we were last here, per network: lastseen.conf. */
+
+static guint seen_timer;
+
+static GKeyFile *
+seen_load (char **file)
+{
+	GKeyFile *kf = g_key_file_new ();
+
+	*file = g_build_filename (get_xdir (), "lastseen.conf", NULL);
+	g_key_file_load_from_file (kf, *file, G_KEY_FILE_NONE, NULL);
+	return kf;
+}
+
+static gboolean
+seen_usable (server *serv)
+{
+	return serv->connected && serv->end_of_motd && serv->have_chathistory && server_get_network (serv, TRUE);
+}
+
+void
+chathistory_seen (server *serv)
+{
+	GKeyFile *kf;
+	char *file;
+
+	if (!seen_usable (serv))
+		return;
+	kf = seen_load (&file);
+	g_key_file_set_int64 (kf, "seen", server_get_network (serv, TRUE), (gint64) time (NULL));
+	g_key_file_save_to_file (kf, file, NULL);
+	g_key_file_free (kf);
+	g_free (file);
+}
+
+/* nexchat may not get to say goodbye (a crash, the power): every minute */
+static gboolean
+seen_tick (gpointer data)
+{
+	GSList *l;
+	GKeyFile *kf = NULL;
+	char *file = NULL;
+
+	for (l = serv_list; l; l = l->next)
+	{
+		server *serv = l->data;
+
+		if (!seen_usable (serv))
+			continue;
+		if (!kf)
+			kf = seen_load (&file);
+		g_key_file_set_int64 (kf, "seen", server_get_network (serv, TRUE), (gint64) time (NULL));
+	}
+	if (!kf)
+	{
+		seen_timer = 0;
+		return G_SOURCE_REMOVE;
+	}
+	g_key_file_save_to_file (kf, file, NULL);
+	g_key_file_free (kf);
+	g_free (file);
+	return G_SOURCE_CONTINUE;
+}
+
+static char *
+iso_time (time_t t)
+{
+	GDateTime *dt = g_date_time_new_from_unix_utc (t);
+	char *iso = g_date_time_format (dt, "%Y-%m-%dT%H:%M:%S.000Z");
+
+	g_date_time_unref (dt);
+	return iso;
+}
+
+void
+chathistory_targets (server *serv)
+{
+	GKeyFile *kf;
+	char *file, *from, *to;
+	gint64 since;
+	time_t now = time (NULL);
+
+	if (serv->targets_asked || !serv->have_batch || !prefs.hex_irc_chathistory || !seen_usable (serv))
+		return;
+	serv->targets_asked = TRUE;
+	kf = seen_load (&file);
+	since = g_key_file_get_int64 (kf, "seen", server_get_network (serv, TRUE), NULL);
+	g_key_file_free (kf);
+	g_free (file);
+	/* the first time on this network: the last week */
+	if (since <= 0 || since > now)
+		since = now - 7 * 24 * 3600;
+	from = iso_time ((time_t) since);
+	to = iso_time (now + 60);
+	tcp_sendf (serv, "CHATHISTORY TARGETS timestamp=%s timestamp=%s 20\r\n", from, to);
+	g_free (from);
+	g_free (to);
+	chathistory_seen (serv);
+	if (!seen_timer)
+		seen_timer = g_timeout_add_seconds (60, seen_tick, NULL);
+}
+
+/* one answer: target has lines from since then */
+void
+chathistory_target (server *serv, const char *target)
+{
+	session *sess;
+
+	/* channels ask when they're joined */
+	if (!*target || is_channel (serv, (char *) target) || !serv->p_cmp ((char *) target, serv->nick))
+		return;
+	sess = find_dialog (serv, (char *) target);
+	if (!sess)
+	{
+		sess = new_ircwindow (serv, (char *) target, SESS_DIALOG, 0);
+		/* it's there because something came: it says so */
+		if (sess != current_tab)
+		{
+			sess->tab_state |= TAB_STATE_NEW_HILIGHT;
+			fe_set_tab_color (sess, FE_COLOR_NEW_HILIGHT);
+			lastact_update (sess);
+		}
+	}
+	sess->history_asked = TRUE;
+	chathistory_request (sess);
+}
+
 static session *
 history_target (server *serv, const char *target)
 {
@@ -708,7 +840,7 @@ typing_send (session *sess, gboolean active)
 	server *serv = sess->server;
 	gint64 now = g_get_monotonic_time () / G_USEC_PER_SEC;
 
-	if (!prefs.hex_gui_typing_send || !serv || !serv->connected || !serv->have_message_tags ||
+	if (!prefs.hex_gui_typing_send || !serv || !serv->connected || !tag_allowed (serv, "typing") ||
 		 !sess->channel[0] || (sess->type != SESS_CHANNEL && sess->type != SESS_DIALOG))
 		return;
 	if (active)
@@ -726,6 +858,35 @@ typing_send (session *sess, gboolean active)
 	}
 }
 
+/* ---- client tags the server won't carry (ISUPPORT CLIENTTAGDENY) ---- */
+
+/* "*,-draft/reply": all but replies; "typing": only typing. name is the
+   tag without its + */
+gboolean
+tag_allowed (server *serv, const char *name)
+{
+	char **deny;
+	gboolean all = FALSE, listed = FALSE, excepted = FALSE;
+	int i;
+
+	if (!serv->have_message_tags)
+		return FALSE;
+	if (!serv->tagdeny)
+		return TRUE;
+	deny = g_strsplit (serv->tagdeny, ",", 0);
+	for (i = 0; deny[i]; i++)
+	{
+		if (!strcmp (deny[i], "*"))
+			all = TRUE;
+		else if (deny[i][0] == '-' && !strcmp (deny[i] + 1, name))
+			excepted = TRUE;
+		else if (!strcmp (deny[i], name))
+			listed = TRUE;
+	}
+	g_strfreev (deny);
+	return all ? excepted : !listed;
+}
+
 /* ---- +draft/reply ---- */
 
 /* the last REPLY_KEEP lines of each window: msgid -> "nick\ttext" */
@@ -736,6 +897,7 @@ typedef struct
 	GHashTable *byid;	/* msgid -> "nick\ttext" */
 	GQueue order;		/* msgids, oldest first (owned by byid) */
 	GHashTable *lastby;	/* nick (casefolded) -> msgid of their last line */
+	GHashTable *reacts;	/* msgid -> what's been put on it: "emoji\tnick", in order */
 } reply_store;
 
 static GHashTable *stores;	/* session -> reply_store */
@@ -745,6 +907,7 @@ reply_store_free (gpointer p)
 {
 	reply_store *s = p;
 	g_hash_table_destroy (s->lastby);
+	g_hash_table_destroy (s->reacts);
 	g_hash_table_destroy (s->byid);
 	g_queue_clear (&s->order);
 	g_free (s);
@@ -767,6 +930,7 @@ reply_get (session *sess, gboolean make)
 		s = g_new0 (reply_store, 1);
 		s->byid = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
 		s->lastby = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+		s->reacts = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify) g_ptr_array_unref);
 		g_queue_init (&s->order);
 		g_hash_table_insert (stores, sess, s);
 	}
@@ -800,7 +964,12 @@ reply_remember (session *sess, const char *msgid, const char *nick, const char *
 	g_queue_push_tail (&s->order, id);
 	g_hash_table_insert (s->lastby, g_utf8_casefold (nick, -1), g_strdup (msgid));
 	while (g_queue_get_length (&s->order) > REPLY_KEEP)
-		g_hash_table_remove (s->byid, g_queue_pop_head (&s->order));
+	{
+		char *old = g_queue_pop_head (&s->order);
+
+		g_hash_table_remove (s->reacts, old);
+		g_hash_table_remove (s->byid, old);
+	}
 }
 
 const char *
@@ -910,6 +1079,9 @@ redact_from_server (server *serv, const char *nick, const char *target,
 		/* it can't be replied to any more (line is freed here) */
 		if (g_hash_table_lookup_extended (s->byid, msgid, &idkey, NULL))
 		{
+			/* what was put on it goes with it */
+			if (g_hash_table_remove (s->reacts, msgid))
+				fe_react (sess, line, "");
 			g_queue_remove (&s->order, idkey);
 			g_hash_table_remove (s->byid, msgid);
 		}
@@ -937,6 +1109,169 @@ redact_from_server (server *serv, const char *nick, const char *target,
 	else
 		PrintTextTimeStampf (sess, when, _("\00314*\t%s deleted %s\n"), nick, quote ? quote : _("a message"));
 	g_free (quote);
+}
+
+/* ---- +draft/react ----
+   A reaction is a TAGMSG with +draft/react=<emoji> and +draft/reply=<the
+   message>. It's shown on the message itself ("👍 alice, bob  🎉 carol")
+   where the frontend can, else as a line of its own. */
+
+/* what's on a message: who, for up to three, a count for more */
+static char *
+react_summary (GPtrArray *a)
+{
+	GString *out;
+	guint i, j;
+
+	if (!a || !a->len)
+		return NULL;
+	out = g_string_new (NULL);
+	for (i = 0; i < a->len; i++)
+	{
+		const char *e = a->pdata[i];
+		gsize el = strcspn (e, "\t");
+		GString *names;
+		int n = 0;
+
+		/* said for the first of each emoji */
+		for (j = 0; j < i; j++)
+			if (strcspn (a->pdata[j], "\t") == el && !strncmp (a->pdata[j], e, el))
+				break;
+		if (j < i)
+			continue;
+		names = g_string_new (NULL);
+		for (j = i; j < a->len; j++)
+		{
+			const char *o = a->pdata[j];
+
+			if (strcspn (o, "\t") != el || strncmp (o, e, el))
+				continue;
+			if (n++)
+				g_string_append (names, ", ");
+			g_string_append (names, o + el + 1);
+		}
+		if (out->len)
+			g_string_append (out, "  ");
+		g_string_append_len (out, e, el);
+		if (n <= 3)
+			g_string_append_printf (out, " %s", names->str);
+		else
+			g_string_append_printf (out, " %d", n);
+		g_string_free (names, TRUE);
+	}
+	return g_string_free (out, FALSE);
+}
+
+gboolean
+react_has (session *sess, const char *msgid, const char *emoji, const char *nick)
+{
+	reply_store *s = reply_get (sess, FALSE);
+	GPtrArray *a = s && msgid ? g_hash_table_lookup (s->reacts, msgid) : NULL;
+	char *entry = g_strdup_printf ("%s\t%s", emoji, nick);
+	gboolean has = FALSE;
+	guint i;
+
+	for (i = 0; a && i < a->len && !has; i++)
+		has = !strcmp (a->pdata[i], entry);
+	g_free (entry);
+	return has;
+}
+
+void
+react_from (server *serv, const char *nick, const char *target, const char *msgid,
+				const char *emoji, gboolean add, time_t when)
+{
+	session *sess;
+	reply_store *s;
+	const char *line;
+	GPtrArray *a;
+	char *shown, *summary;
+	gboolean had, mine;
+	guint i;
+
+	if (!prefs.hex_gui_reactions)
+		return;
+	/* in a channel, or between us two (ours come back with their nick as the target) */
+	if (is_channel (serv, (char *) target))
+		sess = find_channel (serv, (char *) target);
+	else
+		sess = find_dialog (serv, (char *) (serv->p_cmp (nick, serv->nick) ? nick : target));
+	if (!sess)
+		return;
+	/* an emoji, or a short word: nothing long, nothing with formatting */
+	shown = strip_color ((char *) emoji, -1, STRIP_ALL);
+	if (!*shown || g_utf8_strlen (shown, -1) > 24 || strpbrk (shown, "\t\r\n"))
+	{
+		g_free (shown);
+		return;
+	}
+	s = reply_get (sess, FALSE);
+	line = s ? g_hash_table_lookup (s->byid, msgid) : NULL;
+	if (!line)
+	{
+		/* on a message from before the ones we keep */
+		if (add && !serv->line_is_history)
+			PrintTextTimeStampf (sess, when, _("\00314*\t%s reacted %s to an earlier message\n"), nick, shown);
+		g_free (shown);
+		return;
+	}
+	had = react_has (sess, msgid, shown, nick);
+	if (had == add)
+	{
+		/* twice, or taking back what isn't there */
+		g_free (shown);
+		return;
+	}
+	a = g_hash_table_lookup (s->reacts, msgid);
+	if (add)
+	{
+		if (!a)
+		{
+			a = g_ptr_array_new_with_free_func (g_free);
+			g_hash_table_insert (s->reacts, g_strdup (msgid), a);
+		}
+		g_ptr_array_add (a, g_strdup_printf ("%s\t%s", shown, nick));
+	}
+	else
+	{
+		char *entry = g_strdup_printf ("%s\t%s", shown, nick);
+
+		for (i = 0; i < a->len; i++)
+			if (!strcmp (a->pdata[i], entry))
+			{
+				g_ptr_array_remove_index (a, i);
+				break;
+			}
+		g_free (entry);
+	}
+	summary = react_summary (a);
+	{
+		char *who = g_strndup (line, strcspn (line, "\t"));
+
+		mine = !serv->p_cmp (who, serv->nick) && serv->p_cmp ((char *) nick, serv->nick);
+		g_free (who);
+	}
+	if (!fe_react (sess, line, summary ? summary : ""))
+	{
+		char *plain = strip_color (strchr (line, '\t') + 1, -1, STRIP_ALL);
+
+		if (g_utf8_strlen (plain, -1) > 60)
+		{
+			char *cut = g_strndup (plain, g_utf8_offset_to_pointer (plain, 60) - plain);
+			g_free (plain);
+			plain = g_strconcat (cut, "...", NULL);
+			g_free (cut);
+		}
+		PrintTextTimeStampf (sess, when, add ? _("\00314*\t%s reacted %s to %.*s: %s\n")
+									: _("\00314*\t%s took back %s from %.*s: %s\n"),
+									nick, shown, (int) strcspn (line, "\t"), line, plain);
+		g_free (plain);
+	}
+	/* someone reacted to what we said, in a tab that isn't in front: it shows there's something */
+	else if (add && mine && !serv->line_is_history && sess != current_tab)
+		fe_set_tab_color (sess, FE_COLOR_NEW_MSG);
+	g_free (summary);
+	g_free (shown);
 }
 
 void

@@ -514,6 +514,27 @@ static std::string joined(const std::vector<Rich>& rows) {
 
 static void test_chat() {
     {
+        // what people put on a message is shown after it, and comes off again
+        ChatBuffer b;
+        b.add("\00327<@alice>\017\tis the \002release\002 out?", 0, false, ChatLine::Kind::Message);
+        b.add("<bob>\tis the release out?", 0, false, ChatLine::Kind::Message);
+        b.add("*\talice is the release out?", 0, false, ChatLine::Kind::Status);
+        CHECK(b.react("alice", "is the release out?", "\xF0\x9F\x91\x8D bob"));
+        ChatView v;
+        ChatStyle st;
+        st.show_stamp = false;
+        auto r = v.rows(b, st, 70, 3);
+        CHECK(r[0].text.find("out?   \xF0\x9F\x91\x8D bob") != std::string::npos);
+        CHECK(r[1].text.find("\xF0\x9F\x91\x8D") == std::string::npos);     // bob's own line: untouched
+        // found again by what was said, not by what's now shown
+        CHECK(b.react("alice", "is the release out?", "\xF0\x9F\x91\x8D bob, carol"));
+        CHECK(v.rows(b, st, 70, 3)[0].text.find("bob, carol") != std::string::npos);
+        CHECK(b.react("alice", "is the release out?", ""));
+        CHECK(v.rows(b, st, 70, 3)[0].text.find("bob") == std::string::npos);
+        CHECK(b[0].react_at == std::string::npos);
+        CHECK(!b.react("carol", "is the release out?", "x"));           // nobody said that
+    }
+    {
         // a time only where it changes (stamp_repeat off); every line with it on
         ChatStyle ss;
         ss.show_stamp = true;

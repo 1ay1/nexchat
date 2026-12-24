@@ -513,6 +513,7 @@ const struct prefs vars[] =
 	{"gui_pane_right_size", P_OFFINT (hex_gui_pane_right_size), TYPE_INT},
 	{"gui_pane_right_size_min", P_OFFINT (hex_gui_pane_right_size_min), TYPE_INT},
 	{"gui_quit_dialog", P_OFFINT (hex_gui_quit_dialog), TYPE_BOOL},
+	{"gui_reactions", P_OFFINT (hex_gui_reactions), TYPE_BOOL},
 	{"gui_replies", P_OFFINT (hex_gui_replies), TYPE_BOOL},
 	{"gui_search_pos", P_OFFINT (hex_gui_search_pos), TYPE_INT},
 	/* {"gui_single", P_OFFINT (hex_gui_single), TYPE_BOOL}, */
@@ -865,6 +866,8 @@ load_default_config(void)
 	prefs.hex_gui_jump_button = 1;
 	prefs.hex_gui_zoom_keys = 1;
 	prefs.hex_gui_quit_dialog = 1;
+	/* what people put on a message is shown on it (nothing is sent) */
+	prefs.hex_gui_reactions = 1;
 	/* prefs.hex_gui_slist_skip = 1; */
 	prefs.hex_gui_tab_chans = 1;
 	prefs.hex_gui_tab_dialogs = 1;

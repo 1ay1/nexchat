@@ -504,6 +504,24 @@ fe_reply_pick (struct session *sess, const char *msgid)
 	return TRUE;
 }
 
+gboolean
+fe_react (struct session *sess, const char *line, const char *summary)
+{
+	char *plain = line ? strip_color ((char *) line, -1, STRIP_ALL) : NULL;
+	char *tab = plain ? strchr (plain, '\t') : NULL;
+	int shown = 0;
+
+	if (tab)
+	{
+		*tab = 0;
+		shown = nx_ui_react ((nx_key) sess, plain, tab + 1, summary ? summary : "");
+	}
+	g_free (plain);
+	if (shown)
+		ui_dirty ();
+	return shown != 0;
+}
+
 void
 fe_message (char *msg, int flags)
 {
@@ -551,7 +569,8 @@ users_resync (session *sess)
 	for (l = list; l; l = l->next)
 	{
 		struct User *u = l->data;
-		nx_ui_user_set ((nx_key) sess, u->nick, u->prefix[0], u->away && prefs.hex_away_track, u->me, pos++);
+		nx_ui_user_set ((nx_key) sess, u->nick, u->prefix[0],
+							 (u->away && prefs.hex_away_track ? NX_USER_AWAY : 0) | (u->bot ? NX_USER_BOT : 0), u->me, pos++);
 	}
 	g_list_free (list);
 	if (g_getenv ("NX_TUI_TRACE"))
@@ -1335,6 +1354,16 @@ nx_core_reply_send (nx_key buf, const char *msgid, const char *text)
 			handle_multiline (sess, rest, TRUE, TRUE);
 		g_free (copy);
 	}
+	ui_dirty ();
+}
+
+void
+nx_core_react (nx_key buf, const char *msgid, const char *emoji)
+{
+	session *sess = sess_of (buf);
+
+	if (sess && sess->server && msgid && *msgid && emoji && *emoji)
+		react_send (sess, msgid, emoji, !react_has (sess, msgid, emoji, sess->server->nick));
 	ui_dirty ();
 }
 

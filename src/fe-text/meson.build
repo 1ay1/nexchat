@@ -68,6 +68,11 @@ test('reply', find_program('sh'),
   timeout: 60,
 )
 
+test('modern', find_program('sh'),
+  args: [files('../../tests/modern.sh'), hexchat_text],
+  timeout: 90,
+)
+
 test('multiline', find_program('sh'),
   args: [files('../../tests/multiline.sh'), hexchat_text],
   timeout: 90,

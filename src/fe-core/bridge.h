@@ -114,6 +114,13 @@ const char *nx_core_reply_lookup (nx_key buf, const char *msgid);
 /* send text in buf as a reply to msgid */
 void nx_core_reply_send (nx_key buf, const char *msgid, const char *text);
 
+/* reactions (+draft/react): what's on the newest line `who` said as `text`
+   (colours stripped) is now `summary` ("👍 alice, bob  🎉 5"; "": nothing).
+   0 if that line isn't shown any more: the core prints a line instead */
+int  nx_ui_react (nx_key buf, const char *who, const char *text, const char *summary);
+/* put emoji on msgid in buf; take ours off if it's on it already */
+void nx_core_react (nx_key buf, const char *msgid, const char *emoji);
+
 /* Link previews (gui_url_preview): fetch url and decode it as an image,
    scaled to fit max_w x max_h pixels. done(ud, w, h, rgb, err) comes back
    on the main loop with w*h RGB triples (NULL: not an image, or failed;
@@ -123,9 +130,11 @@ void nx_core_image_fetch (const char *url, int max_w, int max_h, nx_image_done d
 /* a link that may be an image, by its name (the server still has to say) */
 int  nx_core_url_is_image (const char *url);
 
-/* The user list, as the core keeps it (sorted). */
+/* The user list, as the core keeps it (sorted). state: NX_USER_* bits */
+#define NX_USER_AWAY 1
+#define NX_USER_BOT  2   /* it says it's a bot (IRCv3 bot mode) */
 void nx_ui_users_clear (nx_key buf);
-void nx_ui_user_set (nx_key buf, const char *nick, char prefix, int away, int me, int pos);
+void nx_ui_user_set (nx_key buf, const char *nick, char prefix, int state, int me, int pos);
 void nx_ui_user_remove (nx_key buf, const char *nick);
 void nx_ui_users_count (nx_key buf, int total, int ops);
 

@@ -100,11 +100,14 @@ All the shortcuts are in [keyboard and mouse](keys.md).
 | A nick, in the user list or in the chat | The nick's name, then your User List Popup menu: the actions for a person. Edit it in **Settings > User List Popup** |
 | A tab or tree row | Clear Text and Close. A server's row also has Reconnect and Disconnect |
 | A link in the chat | Open the link, or copy it |
-| Other chat text | Reply (when the message can be replied to), Copy, Copy Line, Select All, Search Text, Clear Text and Save Text, then every menu of the menu bar as a submenu |
+| Other chat text | Reply and React (when the message can be replied to), Copy, Copy Line, Select All, Search Text, Clear Text and Save Text, then every menu of the menu bar as a submenu |
 | The input box | Cut, Copy, Paste, Delete, Select All; formatting codes (Bold, Underline, Italic, Strikethrough, Normal) and colour codes; for a misspelled word, suggestions, Add and Ignore All |
 
 **Reply** shows a bar over the input box. What you send next is sent as an
 answer to that message. Click the bar or press <kbd>Esc</kbd> to cancel.
+
+**React** puts an emoji on the message, or takes yours off again. More in
+[IRCv3](ircv3.md#reactions).
 
 ## The user list
 

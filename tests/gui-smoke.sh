@@ -12,7 +12,7 @@ trap 'kill $ircd 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/cfg"
 printf 'gui_slist_skip = 1\nirc_nick1 = tester\nirc_user_name = tester\nirc_real_name = tester\n' > "$tmp/cfg/hexchat.conf"
-python3 "$here/fake_ircd.py" --demo --timeout 60 --log "$tmp/server.log" --portfile "$tmp/port" > "$tmp/ircd.log" 2>&1 &
+python3 "$here/fake_ircd.py" --demo --caps "message-tags" --timeout 60 --log "$tmp/server.log" --portfile "$tmp/port" > "$tmp/ircd.log" 2>&1 &
 ircd=$!
 i=0; while [ ! -s "$tmp/port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 

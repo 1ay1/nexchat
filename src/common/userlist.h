@@ -40,8 +40,11 @@ struct User
 	unsigned int voice:1;
 	unsigned int me:1;
 	unsigned int away:1;
+	unsigned int bot:1;		/* it says it's a bot (IRCv3 bot mode) */
 	unsigned int selected:1;
 };
+
+void userlist_set_bot (server *serv, char *nick);
 
 #define USERACCESS_SIZE 12
 

@@ -126,6 +126,7 @@ The files are plain text. Close nexchat before you edit one by hand, or it may w
 | `notify.conf` | The Friends List. |
 | `chanopt.conf` | Per-channel options. |
 | `sts.conf` | Servers that told nexchat to connect only with TLS (encryption). |
+| `lastseen.conf` | When you were last on each network, to fetch the private messages you missed. |
 | `tui.conf` | Settings only the terminal client has. |
 | `replace.conf`, `ctcpreply.conf`, `commands.conf`, `urlhandlers.conf` | Auto Replace, CTCP Replies, User Commands, URL Handlers. |
 | `buttons.conf`, `dlgbuttons.conf`, `popup.conf`, `usermenu.conf`, `tabmenu.conf` | Your buttons and menus. |

@@ -33,6 +33,10 @@
 		NULL, /* msgid */			\
 		NULL, /* +draft/reply */		\
 		FALSE, /* draft/multiline-concat */	\
+		NULL, /* +draft/react */		\
+		NULL, /* +draft/unreact */		\
+		NULL, /* +draft/channel-context */	\
+		FALSE, /* bot */			\
 	}
 
 #define STRIP_COLON(word, word_eol, idx) (word)[(idx)][0] == ':' ? (word_eol)[(idx)]+1 : (word)[(idx)]
@@ -51,6 +55,10 @@ typedef struct
 	char *msgid;		/* the server's id for this message */
 	char *reply;		/* +draft/reply: the msgid this one answers */
 	gboolean concat;	/* draft/multiline-concat: joins the previous line without a newline */
+	char *react;		/* +draft/react: what (an emoji) they put on the message in `reply` */
+	char *unreact;		/* +draft/unreact: and took off it again */
+	char *context;		/* +draft/channel-context: the channel a private line is about */
+	gboolean bot;		/* bot: the sender says it's one */
 } message_tags_data;
 
 void message_tags_data_free (message_tags_data *tags_data);

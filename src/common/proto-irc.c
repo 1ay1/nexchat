@@ -749,6 +749,8 @@ process_numeric (session * sess, int n,
 			inbound_user_info (sess, word[4], word[5], word[6], word[7],
 									 word[8], word_eol[11], NULL, away,
 									 tags_data);
+			if (serv->bot_flag && strchr (word[9], serv->bot_flag))
+				userlist_set_bot (serv, word[8]);
 
 			/* try to show only user initiated whos */
 			if (!who_sess || !who_sess->doing_who)
@@ -774,6 +776,8 @@ process_numeric (session * sess, int n,
 				inbound_user_info (sess, word[5], word[6], word[7], word[8],
 										 word[9], word_eol[12]+1, word[11], away,
 										 tags_data);
+				if (serv->bot_flag && strchr (word[10], serv->bot_flag))
+					userlist_set_bot (serv, word[9]);
 
 				/* try to show only user initiated whos */
 				if (!who_sess || !who_sess->doing_who)
@@ -1159,6 +1163,10 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 			/* our own BOUNCER / PERSISTENCE requests: told in plain words */
 			if (bouncer_fail (serv, word, text))
 				return;
+			/* a server with history but without TARGETS: asked on every
+			   connect, nothing to tell anyone */
+			if (!g_ascii_strcasecmp (word[3], "CHATHISTORY") && !g_ascii_strcasecmp (word[5], "TARGETS"))
+				return;
 			/* /delete refused: in the window it was for */
 			if (!g_ascii_strcasecmp (word[3], "REDACT"))
 			{
@@ -1173,6 +1181,9 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 				EMIT_SIGNAL_TIMESTAMP (XP_TE_FAIL, sess, word[4], text, NULL, NULL, NULL, tags_data->timestamp);
 			} else
 			{
+				/* a /register that didn't work: its password isn't kept */
+				if (!g_ascii_strcasecmp (word[3], "REGISTER"))
+					g_clear_pointer (&serv->register_pass, g_free);
 				EMIT_SIGNAL_TIMESTAMP (XP_TE_FAILCMD, sess, word[3], word[4], text, NULL, NULL, tags_data->timestamp);
 			}
 			return;
@@ -1216,6 +1227,15 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 			inbound_account (serv, nick, STRIP_COLON(word, word_eol, 3), tags_data);
 			return;
 
+		case WORDL('C','H','A','T'):
+			/* CHATHISTORY TARGETS <target> <time>: someone we've talked with since */
+			if (!strcmp (type, "CHATHISTORY") && !g_ascii_strcasecmp (word[3], "TARGETS"))
+			{
+				chathistory_target (serv, word[4]);
+				return;
+			}
+			break;
+
 		case WORDL('B','A','T','C'):
 			if (!strcmp (type, "BATCH"))
 			{
@@ -1257,6 +1277,35 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 			{
 				if (tags_data->typing && serv->p_cmp (nick, serv->nick))
 					typing_from (serv, nick, word[3], tags_data->typing);
+				/* +draft/react on the message +draft/reply names (ours too:
+				   echo-message, or another of our devices) */
+				if (tags_data->reply && (tags_data->react || tags_data->unreact) &&
+					 !ignore_check (word[1], is_channel (serv, word[3]) ? IG_CHAN : IG_PRIV))
+					react_from (serv, nick, word[3], tags_data->reply,
+									tags_data->react ? tags_data->react : tags_data->unreact,
+									tags_data->react != NULL, tags_data->timestamp);
+				return;
+			}
+			break;
+
+		case WORDL('R','E','N','A'):
+			/* RENAME <old> <new> [:reason] (draft/channel-rename) */
+			if (!strcmp (type, "RENAME") && *word[4])
+			{
+				inbound_rename (serv, nick, word[3], word[4],
+									 word[5][0] ? STRIP_COLON (word, word_eol, 5) : NULL, tags_data);
+				return;
+			}
+			break;
+
+		case WORDL('R','E','G','I'):
+		case WORDL('V','E','R','I'):
+			/* REGISTER SUCCESS|VERIFICATION_REQUIRED <account> :text, VERIFY SUCCESS <account> :text
+			   (draft/account-registration) */
+			if (!strcmp (type, "REGISTER") || !strcmp (type, "VERIFY"))
+			{
+				inbound_registered (serv, word[3], word[4],
+										  word[5][0] ? STRIP_COLON (word, word_eol, 5) : "");
 				return;
 			}
 			break;
@@ -1759,6 +1808,27 @@ handle_message_tags (server *serv, const char *tags_str,
 			g_free (tags_data->reply);
 			tags_data->reply = g_strdup (value);
 		}
+
+		if (value && *value && (!strcmp (key, "+draft/react") || !strcmp (key, "+react")))
+		{
+			g_free (tags_data->react);
+			tags_data->react = g_strdup (value);
+		}
+
+		if (value && *value && (!strcmp (key, "+draft/unreact") || !strcmp (key, "+unreact")))
+		{
+			g_free (tags_data->unreact);
+			tags_data->unreact = g_strdup (value);
+		}
+
+		if (value && *value && !strcmp (key, "+draft/channel-context"))
+		{
+			g_free (tags_data->context);
+			tags_data->context = g_strdup (value);
+		}
+
+		if (!strcmp (key, "bot") || !strcmp (key, "draft/bot"))
+			tags_data->bot = TRUE;
 	}
 	
 	g_strfreev (tags);
@@ -1884,6 +1954,9 @@ message_tags_data_free (message_tags_data *tags_data)
 	g_clear_pointer (&tags_data->typing, g_free);
 	g_clear_pointer (&tags_data->msgid, g_free);
 	g_clear_pointer (&tags_data->reply, g_free);
+	g_clear_pointer (&tags_data->react, g_free);
+	g_clear_pointer (&tags_data->unreact, g_free);
+	g_clear_pointer (&tags_data->context, g_free);
 }
 
 void

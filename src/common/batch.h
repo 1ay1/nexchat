@@ -31,6 +31,13 @@ gboolean batch_multiline_take (server *serv, const char *id, const char *tags,
 /* IRCv3 draft/chathistory: ask for the latest lines of a channel just
    joined (newer than what scrollback already shows) */
 void chathistory_request (session *sess);
+/* logged in: ask who wrote to us in private since we were last on this
+   network (CHATHISTORY TARGETS); each gets its tab and what was said */
+void chathistory_targets (server *serv);
+/* one of them */
+void chathistory_target (server *serv, const char *target);
+/* we're on this network now (remembered for the next chathistory_targets) */
+void chathistory_seen (server *serv);
 /* scrolled to the top: what came before oldest (its time; 0 = the latest);
    FALSE if it can't be asked now */
 gboolean chathistory_older (session *sess, time_t oldest);
@@ -85,5 +92,20 @@ void reply_free (session *sess);
 /* REDACT: msgid in target was deleted by nick, with reason or NULL */
 void redact_from_server (server *serv, const char *nick, const char *target,
 								 const char *msgid, const char *reason, time_t when);
+
+/* may the client tag name ("typing", "draft/react": no +) be sent here?
+   (cap message-tags, and not in ISUPPORT CLIENTTAGDENY) */
+gboolean tag_allowed (server *serv, const char *name);
+
+/* +draft/react (behind gui_reactions): nick put emoji on msgid in target,
+   or (add FALSE) took it off */
+void react_from (server *serv, const char *nick, const char *target, const char *msgid,
+					  const char *emoji, gboolean add, time_t when);
+/* nick has emoji on msgid here */
+gboolean react_has (session *sess, const char *msgid, const char *emoji, const char *nick);
+/* put emoji on msgid here (add FALSE: take ours off); says why if it can't */
+void react_send (session *sess, const char *msgid, const char *emoji, gboolean add);
+/* "+1", "heart", ":tada:" as the emoji they name; anything else as it is */
+const char *react_emoji (const char *word);
 
 #endif

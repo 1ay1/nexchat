@@ -47,7 +47,7 @@ std::string line_msgid(int line) {
     const auto& lines = state().win.sess.chat.lines;
     if (line < 0 || line >= static_cast<int>(lines.size())) return {};
     const ChatLine& l = lines[static_cast<std::size_t>(line)];
-    return l.kind == ChatLine::message && !l.who.empty() ? msgid_of(l.who, strip_irc(split_tab(l.text).right)) : std::string{};
+    return l.kind == ChatLine::message && !l.who.empty() ? msgid_of(l.who, strip_irc(split_tab(l.said()).right)) : std::string{};
 }
 
 Cmd App::right_click(const msg::Click& c) {
@@ -102,12 +102,12 @@ Cmd App::right_click(const msg::Click& c) {
         w().popup_reply.clear();
         if (at >= 0) {
             const ChatLine& l = ch.lines[static_cast<std::size_t>(at)];
-            const Split sp = split_tab(l.text);
+            const Split sp = split_tab(l.said());
             const std::string left = strip_irc(sp.left), right = strip_irc(sp.right);
             w().popup_text = l.stamp + left + (left.empty() ? "" : " ") + right;
             if (l.kind == ChatLine::message) w().popup_reply = msgid_of(l.who, right);
         }
-        open(text_menu(m.menu, ch.has_selection(), at >= 0, !w().popup_reply.empty()));
+        open(text_menu(m.menu, ch.has_selection(), at >= 0, !w().popup_reply.empty(), !w().popup_reply.empty() && pref("gui_reactions") != 0));
     }
     return {};
 }
@@ -251,6 +251,8 @@ Cmd App::popup_action(const MenuEntry& e) {
     if (l == "Copy") return copy_chat();
     if (l == "Copy Line") return Cmd{WriteClipboard{w().popup_text}};
     if (l == "Reply") { nx_ui_reply_pick(s.cur, w().popup_reply.c_str()); return {}; }
+    // React > an emoji: on the line, or off it if it's yours already
+    if (e.cmd.starts_with("react ")) { nx_core_react(s.cur, w().popup_reply.c_str(), e.cmd.c_str() + 6); return {}; }
     if (l == "Select All") {
         ChatState& c = s.win.sess.chat;
         chat_select::clear(c);

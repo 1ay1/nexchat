@@ -85,13 +85,29 @@ namespace ircpp::ui {
 
 /// Right-click on chat text that isn't a word: Reply where the server can
 /// carry one, the text actions, then the whole main menu, each menu a submenu.
-[[nodiscard]] inline std::vector<MenuEntry> text_menu(const MenuState& s, bool has_selection, bool has_line = true, bool can_reply = false) {
+[[nodiscard]] inline std::vector<MenuEntry> text_menu(const MenuState& s, bool has_selection, bool has_line = true, bool can_reply = false, bool can_react = false) {
     using E = MenuEntry;
     const auto a = [&](std::string_view k) { return detail::acc(s, k); };
     std::vector<E> m{E{E::item, "_Copy", a("Ctrl+Shift+C"), false, has_selection}, E{E::item, "Copy _Line", {}, false, has_line},
                      E{E::item, "Select _All"}, E::sep(), E{E::item, "_Search Text\u2026", a("Ctrl+F")},
                      E{E::item, "C_lear Text"}, E{E::item, "Save Text\u2026"}, E::sep()};
-    if (can_reply) m.insert(m.begin(), {E{E::item, "_Reply"}, E::sep()});
+    if (can_react) {
+        // the ones people use; any other with /react
+        static constexpr std::pair<const char*, const char*> some[] = {
+            {"\U0001F44D", "Thumbs up"}, {"\u2764\uFE0F", "Heart"}, {"\U0001F602", "Laugh"}, {"\U0001F389", "Hooray"},
+            {"\U0001F440", "Looking"}, {"\u2705", "Done"}, {"\U0001F64F", "Thanks"}, {"\U0001F525", "Fire"}, {"\U0001F44E", "Thumbs down"}};
+        std::vector<E> emoji;
+        for (const auto& [e, name] : some) {
+            E it{E::item, std::string{e} + "  " + name};
+            it.cmd = std::string{"react "} + e;
+            emoji.push_back(std::move(it));
+        }
+        m.insert(m.begin(), {E{E::submenu, "R_eact", {}, false, true, std::move(emoji)}, E::sep()});
+    }
+    if (can_reply) {
+        if (!can_react) m.insert(m.begin(), E::sep());
+        m.insert(m.begin(), E{E::item, "_Reply"});
+    }
     for (auto& menu : main_menu(s)) m.push_back(E{E::submenu, menu.title, {}, false, true, std::move(menu.items)});
     return m;
 }

@@ -51,6 +51,8 @@ struct ChatLine {
     std::string right;         // the message, raw IRC text
     bool        hilight = false;
     bool        day = false;   // a day separator: `right` is the date, drawn centred
+    // where what people put on it starts in `right` (npos: nothing)
+    std::size_t react_at = std::string::npos;
     /// What the line is: people talking reads as text, what happened
     /// (joins, modes, the MOTD, server notices) recedes.
     enum class Kind : unsigned char { Message, Own, Action, Notice, Status } kind = Kind::Status;
@@ -78,6 +80,10 @@ public:
     /// Rewrite the newest line in place (same id): the folded join/part line
     /// grows as more people come and go.
     void replace_back(std::string_view text);
+    /// What people put on a message (+draft/react), shown after its text: the
+    /// newest line `who` said as `text` (both without formatting) gets
+    /// `summary` ("" takes it off). False when that line isn't here.
+    bool react(std::string_view who, std::string_view text, std::string_view summary);
     /// A line older than all the others (history fetched while scrolled
     /// up): on top. Its id is one below the top line's, so ids stay dense
     /// and the view's anchor keeps it where it was. False when full.

@@ -64,6 +64,32 @@ void ChatBuffer::replace_back(std::string_view text) {
     ++version_;
 }
 
+bool ChatBuffer::react(std::string_view who, std::string_view text, std::string_view summary) {
+    for (std::size_t i = lines_.size(); i-- > 0;) {
+        ChatLine& line = lines_[i];
+        if (line.day || (line.kind != ChatLine::Kind::Message && line.kind != ChatLine::Kind::Own)) continue;
+        if (strip_irc(std::string_view{line.right}.substr(0, line.react_at)) != text) continue;
+        // "<@alice>" is alice
+        const std::string left = strip_irc(line.left);
+        std::string_view nick = left;
+        if (nick.size() > 2 && nick.front() == '<' && nick.back() == '>') nick = nick.substr(1, nick.size() - 2);
+        while (nick.size() > who.size() && std::string_view{"~&@%+!."}.find(nick.front()) != std::string_view::npos) nick.remove_prefix(1);
+        if (nick != who) continue;
+        if (line.react_at != std::string::npos) line.right.resize(std::min(line.react_at, line.right.size()));
+        line.react_at = std::string::npos;
+        if (!summary.empty()) {
+            line.react_at = line.right.size();
+            line.right += "\x0f   \x03" "14\x02\x02" + std::string{summary} + "\x0f";
+        }
+        line.cached_cols = -1;
+        line.cached_rows.clear();
+        line.cached_cells.clear();
+        ++version_;
+        return true;
+    }
+    return false;
+}
+
 void ChatBuffer::clear() {
     lines_.clear();
     marker_.reset();

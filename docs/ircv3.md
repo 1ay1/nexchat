@@ -97,6 +97,87 @@ in this channel or private chat. An operator can delete someone else's.
 When anyone deletes a message, a line says who deleted it and quotes what it
 was. On other servers `/delete` answers "This server can't delete messages."
 
+## Reactions
+
+A reaction is an emoji someone puts on a message. nexchat shows it after the
+message it belongs to, with who put it there:
+
+```text
+alice | is the release out yet?   👍 bob, carol  🎉 dave
+```
+
+Four or more people with the same emoji are shown as a count. A reaction to
+a message that has scrolled out of what nexchat keeps is shown as a line of
+its own.
+
+To react, right-click a message and choose **React**, or type `/react`:
+
+```irc
+/react +1
+/react alice heart
+/unreact alice heart
+```
+
+`/react` with only an emoji is for the newest message here. With a nick first,
+it is for that person's last message. You can type the emoji itself or a name
+for it:
+
+| Name | Emoji | Name | Emoji |
+|---|---|---|---|
+| `+1` | 👍 | `-1` | 👎 |
+| `heart` | ❤️ | `lol` | 😂 |
+| `tada` | 🎉 | `eyes` | 👀 |
+| `check` | ✅ | `x` | ❌ |
+| `fire` | 🔥 | `thanks` | 🙏 |
+| `sad` | 😢 | `wow` | 😮 |
+| `think` | 🤔 | `wave` | 👋 |
+| `100` | 💯 | `rocket` | 🚀 |
+| `clap` | 👏 | | |
+
+Choosing **React** with an emoji you already put there takes it off again.
+Reactions need a server that passes them on. Elsewhere `/react` answers "This
+server doesn't pass reactions on." To hide other people's reactions, turn off
+**Preferences > Interface > Input box > Show reactions** (`gui_reactions`).
+
+## Private messages you missed
+
+On servers and bouncers that keep history, nexchat asks on connecting who
+wrote to you in private since you were last there. Each of them gets a tab,
+marked as unread, with what was said. The first time on a network it looks
+back one week.
+
+This uses the same setting as channel history: `irc_chathistory`. When you
+were last on each network is kept in `lastseen.conf` in your config folder.
+
+## Registering an account
+
+An account is what lets you keep your nick and log in with SASL. To make the
+nick you have now your account on this network:
+
+```irc
+/register correct-horse-battery me@example.org
+```
+
+The email is optional where the network doesn't need one. Some networks mail
+you a code first:
+
+```irc
+/verify 123456
+```
+
+Once the network says the account is yours, nexchat saves the login in the
+Network List (login method SASL) and uses it every time you connect. This
+happens only when no password was set for that network yet.
+
+On a network without account registration, `/register` asks NickServ instead.
+NickServ answers with a notice, and the login is not saved for you: put the
+password in the Network List yourself.
+
+> [!WARNING]
+> The password is what you type after `/register`, so it stays in the input
+> box's history until nexchat is closed. Passwords saved in the Network List
+> are stored as plain text: see [Security and privacy](security.md).
+
 ## Typing notices
 
 All three are off until you turn them on, in **Preferences > Interface >
@@ -131,8 +212,20 @@ server has it.
   one, else `WATCH`, else it asks now and then. See
   [Alerts and notifications](notifications.md).
 - **UTF-8.** A server that announces `UTF8ONLY` is always talked to in UTF-8.
+- **Renamed channels.** When a channel is renamed, its tab, its log and its
+  place in your auto-join list follow, and a line says who renamed it.
+- **Bots.** Someone who says they are a bot has `bot` after their name in the
+  user list.
+- **Answers in the right place.** A private answer from a bot to something
+  you asked in a channel is shown in that channel.
+- **Away from the first second.** If the connection drops while you are
+  away, you are marked away again before you rejoin, not after.
+- **Your real name.** `/setname New Name` changes the name `/whois` shows,
+  without reconnecting.
+- **Nothing sent in vain.** Typing notices, replies and reactions are not
+  sent to a server that says it drops them.
 
-nexchat does not use labeled-response, reactions or bot marking.
+nexchat does not use labeled-response, metadata or event playback.
 
 ## Reference
 
@@ -142,12 +235,15 @@ nexchat does not use labeled-response, reactions or bot marking.
 | `sts` | the server can insist on TLS |
 | `server-time`, `znc.in/server-time`, `znc.in/server-time-iso` | the real time of each message |
 | `batch` | netsplits as one line; needed for history and multi-line messages |
-| `draft/chathistory`, `chathistory` | missed messages on join, older lines on scrolling up |
-| `message-tags` | replies and typing notices |
+| `draft/chathistory`, `chathistory` | missed messages on join, older lines on scrolling up, private messages you missed |
+| `message-tags` | replies, reactions and typing notices |
 | `echo-message` | your own lines confirmed by the server |
 | `draft/multiline` | several lines as one message (asked for only when `gui_multiline` is on) |
 | `draft/message-redaction` | `/delete`, and seeing what others deleted |
 | `draft/read-marker` | read position shared between your devices |
+| `draft/channel-rename` | a renamed channel keeps its tab |
+| `draft/account-registration` | `/register` and `/verify` |
+| `draft/pre-away` | away before you are seen (asked for only when you reconnect away) |
 | `away-notify` | who is away, as it changes |
 | `account-notify`, `account-tag`, `extended-join` | which account someone is logged in to |
 | `chghost`, `setname` | changed hosts and real names without a quit and join |
@@ -158,3 +254,15 @@ nexchat does not use labeled-response, reactions or bot marking.
 | `solanum.chat/identify-msg` | whether the sender is logged in |
 | `twitch.tv/membership` | asked for where the server offers it |
 | `soju.im/bouncer-networks`, `soju.im/bouncer-networks-notify`, `soju.im/search`, `draft/persistence` | bouncer features: see [the bouncer manual](bouncer.md) |
+
+These are not capabilities, but nexchat reads them from the server too:
+
+| What the server says | What nexchat does with it |
+|---|---|
+| `+draft/react`, `+draft/unreact` | reactions on messages |
+| `+draft/reply` | replies |
+| `+typing` | typing notices |
+| `+draft/channel-context` | a private answer shown in the channel it is about |
+| `bot` on a message, `BOT` in the server's features | `bot` in the user list |
+| `CLIENTTAGDENY` in the server's features | does not send what the server drops |
+| `FAIL`, `WARN`, `NOTE` | errors and notes from the server, in plain words |

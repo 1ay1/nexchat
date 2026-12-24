@@ -87,6 +87,11 @@ void inbound_action (session *sess, char *chan, char *from, char *ip,
 							const message_tags_data *tags_data);
 void inbound_newnick (server *serv, char *nick, char *newnick, int quiet,
 							 const message_tags_data *tags_data);
+/* RENAME (draft/channel-rename): the channel has a new name, its tab too */
+void inbound_rename (server *serv, char *nick, char *from, char *to, char *reason,
+							const message_tags_data *tags_data);
+/* REGISTER / VERIFY answered (draft/account-registration) */
+void inbound_registered (server *serv, const char *what, const char *account, const char *text);
 void inbound_identified (server *serv);
 void inbound_cap_ack (server *serv, char *nick, char *extensions,
 							 const message_tags_data *tags_data);

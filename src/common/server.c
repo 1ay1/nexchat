@@ -1162,7 +1162,10 @@ server_disconnect (session * sess, int sendquit, int err)
 	gboolean shutup = FALSE;
 
 	if (serv->connected)
+	{
 		sending_lost (serv);	/* while it's known what that is */
+		chathistory_seen (serv);
+	}
 
 	/* send our QUIT reason */
 	if (sendquit && serv->connected)
@@ -2017,6 +2020,9 @@ server_set_defaults (server *serv)
 	g_free (serv->nick_prefixes);
 	g_free (serv->nick_modes);
 	g_clear_pointer (&serv->filehost, g_free);
+	g_clear_pointer (&serv->tagdeny, g_free);
+	g_clear_pointer (&serv->register_pass, g_free);
+	g_clear_pointer (&serv->register_account, g_free);
 #ifdef USE_OPENSSL
         g_clear_pointer (&serv->scram_session, scram_session_free);
 #endif
@@ -2058,6 +2064,9 @@ server_set_defaults (server *serv)
 	serv->have_message_tags = FALSE;
 	serv->have_multiline = FALSE;
 	serv->have_redact = FALSE;
+	serv->have_register = FALSE;
+	serv->targets_asked = FALSE;
+	serv->bot_flag = 0;
 	batch_reset (serv);
 	bouncer_reset (serv);
 	serv->have_sasl = FALSE;
@@ -2199,6 +2208,9 @@ server_free (server *serv)
 	g_free (serv->last_away_reason);
 	g_free (serv->encoding);
 	g_free (serv->filehost);
+	g_free (serv->tagdeny);
+	g_free (serv->register_pass);
+	g_free (serv->register_account);
 
 	g_iconv_close (serv->read_converter);
 	g_iconv_close (serv->write_converter);

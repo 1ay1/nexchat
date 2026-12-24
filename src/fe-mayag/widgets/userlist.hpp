@@ -21,6 +21,7 @@ struct User {
     Prefix prefix = Prefix::none;
     bool away = false;
     std::string host;
+    bool bot = false;         ///< it says it's a bot
 };
 
 /// The "%d ops, %d total" box above the list.
@@ -63,6 +64,10 @@ struct User {
         if (hosts) nk.style().layout.width = px(nick_w);
         else { nk.style().layout.grow = 1; nk.style().layout.shrink = 1; nk.style().layout.min_width = px(0); }
         cells.push_back(std::move(nk));
+        // a bot says so: quietly, at the end of its row
+        if (usr.bot)
+            cells.push_back((text_owned("bot") | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.5f))
+                             | margin(0, 2, 0, 6)).build());
         if (hosts)
             cells.push_back((text_owned(usr.host) | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.7f))
                              | clip_text | grow(1, 1) | min_size(0, 0) | margin(0, 0, 0, 8)).build());

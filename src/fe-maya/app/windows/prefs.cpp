@@ -65,6 +65,7 @@ const std::vector<Page>& pages() {
             {T::Toggle, "Say in the chat when someone types", "gui_typing_chat"},
             {T::Toggle, "Let others see when I'm typing", "gui_typing_send"},
             {T::Toggle, "Show what replies answer", "gui_replies"},
+            {T::Toggle, "Show reactions", "gui_reactions"},
             {T::Head, "Nick Completion"},
             {T::Text, "Nick completion suffix", "completion_suffix"},
             {T::Menu, "Nick completion sorted", "completion_sort", {"A-Z", "Last-spoke order"}},

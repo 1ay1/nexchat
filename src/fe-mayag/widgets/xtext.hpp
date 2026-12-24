@@ -47,6 +47,10 @@ struct ChatLine {
     bool hilight = false;     ///< it mentions you
     bool mine = false;        ///< you said it
     bool sending = false;     ///< and the server doesn't have it yet
+    /// where what people put on it ("👍 alice") starts in `text`; npos: nothing
+    std::size_t react_at = std::string::npos;
+    /// the line as it was said, without that
+    [[nodiscard]] std::string_view said() const { return std::string_view{text}.substr(0, react_at); }
 
     /// its size, as last measured: thousands of lines are asked every frame
     struct Measured { float size = 0, width = -1, stamp = 0, left = 0; bool indent = true; int rows = 1; };

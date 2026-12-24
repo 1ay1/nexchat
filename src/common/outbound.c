@@ -3121,7 +3121,7 @@ reply_send (session *sess, const char *msgid, const char *text)
 		notc_msg (sess);
 		return;
 	}
-	if (!sess->server->have_message_tags || !msgid || !line || strpbrk (msgid, " ;\r\n"))
+	if (!tag_allowed (sess->server, "draft/reply") || !msgid || !line || strpbrk (msgid, " ;\r\n"))
 	{
 		char *who = line ? g_strndup (line, strcspn (line, "\t")) : NULL;
 		char *say = who ? g_strdup_printf ("%s%s %s", who, prefs.hex_completion_suffix, text)
@@ -3179,6 +3179,166 @@ cmd_reply (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 		return TRUE;
 	}
 	reply_send (sess, msgid, msg);
+	return TRUE;
+}
+
+/* ---- +draft/react ---- */
+
+const char *
+react_emoji (const char *word)
+{
+	static const char *const names[][2] = {
+		{"+1", "👍"}, {"-1", "👎"}, {"heart", "❤️"}, {"love", "❤️"}, {"lol", "😂"},
+		{"laugh", "😂"}, {"joy", "😂"}, {"tada", "🎉"}, {"party", "🎉"}, {"eyes", "👀"},
+		{"check", "✅"}, {"ok", "✅"}, {"done", "✅"}, {"x", "❌"}, {"no", "❌"},
+		{"fire", "🔥"}, {"thanks", "🙏"}, {"pray", "🙏"}, {"sad", "😢"}, {"cry", "😢"},
+		{"wow", "😮"}, {"think", "🤔"}, {"thinking", "🤔"}, {"smile", "🙂"}, {"wave", "👋"},
+		{"100", "💯"}, {"rocket", "🚀"}, {"clap", "👏"}, {"thumbsup", "👍"}, {"thumbsdown", "👎"},
+	};
+	static char bare[64];
+	gsize i, len = strlen (word);
+
+	/* :tada: is tada */
+	if (len > 2 && len < sizeof (bare) && word[0] == ':' && word[len - 1] == ':')
+	{
+		memcpy (bare, word + 1, len - 2);
+		bare[len - 2] = 0;
+		word = bare;
+	}
+	for (i = 0; i < G_N_ELEMENTS (names); i++)
+		if (!g_ascii_strcasecmp (word, names[i][0]))
+			return names[i][1];
+	return word;
+}
+
+void
+react_send (session *sess, const char *msgid, const char *emoji, gboolean add)
+{
+	server *serv = sess->server;
+
+	if (!serv->connected)
+	{
+		notc_msg (sess);
+		return;
+	}
+	if (!tag_allowed (serv, add ? "draft/react" : "draft/unreact"))
+	{
+		PrintText (sess, _("This server doesn't pass reactions on.\n"));
+		return;
+	}
+	/* what a tag's value can't hold as it is */
+	if (!msgid || strpbrk (msgid, " ;\r\n") || !*emoji || strpbrk (emoji, " ;\\\r\n"))
+		return;
+	if (react_has (sess, msgid, emoji, serv->nick) == add)
+		return;
+	tcp_sendf (serv, "@+draft/%s=%s;+draft/reply=%s TAGMSG %s\r\n", add ? "react" : "unreact",
+				  emoji, msgid, sess->channel);
+	/* echo-message brings ours back; without it, it's shown now */
+	if (!serv->have_echo)
+		react_from (serv, serv->nick, sess->channel, msgid, emoji, add, 0);
+}
+
+/* /react [nick] <emoji>, /unreact [nick] <emoji>: on the newest message
+   here, or nick's last one */
+static int
+cmd_react_do (struct session *sess, char *word[], gboolean add)
+{
+	const char *nick = *word[3] ? word[2] : NULL;
+	const char *emoji = *word[3] ? word[3] : word[2];
+	const char *msgid = NULL;
+
+	if (!*emoji)
+		return FALSE;
+	if (sess->type != SESS_CHANNEL && sess->type != SESS_DIALOG)
+	{
+		notj_msg (sess);
+		return TRUE;
+	}
+	if (nick)
+		msgid = reply_last_from (sess, nick);
+	else
+	{
+		GList *l = reply_recent (sess, 1);
+
+		msgid = l ? l->data : NULL;
+		g_list_free (l);
+	}
+	if (!msgid)
+	{
+		if (nick)
+			PrintTextf (sess, _("Nothing from %s here to react to.\n"), nick);
+		else
+			PrintText (sess, _("Nothing here to react to yet.\n"));
+		return TRUE;
+	}
+	react_send (sess, msgid, react_emoji (emoji), add);
+	return TRUE;
+}
+
+static int
+cmd_react (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	return cmd_react_do (sess, word, TRUE);
+}
+
+static int
+cmd_unreact (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	return cmd_react_do (sess, word, FALSE);
+}
+
+/* ---- draft/account-registration ---- */
+
+/* /register <password> [email]: an account named as our nick. Where the
+   server has no REGISTER, NickServ is asked (it takes the same two). */
+static int
+cmd_register (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	server *serv = sess->server;
+	const char *pass = word[2], *email = *word[3] ? word[3] : "*";
+
+	if (!*pass)
+		return FALSE;
+	if (strlen (pass) < 6)
+	{
+		PrintText (sess, _("Choose a longer password: at least 6 characters.\n"));
+		return TRUE;
+	}
+	g_free (serv->register_pass);
+	serv->register_pass = g_strdup (pass);
+	if (serv->have_register)
+		tcp_sendf (serv, "REGISTER * %s %s%s\r\n", email,
+					  (pass[0] == ':' || strchr (pass, ' ')) ? ":" : "", pass);
+	else
+	{
+		/* the old way: its answer comes as a notice from NickServ, and the
+		   login isn't saved for you */
+		g_clear_pointer (&serv->register_pass, g_free);
+		if (*word[3])
+			tcp_sendf (serv, "PRIVMSG NickServ :REGISTER %s %s\r\n", pass, email);
+		else
+			tcp_sendf (serv, "PRIVMSG NickServ :REGISTER %s\r\n", pass);
+		PrintTextf (sess, _("*\tAsked NickServ to register %s. Once it says yes, put the password in the Network List (Login method: SASL) to be logged in every time.\n"), serv->nick);
+	}
+	return TRUE;
+}
+
+/* /verify <code>: the code the server mailed after /register */
+static int
+cmd_verify (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	server *serv = sess->server;
+	const char *account = *word[3] ? word[2] : serv->register_account ? serv->register_account : serv->nick;
+	const char *code = *word[3] ? word[3] : word[2];
+
+	if (!*code)
+		return FALSE;
+	if (!serv->have_register)
+	{
+		PrintText (sess, _("This server has no /verify: follow what NickServ told you (often /msg NickServ VERIFY REGISTER <nick> <code>).\n"));
+		return TRUE;
+	}
+	tcp_sendf (serv, "VERIFY %s %s\r\n", account, code);
 	return TRUE;
 }
 
@@ -3731,6 +3891,17 @@ cmd_setcursor (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	}
 
 	return FALSE;
+}
+
+/* /setname <real name>: the name /whois shows for us, changed without
+   reconnecting (cap setname; servers without it say they don't know it) */
+static int
+cmd_setname (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	if (!*word_eol[2])
+		return FALSE;
+	tcp_sendf (sess->server, "SETNAME :%s\r\n", word_eol[2]);
+	return TRUE;
 }
 
 static int
@@ -4485,6 +4656,8 @@ const struct commands xc_cmds[] = {
 	 N_("QUIT [<reason>], disconnects from the current server")},
 	{"QUOTE", cmd_quote, 1, 0, 1,
 	 N_("QUOTE <text>, sends the text in raw form to the server")},
+	{"REACT", cmd_react, 1, 1, 1,
+	 N_("REACT [<nick>] <emoji>, puts an emoji on the newest message here, or on that person's last one (+1, heart, lol, tada, eyes, check and the like are turned into theirs)")},
 #ifdef USE_OPENSSL
 	{"RECONNECT", cmd_reconnect, 0, 0, 1,
 	 N_("RECONNECT [-ssl|-ssl-noverify] [<host>] [<port>] [<password>], Can be called just as /RECONNECT to reconnect to the current server or with /RECONNECT ALL to reconnect to all the open servers")},
@@ -4493,6 +4666,8 @@ const struct commands xc_cmds[] = {
 	 N_("RECONNECT [<host>] [<port>] [<password>], Can be called just as /RECONNECT to reconnect to the current server or with /RECONNECT ALL to reconnect to all the open servers")},
 #endif
 	{"RECV", cmd_recv, 1, 0, 1, N_("RECV <text>, send raw data to nexchat, as if it was received from the IRC server")},
+	{"REGISTER", cmd_register, 1, 0, 1,
+	 N_("REGISTER <password> [<email>], registers the nick you have now as your account on this network, and saves the login")},
 	{"RELOAD", cmd_reload, 0, 0, 1, N_("RELOAD <name>, reloads a plugin or script")},
 	{"REPLY", cmd_reply, 1, 1, 1,
 	 N_("REPLY [<nick> [<message>]], answers that person's last message here (on servers that pass replies on). With no message the reply is written in the input box; with no nick, choose the message from a list")},
@@ -4515,6 +4690,8 @@ const struct commands xc_cmds[] = {
 #endif
 	{"SET", cmd_set, 0, 0, 1, N_("SET [-e] [-off|-on] [-quiet] <variable> [<value>]")},
 	{"SETCURSOR", cmd_setcursor, 0, 0, 1, N_("SETCURSOR [-|+]<position>, reposition the cursor in the inputbox")},
+	{"SETNAME", cmd_setname, 1, 0, 1,
+	 N_("SETNAME <real name>, changes the real name others see in /whois, on servers that allow it without reconnecting")},
 	{"SETTAB", cmd_settab, 0, 0, 1, N_("SETTAB <new name>, change a tab's name, tab_trunc limit still applies")},
 	{"SETTEXT", cmd_settext, 0, 0, 1, N_("SETTEXT <new text>, replace the text in the input box")},
 	{"SPLAY", cmd_splay, 0, 0, 1, "SPLAY <soundfile>"},
@@ -4533,10 +4710,14 @@ const struct commands xc_cmds[] = {
 	{"UNLOAD", cmd_unload, 0, 0, 1, N_("UNLOAD <name>, unloads a plugin or script")},
 	{"UNQUIET", cmd_unquiet, 1, 1, 1,
 	 N_("UNQUIET <mask> [<mask>...], unquiets the specified masks if supported by the server.")},
+	{"UNREACT", cmd_unreact, 1, 1, 1,
+	 N_("UNREACT [<nick>] <emoji>, takes your emoji off the newest message here, or off that person's last one")},
 	{"URL", cmd_url, 0, 0, 1, N_("URL <url>, opens a URL in your browser")},
 	{"USELECT", cmd_uselect, 0, 1, 0,
 	 N_("USELECT [-a] [-s] <nick1> <nick2> etc, highlights nick(s) in channel userlist")},
 	{"USERLIST", cmd_userlist, 1, 1, 1, 0},
+	{"VERIFY", cmd_verify, 1, 0, 1,
+	 N_("VERIFY <code>, finishes /REGISTER with the code the network sent you")},
 	{"VOICE", cmd_voice, 1, 1, 1,
 	 N_("VOICE <nick>, gives voice status to someone (needs chanop)")},
 	{"WALLCHOP", cmd_wallchop, 1, 1, 1,

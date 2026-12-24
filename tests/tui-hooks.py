@@ -161,6 +161,18 @@ def main():
         check("@+draft/reply=m1 PRIVMSG #demo :sure thing" in sent, "Enter sends it as a reply")
         check("↳" not in t.text(), "and the bar goes")
 
+        # reactions: after the message they're for, with who; /react sends ours
+        run("/recv @+draft/react=+1;+draft/reply=m2 :alice!a@example.org TAGMSG #demo")
+        check(t.wait_for("a second thought   +1 alice", 3), "a reaction shows after its message, with who")
+        run("/recv @+draft/react=+1;+draft/reply=m2 :carol!c@example.org TAGMSG #demo")
+        check(t.wait_for("+1 alice, carol", 3), "a second person's joins it")
+        run("/react bob tada")
+        sent = open(log).read()
+        check("@+draft/react=\U0001F389;+draft/reply=m2 TAGMSG #demo" in sent, "/react bob tada: the emoji, on his last message")
+        t.pump(0.5)
+        check(re.search(r"\+1 alice, carol\s+\S+\s+tester", t.text()) is not None and "reacted" not in t.text(),
+              "ours is on the line too, not a line of its own")
+
         # several lines in one message (gui_multiline): Alt+Enter, shown ↵
         t.type("line one", 0.2)
         t.send(b"\x1b\r", 0.3)

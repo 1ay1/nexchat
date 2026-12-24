@@ -112,6 +112,13 @@ void nx_ui_reply_pick(nx_key k, const char* msgid) {
     u.dirty = true;
 }
 
+int nx_ui_react(nx_key k, const char* who, const char* text, const char* summary) {
+    Buffer* b = ui().buf(k);
+    if (!b || !who || !text || !b->chat.react(who, text, summary ? summary : "")) return 0;
+    ui().dirty = true;
+    return 1;
+}
+
 void nx_ui_print_older(nx_key k, const char* text, time_t stamp) {
     if (Buffer* b = ui().buf(k)) b->older.emplace_back(text ? text : "", stamp);
 }
@@ -287,10 +294,10 @@ void nx_ui_users_clear(nx_key k) {
     if (Buffer* b = ui().buf(k)) { b->users.clear(); b->total = b->ops = 0; if (k == ui().cur) ui().sync_users(); ui().dirty = true; }
 }
 
-void nx_ui_user_set(nx_key k, const char* nick, char prefix, int away, int me, int pos) {
+void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int me, int pos) {
     Buffer* b = ui().buf(k);
     if (!b) return;
-    UserEntry e{nick ? nick : "", prefix == ' ' ? '\0' : prefix, away != 0, me != 0};
+    UserEntry e{nick ? nick : "", prefix == ' ' ? '\0' : prefix, (flags & NX_USER_AWAY) != 0, me != 0, (flags & NX_USER_BOT) != 0};
     if (pos >= 0 && static_cast<std::size_t>(pos) <= b->users.size()) b->users.insert(b->users.begin() + pos, std::move(e));
     else b->users.push_back(std::move(e));
     if (k == ui().cur) ui().sync_users();

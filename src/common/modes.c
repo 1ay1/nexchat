@@ -914,6 +914,16 @@ inbound_005 (server * serv, char *word[], const message_tags_data *tags_data)
 				 (g_str_has_prefix (tokvalue, "https://") ||
 				  (g_str_has_prefix (tokvalue, "http://") && !serv->use_ssl)))
 				serv->filehost = g_strdup (tokvalue);
+		} else if (g_strcmp0 (tokname, "CLIENTTAGDENY") == 0)
+		{
+			/* client tags the server won't pass on: not sent */
+			g_clear_pointer (&serv->tagdeny, g_free);
+			if (tokadding && *tokvalue)
+				serv->tagdeny = g_strdup (tokvalue);
+		} else if (g_strcmp0 (tokname, "BOT") == 0)
+		{
+			/* the user mode bots set, which is also their flag in WHO */
+			serv->bot_flag = tokadding ? tokvalue[0] : 0;
 		} else if (g_strcmp0 (tokname, "NETWORK") == 0)
 		{
 			if (serv->server_session->type == SESS_SERVER && strlen (tokvalue))

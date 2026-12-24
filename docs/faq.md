@@ -46,7 +46,7 @@ The Linux Flatpak and the Windows build don't have it. See [the terminal client]
 
 ### Does it support IRCv3?
 
-Yes. IRCv3 is the set of modern additions to IRC. Among them nexchat has chat history, read markers shared between your devices, replies, typing notices, messages of several lines and deleted messages, where the server supports them. See [IRCv3](ircv3.md).
+Yes. IRCv3 is the set of modern additions to IRC. Among them nexchat has chat history, read markers shared between your devices, replies, reactions, typing notices, messages of several lines and deleted messages, where the server supports them. See [IRCv3](ircv3.md).
 
 ### Does it work with bouncers?
 

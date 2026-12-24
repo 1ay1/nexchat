@@ -150,6 +150,7 @@ std::vector<Rich> UserList::rows(int w, int h, bool focused) const {
         if (u.me) ns = ns.merge(Style{}.with_bold());
         if (hover_ && *hover_ == u.nick) ns = ns.merge(Style{}.with_underline());
         row.append(u.nick, ns);
+        if (u.bot) row.append(" bot", role::muted());
         row = row.fit(w);
         if (has_sel_ && i == sel_) {
             if (focused) row.replace_colors(role::selected());

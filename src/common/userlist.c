@@ -133,6 +133,29 @@ userlist_set_away (struct session *sess, char *nick, unsigned int away)
 	}
 }
 
+/* nick says it's a bot (the `bot` tag on its lines, the flag ISUPPORT BOT
+   names in WHO): marked in every list it's in */
+void
+userlist_set_bot (server *serv, char *nick)
+{
+	GSList *l;
+
+	for (l = sess_list; l; l = l->next)
+	{
+		session *sess = l->data;
+		struct User *user;
+
+		if (sess->server != serv)
+			continue;
+		user = userlist_find (sess, nick);
+		if (user && !user->bot)
+		{
+			user->bot = TRUE;
+			fe_userlist_rehash (sess, user);
+		}
+	}
+}
+
 void
 userlist_set_account (struct session *sess, char *nick, char *account)
 {

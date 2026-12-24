@@ -218,6 +218,22 @@ inbound_privmsg (server *serv, char *from, char *ip, char *text, int id,
 
 	sess = find_dialog (serv, from);
 
+	/* +draft/channel-context: a private line about something said in a
+	   channel we're in (a bot answering a command there) is shown there,
+	   unless there's a conversation with them open already */
+	if (!sess && tags_data->context && is_channel (serv, tags_data->context))
+	{
+		session *chan = find_channel (serv, tags_data->context);
+
+		if (chan)
+		{
+			inbound_make_idtext (serv, idtext, sizeof (idtext), id);
+			EMIT_SIGNAL_TIMESTAMP (XP_TE_PRIVMSG, chan, from, text, idtext, NULL, 0,
+										  tags_data->timestamp);
+			return;
+		}
+	}
+
 	if (sess || prefs.hex_gui_autoopen_dialog)
 	{
 		/*0=ctcp  1=priv will set hex_gui_autoopen_dialog=0 here is flud detected */
@@ -438,6 +454,9 @@ inbound_action (session *sess, char *chan, char *from, char *ip, char *text,
 			id = TRUE;
 		if (user->me)
 			fromme = TRUE;
+		/* the line says its sender is a bot: so does the user list */
+		if (tags_data->bot && !user->bot)
+			userlist_set_bot (serv, from);
 	}
 	if (sess->type == SESS_CHANNEL || sess->type == SESS_DIALOG)
 		sess->history_until = MAX (sess->history_until,
@@ -533,6 +552,8 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 			user->lasttalk = time (0);
 		if (user->me)
 			fromme = TRUE;
+		if (tags_data->bot && !user->bot)
+			userlist_set_bot (serv, from);
 	}
 
 	if (serv->line_is_history)
@@ -577,6 +598,85 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 	else
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_CHANMSG, sess, from, text, nickchar, idtext,
 									  0, tags_data->timestamp);
+}
+
+void
+inbound_rename (server *serv, char *nick, char *from, char *to, char *reason,
+					 const message_tags_data *tags_data)
+{
+	session *sess = find_channel (serv, from);
+	ircnet *net = serv->network;
+	GSList *l;
+
+	if (!sess)
+		return;
+	safe_strcpy (sess->channel, to, CHANLEN);
+	fe_set_channel (sess);
+	fe_set_title (sess);
+	/* the log goes on under the new name */
+	log_open_or_close (sess);
+	if (reason && *reason)
+		PrintTextTimeStampf (sess, tags_data->timestamp, _("*\t%s renamed %s to %s (%s)\n"),
+									nick, from, to, reason);
+	else
+		PrintTextTimeStampf (sess, tags_data->timestamp, _("*\t%s renamed %s to %s\n"),
+									nick, from, to);
+	/* and it's the new name that's joined on connecting */
+	for (l = net ? net->favchanlist : NULL; l; l = l->next)
+	{
+		favchannel *fav = l->data;
+
+		if (!serv->p_cmp (fav->name, from))
+		{
+			g_free (fav->name);
+			fav->name = g_strdup (to);
+			servlist_save ();
+			break;
+		}
+	}
+}
+
+/* draft/account-registration: REGISTER / VERIFY answered. what: SUCCESS,
+   or VERIFICATION_REQUIRED (a code was sent: /verify <code>) */
+void
+inbound_registered (server *serv, const char *what, const char *account, const char *text)
+{
+	session *sess = serv->front_session ? serv->front_session : serv->server_session;
+	ircnet *net = serv->network;
+
+	if (!g_ascii_strcasecmp (what, "VERIFICATION_REQUIRED"))
+	{
+		PrintTextf (sess, _("*\tAccount %s: %s\n"), account, text);
+		PrintText (sess, _("*\tOne more step: type /verify and the code you were sent.\n"));
+		g_free (serv->register_account);
+		serv->register_account = g_strdup (account);
+		return;
+	}
+	if (g_ascii_strcasecmp (what, "SUCCESS"))
+		return;
+	PrintTextf (sess, _("*\tAccount %s is yours: %s\n"), account, text);
+	/* log in with it from now on, where no login was set */
+	if (serv->register_pass && net && (!net->pass || !*net->pass))
+	{
+		g_free (net->pass);
+		net->pass = serv->register_pass;
+		serv->register_pass = NULL;
+		net->logintype = LOGIN_SASL;
+		if (net->flags & FLAG_USE_GLOBAL)
+		{
+			net->flags &= ~FLAG_USE_GLOBAL;
+			if (!net->nick)
+				net->nick = g_strdup (prefs.hex_irc_nick1);
+		}
+		g_free (net->user);
+		net->user = g_strdup (account);
+		safe_strcpy (serv->password, net->pass, sizeof (serv->password));
+		serv->loginmethod = LOGIN_SASL;
+		servlist_save ();
+		PrintTextf (sess, _("*\tSaved in the Network List: nexchat logs in as %s here from now on.\n"), account);
+	}
+	g_clear_pointer (&serv->register_pass, g_free);
+	g_clear_pointer (&serv->register_account, g_free);
 }
 
 void
@@ -1712,6 +1812,8 @@ inbound_login_end (session *sess, char *text, const message_tags_data *tags_data
 
 		serv->end_of_motd = TRUE;
 		bouncer_login_end (serv);
+		/* private messages that came while we weren't here */
+		chathistory_targets (serv);
 	}
 
 	if (prefs.hex_irc_skip_motd && !serv->motd_skipped)
@@ -1792,6 +1894,8 @@ inbound_toggle_caps (server *serv, const char *extensions_str, gboolean enable)
 			serv->have_redact = enable;
 		else if (!strcmp (extension, "message-tags"))
 			serv->have_message_tags = enable;
+		else if (!strcmp (extension, "draft/account-registration"))
+			serv->have_register = enable;
 		else if (!strcmp (extension, "sasl"))
 		{
 			serv->have_sasl = enable;
@@ -1824,6 +1928,9 @@ inbound_cap_ack (server *serv, char *nick, char *extensions,
 								  NULL, NULL, 0, tags_data->timestamp);
 
 	inbound_toggle_caps (serv, extensions, TRUE);
+	/* history turned on after we were in (CAP NEW, a slow ACK) */
+	if (serv->end_of_motd)
+		chathistory_targets (serv);
 }
 
 void
@@ -1860,6 +1967,8 @@ static const char * const supported_caps[] = {
 	"draft/read-marker",
 	"draft/message-redaction",
 	"message-tags",
+	"draft/channel-rename",
+	"draft/account-registration",
 
 	/* ZNC */
 	"znc.in/server-time-iso",
@@ -1933,6 +2042,7 @@ inbound_cap_ls (server *serv, char *nick, char *extensions_str,
 {
 	char buffer[500];	/* buffer for requesting capabilities and emitting the signal */
 	gboolean want_cap = FALSE; /* format the CAP REQ string based on previous capabilities being requested or not */
+	gboolean pre_away = FALSE;
 	char **extensions;
 	int i;
 
@@ -1992,6 +2102,18 @@ inbound_cap_ls (server *serv, char *nick, char *extensions_str,
 
 		/* soju, ZNC, draft/persistence: what kind of server this is */
 		bouncer_cap_ls (serv, extension, value, buffer, sizeof (buffer), &want_cap);
+
+		/* asked for only when we come back away (/away while disconnected,
+		   or the connection dropped while we were) */
+		if (!g_strcmp0 (extension, "draft/pre-away"))
+		{
+			if (serv->reconnect_away && serv->last_away_reason && *serv->last_away_reason)
+			{
+				g_strlcat (buffer, "draft/pre-away ", sizeof (buffer));
+				want_cap = pre_away = TRUE;
+			}
+			continue;
+		}
 
 		/* multiline is asked for only when it's turned on; its limits come here */
 		if (!g_strcmp0 (extension, "draft/multiline"))
@@ -2059,6 +2181,9 @@ inbound_cap_ls (server *serv, char *nick, char *extensions_str,
 									  tags_data->timestamp);
 		tcp_sendf (serv, "%s\r\n", g_strchomp (buffer));
 	}
+	/* draft/pre-away: coming back while away, nobody sees us present first */
+	if (pre_away && !serv->end_of_motd)
+		tcp_sendf (serv, "AWAY :%s\r\n", serv->last_away_reason);
 	if (!serv->waiting_on_sasl && !serv->waiting_on_cap)
 	{
 		/* if we use SASL, CAP END is dealt via raw numerics */

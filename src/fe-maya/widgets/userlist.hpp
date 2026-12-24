@@ -27,6 +27,7 @@ struct UserEntry {
     char        prefix = 0;      // '@', '%', '+', '~', '&' or 0
     bool        away = false;
     bool        me = false;
+    bool        bot = false;     // it says it's a bot
 };
 
 class UserList {

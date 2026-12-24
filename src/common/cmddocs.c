@@ -41,6 +41,13 @@ static const cmddoc_opt opt_lastlog[] = {
 	O ("-h", N_("highlight what was found")),
 	END
 };
+static const cmddoc_opt opt_react[] = {
+	O ("+1", "👍"), O ("-1", "👎"), O ("heart", "❤️"), O ("lol", "😂"), O ("tada", "🎉"),
+	O ("eyes", "👀"), O ("check", "✅"), O ("x", "❌"), O ("fire", "🔥"), O ("thanks", "🙏"),
+	O ("sad", "😢"), O ("wow", "😮"), O ("think", "🤔"), O ("wave", "👋"), O ("100", "💯"),
+	O ("rocket", "🚀"), O ("clap", "👏"),
+	END
+};
 static const cmddoc_opt opt_clear[] = {
 	O ("ALL", N_("clear every window")),
 	O ("HISTORY", N_("forget what you typed (Up arrow history)")),
@@ -122,6 +129,10 @@ static const cmddoc docs[] = {
 	  "/delete", N_("Everyone sees that it was deleted. Operators can delete someone else's last one. Only on servers that allow it."), NULL, 0 },
 	{ "REPLY", N_("Talking"), N_("Answer someone's last message"), "<nick> <message>",
 	  "/reply alice sounds good", N_("Clients that show replies point to what you answered. Elsewhere it's sent as \"alice: message\"."), NULL, 0 },
+	{ "REACT", N_("Talking"), N_("Put an emoji on a message"), "[nick] <emoji>",
+	  "/react +1", N_("On the newest message here, or on that person's last one: /react alice heart. Type the emoji, or a name for it. Only on servers that pass reactions on."), opt_react, 0 },
+	{ "UNREACT", N_("Talking"), N_("Take your emoji off a message"), "[nick] <emoji>",
+	  "/unreact +1", NULL, opt_react, 0 },
 	{ "SAY", N_("Talking"), N_("Send text as it is, even if it starts with /"), "<text>",
 	  "/say /join is how you join", NULL, NULL, 0 },
 	{ "NOTICE", N_("Talking"), N_("Send a notice (a message that isn't answered automatically)"), "<nick or #channel> <message>",
@@ -198,6 +209,10 @@ static const cmddoc docs[] = {
 	  "/discon", N_("The tab stays open; /reconnect to come back."), NULL, 0 },
 	{ "QUIT", N_("Connection"), N_("Disconnect, with a goodbye message"), "[message]",
 	  "/quit see you tomorrow", NULL, NULL, 1 },
+	{ "REGISTER", N_("Connection"), N_("Make the nick you have now your account here"), "<password> [email]",
+	  "/register correct-horse-battery me@example.org", N_("Once the network says yes, nexchat saves the login and uses it every time. Some networks mail you a code first: /verify <code>."), NULL, 0 },
+	{ "VERIFY", N_("Connection"), N_("Finish /register with the code you were sent"), "<code>",
+	  "/verify 123456", NULL, NULL, 0 },
 	{ "ID", N_("Connection"), N_("Log in to your registered nick (NickServ)"), "<password>",
 	  "/id mypassword", N_("Only you see the password. Better: set SASL in the network list."), NULL, 0 },
 	{ "GHOST", N_("Connection"), N_("Kick an old connection that's using your nick"), "<nick> <password>",

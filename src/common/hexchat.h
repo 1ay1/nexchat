@@ -203,6 +203,7 @@ struct hexchatprefs
 	unsigned int hex_gui_typing_chat;	/* and "alice started/stopped typing" in the chat (and log) */
 	unsigned int hex_gui_typing_send;	/* tell others when we're typing */
 	unsigned int hex_gui_replies;	/* show what a +draft/reply line answers */
+	unsigned int hex_gui_reactions;	/* show +draft/react on the message it's for */
 	unsigned int hex_gui_multiline;	/* Shift+Enter new line; lines sent as one message */
 	unsigned int hex_net_auto_reconnect;
 	unsigned int hex_net_auto_reconnectonfail;
@@ -558,6 +559,10 @@ typedef struct server
 	char servername[128];			/* what the server says is its name */
 	char password[1024];
 	char *filehost;					/* upload URL from ISUPPORT (soju.im/FILEHOST), or NULL */
+	char *tagdeny;					/* ISUPPORT CLIENTTAGDENY: client tags the server drops, or NULL */
+	char bot_flag;					/* ISUPPORT BOT: what marks a bot in WHO (0: none) */
+	char *register_pass;			/* /register's password, until the server says the account is ours */
+	char *register_account;		/* the account /verify is for */
 	char nick[NICKLEN];
 	char linebuf[8704];				/* RFC says 512 chars including \r\n, IRCv3 message tags add 8191, plus the NUL byte */
 	char *last_away_reason;
@@ -643,6 +648,8 @@ typedef struct server
 	unsigned int have_message_tags:1;	/* cap message-tags: we may send client tags */
 	unsigned int have_multiline:1;	/* cap draft/multiline */
 	unsigned int have_redact:1;	/* cap draft/message-redaction */
+	unsigned int have_register:1;	/* cap draft/account-registration */
+	unsigned int targets_asked:1;	/* CHATHISTORY TARGETS sent on this connection */
 	unsigned int line_is_history:1;	/* the line being handled is from a chathistory batch */
 	unsigned int line_is_older:1;	/* ...from one asked BEFORE what's shown (goes on top) */
 	unsigned int have_sasl:1;		/* SASL capability */

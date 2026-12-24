@@ -53,6 +53,7 @@ struct PrefPage { std::string_view group, name; std::vector<PrefDef> rows; };
             {P::toggle, "Also say in the chat when someone starts and stops typing", "gui_typing_chat", "\"alice started typing\" and \"alice stopped typing\" lines in the window, and in its log.", "", 0},
             {P::toggle, "Let others see when I'm typing", "gui_typing_send", "Tells the channel or person you're typing to, on servers that pass it on.", "", 0},
             {P::toggle, "Show what replies answer", "gui_replies", "A line like \"replying to alice: ...\" above a reply, on servers that pass replies on. Send one with /reply.", "", 0},
+            {P::toggle, "Show reactions", "gui_reactions", "What people put on a message (an emoji) is shown after it, with who did. Right-click a message for React, or type /react.", "", 0},
             {P::toggle, "Send several lines as one message", "gui_multiline", "On servers that allow it. Elsewhere each line is sent on its own. Shift+Enter starts a new line. Takes effect on the next connect.", "", 0},
             {P::toggle, "Spell checking", "gui_input_spell", "", "", 0},
             {P::note, "Use language codes. Separate multiple entries with commas.", "", "", ""},

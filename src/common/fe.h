@@ -110,6 +110,10 @@ gboolean fe_print_joinpart (struct session *sess, int kind, const char *nick, ti
 /* /reply without a message: choose what to answer (msgid NULL: a list to
    pick from; else that line). FALSE if the frontend can't */
 gboolean fe_reply_pick (struct session *sess, const char *msgid);
+/* what's been put on a message changed (+draft/react): line is it
+   ("nick\ttext"), summary what to show on it ("": nothing now). FALSE if the
+   frontend can't show it there (the core prints a line instead) */
+gboolean fe_react (struct session *sess, const char *line, const char *summary);
 void fe_userlist_insert (struct session *sess, struct User *newuser, gboolean sel);
 int fe_userlist_remove (struct session *sess, struct User *user);
 void fe_userlist_rehash (struct session *sess, struct User *user);

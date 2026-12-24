@@ -532,6 +532,37 @@ int self_test(mayag::AppConfig cfg) {
             app.press_key(Key::escape);
             ok(s.front()->reply_to.empty(), "Escape gives that up");
 
+            // ── reactions: on the message they're for ──
+            const auto asked = [&] { const int i = at_line("answer me from here"); return i >= 0 ? chat.lines[static_cast<std::size_t>(i)] : ChatLine{}; };
+            nx_core_command(s.cur, "recv @+draft/react=\xF0\x9F\x91\x8D;+draft/reply=zz9 :bob!b@h TAGMSG #nexchat");
+            app.tick();
+            ok(asked().react_at != std::string::npos && asked().text.ends_with("\xF0\x9F\x91\x8D bob\x0f"), "a reaction is shown after its message, with who");
+            ok(line_msgid(at_line("answer me from here")) == "zz9", "which can still be answered");
+            nx_core_react(s.cur, "zz9", "\xF0\x9F\x8E\x89");
+            app.tick();
+            ok(asked().text.find("\xF0\x9F\x8E\x89 tester") != std::string::npos && asked().text.find("\xF0\x9F\x91\x8D bob") != std::string::npos, "React puts yours next to it");
+            nx_core_react(s.cur, "zz9", "\xF0\x9F\x8E\x89");
+            nx_core_command(s.cur, "recv @+draft/unreact=\xF0\x9F\x91\x8D;+draft/reply=zz9 :bob!b@h TAGMSG #nexchat");
+            app.tick();
+            ok(asked().react_at == std::string::npos && asked().text.ends_with("answer me from here"), "taken back, the line is as it was");
+
+            // ── who says it's a bot is one in the user list ──
+            {
+                const auto bots = [&] { std::string who; for (const User& u : s.win.sess.users) if (u.bot) who += u.nick + ' '; return who; };
+                const std::size_t had = chat.lines.size();
+                nx_core_command(s.cur, "recv @bot :oscar!o@h PRIVMSG #nexchat :beep, build 42 passed");
+                ok(until([&] { return bots() == "oscar "; }), "a sender with the bot tag is marked a bot in the user list");
+                // its flag in WHO says so too, where the server names one (BOT=B)
+                nx_core_command(s.cur, "recv :fake 005 tester BOT=B :are supported by this server");
+                nx_core_command(s.cur, "recv :fake 352 tester #nexchat j h fake judy HB :0 Judy");
+                nx_core_command(s.cur, "recv :fake 352 tester #nexchat e h fake erin H :0 Erin");
+                ok(until([&] { return bots().find("judy ") != std::string::npos; }) && bots().find("erin") == std::string::npos, "and one WHO flags as a bot");
+                // the line it took goes again: what follows counts lines
+                app.tick();
+                if (chat.lines.size() > had) nx_ui_clear(s.cur, -static_cast<int>(chat.lines.size() - had));
+                app.tick();
+            }
+
             // ── while you're in another program ──
             app.send(msg::Focus{false});
             chat.marker_after = -1;

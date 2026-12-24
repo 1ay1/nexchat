@@ -524,6 +524,30 @@ int nx_ui_joinpart(nx_key k, int kind, const char* nick, time_t stamp) {
     s.stale = true;
     return 1;
 }
+// what people put on a message (+draft/react): after its text, quieter
+int nx_ui_react(nx_key k, const char* who, const char* text, const char* summary) {
+    State& s = state();
+    Buffer* b = s.buf(k);
+    if (b == nullptr || who == nullptr || text == nullptr) return 0;
+    ChatState& c = s.chat(*b);
+    const std::string_view on = summary != nullptr ? summary : "";
+    for (std::size_t i = c.lines.size(); i-- > 0;) {
+        ChatLine& l = c.lines[i];
+        if (l.kind != ChatLine::message || l.sending || l.who != who) continue;
+        if (strip_irc(split_tab(l.said()).right) != text) continue;
+        if (l.react_at != std::string::npos) l.text.resize(std::min(l.react_at, l.text.size()));
+        l.react_at = std::string::npos;
+        if (!on.empty()) {
+            l.react_at = l.text.size();
+            l.text += "\x0f   \x03" "14\x02\x02" + std::string{on} + "\x0f";
+        }
+        l.is = {};      // it's measured again
+        ++s.lines_rev;
+        s.stale = true;
+        return 1;
+    }
+    return 0;
+}
 void nx_ui_reply_pick(nx_key k, const char* msgid) {
     State& s = state();
     Buffer* b = s.buf(k);
@@ -573,10 +597,10 @@ void nx_ui_input_set_cursor(nx_key k, int delta, int pos) {
 
 // ── the user list ───────────────────────────────────────────────────────
 void nx_ui_users_clear(nx_key k) { if (Buffer* b = state().buf(k)) { b->users.clear(); b->users_rev = ++state().users_rev; b->total = b->ops = 0; state().stale = true; } }
-void nx_ui_user_set(nx_key k, const char* nick, char prefix, int away, int, int pos) {
+void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int, int pos) {
     Buffer* b = state().buf(k);
     if (b == nullptr) return;
-    User u{.nick = nick ? nick : "", .prefix = prefix_of(prefix), .away = away != 0, .host = {}};
+    User u{.nick = nick ? nick : "", .prefix = prefix_of(prefix), .away = (flags & NX_USER_AWAY) != 0, .host = {}, .bot = (flags & NX_USER_BOT) != 0};
     if (pos >= 0 && static_cast<std::size_t>(pos) <= b->users.size()) b->users.insert(b->users.begin() + pos, std::move(u));
     else b->users.push_back(std::move(u));
     b->users_rev = ++state().users_rev;

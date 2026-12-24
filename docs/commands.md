@@ -103,6 +103,9 @@ you say otherwise.
 | `/url <url>` | Opens a link. An `irc://` link to a server you are already on joins its channel there |
 | `/charset [<encoding>]` | Shows or changes the text encoding of this connection |
 | `/id <password>` | Identifies you to NickServ, the service that guards registered nicks |
+| `/register <password> [<email>]` | Makes the nick you have now your account on this network, and saves the login. See [IRCv3](ircv3.md#registering-an-account) |
+| `/verify <code>` | Finishes `/register` with the code the network sent you |
+| `/setname <real name>` | Changes the real name others see in `/whois`, on servers that allow it without reconnecting |
 | `/ghost <nick> [password]` | Asks NickServ to remove an old connection that holds your nick |
 | `/lagcheck` | Measures the lag (the delay between you and the server) now |
 | `/flushq` | Empties this server's queue of lines waiting to be sent |
@@ -131,6 +134,8 @@ you say otherwise.
 | `/notice <nick/channel> <message>` | Sends a notice, a message that clients do not answer automatically |
 | `/reply [<nick> [<message>]]` | Answers that person's last message here, on servers that pass replies on. With no message, you write the reply in the input box. With no nick, you pick the message from a list |
 | `/delete [<nick> [<reason>]]` | Takes back your last message here, or as an operator someone else's, on servers that allow it |
+| `/react [<nick>] <emoji>` | Puts an emoji on the newest message here, or on that person's last one. `+1`, `heart`, `lol`, `tada` and other names work too. See [IRCv3](ircv3.md#reactions) |
+| `/unreact [<nick>] <emoji>` | Takes your emoji off again |
 | `/ctcp <nick> <message>` | Asks someone's client a question. Common ones are `VERSION` and `USERINFO` |
 | `/nctcp <nick> <message>` | Sends a CTCP notice (the answer side of `/ctcp`) |
 | `/ping <nick \| channel>` | Measures how fast a person or channel answers. With no target it pings the server |

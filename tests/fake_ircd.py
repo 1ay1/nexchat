@@ -28,6 +28,8 @@ p.add_argument("--caps", default="",
                help="capabilities to offer (echo-message makes it echo our PRIVMSGs back)")
 p.add_argument("--isupport", default="",
                help="more 005 tokens, e.g. soju.im/FILEHOST=http://127.0.0.1:8766/upload")
+p.add_argument("--targets", default="",
+               help="nicks CHATHISTORY TARGETS answers with (who wrote while we were away)")
 p.add_argument("--history-pages", type=int, default=0,
                help="answer CHATHISTORY BEFORE with this many pages of 3 older lines")
 p.add_argument("--after-lines", type=int, default=0,
@@ -188,6 +190,11 @@ try:
                     echo = True
             elif cmd == "PRIVMSG" and echo:
                 send(f":{nick}!u@h {line}")
+            elif cmd == "CHATHISTORY" and len(parts) >= 3 and parts[1].upper() == "TARGETS":
+                send(":fake BATCH +ht draft/chathistory-targets")
+                for who in a.targets.split():
+                    send(f"@batch=ht :fake CHATHISTORY TARGETS {who} 2026-01-01T10:02:00.000Z")
+                send(":fake BATCH -ht")
             elif cmd == "CHATHISTORY" and len(parts) >= 3 and parts[1].upper() == "BEFORE":
                 # scrolled up: --history-pages pages of older lines, then none
                 target = parts[2]
