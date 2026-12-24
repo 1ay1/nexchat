@@ -57,6 +57,8 @@
 #include "server.h"
 #include "sts.h"
 #include "batch.h"
+#include "label.h"
+#include "metadata.h"
 #include "bouncer.h"
 
 #ifdef USE_OPENSSL
@@ -261,8 +263,8 @@ tcp_send_queue_cb (server *serv)
 	return 0;
 }
 
-int
-tcp_send_len (server *serv, char *buf, int len)
+static int
+tcp_send_plain (server *serv, char *buf, int len)
 {
 	char *dbuf;
 
@@ -329,6 +331,17 @@ keep_priority:
 	}
 
 	return 1;
+}
+
+int
+tcp_send_len (server *serv, char *buf, int len)
+{
+	/* typed in a tab: the answer is to come back there (labeled-response) */
+	char *labelled = label_line (serv, buf, &len);
+	int ret = tcp_send_plain (serv, labelled ? labelled : buf, len);
+
+	g_free (labelled);
+	return ret;
 }
 
 void
@@ -2069,6 +2082,8 @@ server_set_defaults (server *serv)
 	serv->msgref_no_msgid = FALSE;
 	serv->bot_flag = 0;
 	batch_reset (serv);
+	label_reset (serv);
+	metadata_reset (serv);
 	bouncer_reset (serv);
 	serv->have_sasl = FALSE;
 	serv->have_except = FALSE;
@@ -2199,6 +2214,8 @@ server_free (server *serv)
 		fe_timeout_remove (serv->sendq_tag);
 	server_away_free_messages (serv);
 	batch_reset (serv);
+	label_reset (serv);
+	metadata_reset (serv);
 	bouncer_reset (serv);
 
 	g_free (serv->nick_modes);

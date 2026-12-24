@@ -160,6 +160,25 @@ std::string Ui::popup_label(std::string_view s) {
 void Ui::open_nick_menu(nx_key b, const std::string& nick, int x, int y) {
     std::vector<MenuItem> items;
     items.push_back({nick, "", A_None, -1, false});
+    // what they say about themselves (draft/metadata-2): a name, pronouns, a status
+    {
+        const auto meta = [&](const char* key) {
+            std::string v = nx_core_user_meta(b, nick.c_str(), key);
+            if (v.size() > 60) {
+                std::size_t n = 57;     // not inside a character
+                while (n > 0 && (static_cast<unsigned char>(v[n]) & 0xC0) == 0x80) --n;
+                v.resize(n);
+                v += "…";
+            }
+            return v;
+        };
+        std::string about = meta("display-name");
+        if (const std::string p = meta("pronouns"); !p.empty()) about += (about.empty() ? "" : " ") + ("(" + p + ")");
+        if (!about.empty()) items.push_back({about, "", A_None, -1, false});
+        if (const std::string st = meta("status"); !st.empty()) items.push_back({st, "", A_None, -1, false});
+        if (std::string_view{nx_core_user_meta(b, nick.c_str(), "avatar")}.starts_with("http"))
+            items.push_back({"View Avatar", "", A_NickAvatar});
+    }
     items.push_back(MenuItem::sep());
     items.push_back({"Insert in Input", "", A_NickInsert});
     items.push_back({"Copy Nick", "", A_NickCopy});
@@ -381,6 +400,8 @@ void Ui::act(int a) {
     case A_TreeReconnect: nx_core_command(ctx_buf, "reconnect"); break;
     case A_InputCopy: copy(input.text()); break;
     case A_NickReply: nx_core_command(ctx_buf ? ctx_buf : cur, ("reply " + ctx_word).c_str()); break;
+    // fetched only now, as an image link's preview
+    case A_NickAvatar: open_preview(nx_core_user_meta(ctx_buf ? ctx_buf : cur, ctx_word.c_str(), "avatar")); break;
     case A_Reply: if (b) open_reply_picker(core_key(cur)); break;
     case A_React: if (b) open_reply_picker(core_key(cur), true); break;
     case A_InputCut: copy(input.text()); input.clear(); break;

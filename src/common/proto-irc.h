@@ -37,6 +37,7 @@
 		NULL, /* +draft/unreact */		\
 		NULL, /* +draft/channel-context */	\
 		FALSE, /* bot */			\
+		NULL, /* label */			\
 	}
 
 #define STRIP_COLON(word, word_eol, idx) (word)[(idx)][0] == ':' ? (word_eol)[(idx)]+1 : (word)[(idx)]
@@ -59,6 +60,7 @@ typedef struct
 	char *unreact;		/* +draft/unreact: and took off it again */
 	char *context;		/* +draft/channel-context: the channel a private line is about */
 	gboolean bot;		/* bot: the sender says it's one */
+	char *label;		/* label: the command of ours this answers (labeled-response) */
 } message_tags_data;
 
 void message_tags_data_free (message_tags_data *tags_data);

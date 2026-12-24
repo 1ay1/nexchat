@@ -3,7 +3,9 @@
 #   who came and went, modes, topics and kicks of back then are said at
 #   their time and change nothing now; reactions land on their messages;
 #   hidden joins stay hidden; a page of joins isn't the end of catching up
-#   MSGREFTYPES=timestamp   pages are asked by time, never by msgid
+#   MSGREFTYPES=timestamp   pages are asked by time, never by msgid; the
+#                           lines of the second asked from, sent again by a
+#                           server that keeps milliseconds, are shown once
 #   "@#chan" (STATUSMSG)    said in the channel, saying whom it was for
 # usage: tests/playback.sh path/to/nexchat-text
 set -eu
@@ -119,5 +121,21 @@ no_server '^CHATHISTORY AFTER #t msgid=' "none by msgid"
 [ "$(count 'missed-' "$tmp/client.log")" = 100 ] && ok "all 100 messages, each once" \
 	|| bad "$(count 'missed-' "$tmp/client.log") missed messages shown, want 100"
 [ $fail -eq 0 ] || { dump; exit 1; }
+
+# ---- ...and sends the second it was asked from again ----
+for ids in "" "--no-msgid"; do
+	start_ircd "$caps" "CHATHISTORY=40 MSGREFTYPES=timestamp" --after-lines 100 --after-inclusive $ids
+	{
+		sleep 1; echo "/join #t"; sleep 1.5; echo "/part #t"; sleep 1; echo "/join #t"; sleep 3; echo "/quit bye"; sleep 1
+	} | run 13
+	how=${ids:-with msgids}
+	n39=$(grep -cE 'missed-39([^0-9]|$)' "$tmp/client.log" || true)
+	[ "$n39" = 1 ] && ok "the line a page was asked after, sent again, is shown once ($how)" \
+		|| bad "missed-39 shown $n39 times ($how)"
+	[ "$(count 'missed-' "$tmp/client.log")" = 100 ] && ok "all 100 messages, each once" \
+		|| bad "$(count 'missed-' "$tmp/client.log") missed messages shown, want 100 ($how)"
+	client '100 messages you missed, up to here' "and counted once"
+	[ $fail -eq 0 ] || { dump; exit 1; }
+done
 
 echo "playback: ok"

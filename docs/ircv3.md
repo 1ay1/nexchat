@@ -54,11 +54,15 @@ joining a channel fetches what was said since the last line you have. It is
 shown between `--- While you were away ---` and
 `--- N messages you missed, up to here ---`. Scroll up past the top to load
 older lines. History lines don't alert you and are not logged a second time.
+A line you already have is not shown twice, also where the server sends it
+again.
 
 Where the server sends them, the history also has what happened between the
 messages, at the time it happened: who joined, left or was kicked, new nicks,
 topics and modes, and the reactions people put on messages. None of it changes
-who is in the channel now. Joins and parts you have hidden stay hidden. To see
+who is in the channel now. Your own joins and parts are left out. Joins and
+parts you have hidden stay hidden, and
+where they are grouped into one line, they are in the history too. To see
 only what was said (and the reactions to it), turn off **Preferences >
 Chatting > Advanced > Show joins, topics and modes in missed messages**
 (`irc_history_events`).
@@ -190,6 +194,80 @@ password in the Network List yourself.
 > box's history until nexchat is closed. Passwords saved in the Network List
 > are stored as plain text: see [Security and privacy](security.md).
 
+## Answers where you asked
+
+In HexChat the answer to `/whois`, `/who` or a failed command lands in the
+server's tab, wherever you typed it. On a server that can tell which answer
+belongs to which command, nexchat shows it in the tab you typed in. Type this
+in a channel:
+
+```irc
+/whois nobody
+```
+
+and the answer is right there, under what you were reading:
+
+```text
+* nobody :No such nick/channel
+```
+
+This goes for every command you type in a channel or private chat, also the
+ones nexchat doesn't know and passes on. What you say is not affected, and a
+message about a channel is still shown in that channel. Ergo and soju are
+servers that can do this.
+
+To have answers in the server's tab as before, turn off **Preferences >
+Chatting > Advanced > Show a command's answer in the tab it was typed in**
+(`irc_answers_here`).
+
+## Display names, statuses and avatars
+
+Some servers keep a few things people say about themselves: a display name,
+pronouns, a status, a homepage and a link to a picture (an avatar). nexchat
+shows them like this:
+
+- The display name follows the nick in the user list, in a quieter colour.
+- A right-click on a nick shows the display name, pronouns and status at the
+  top of the menu.
+- The same menu has **Open Avatar** (in the terminal: **View Avatar**) when
+  the person has one. The picture is fetched only when you choose that.
+- `/whois` lists what the server adds to it.
+
+To see everything about someone, or a channel, or yourself:
+
+```irc
+/metadata alice
+/metadata #nexchat
+/metadata
+```
+
+To set your own:
+
+```irc
+/displayname Alice Liddell
+/avatar https://example.org/alice.png
+/metadata set pronouns she/her
+/metadata set status back on Monday
+/metadata unset status
+```
+
+`/displayname` and `/avatar` last until you disconnect, unless the network
+remembers them for your account. To have them set every time you connect, on
+every network that keeps them, fill in **Preferences > Chatting > Advanced >
+Display name** and **Avatar link** (`irc_display_name`, `irc_avatar`).
+
+A channel operator can set a channel's the same way:
+`/metadata #channel set url https://example.org`.
+
+> [!NOTE]
+> A display name is whatever its owner typed. The nick is what the server
+> vouches for, which is why messages are still shown under the nick.
+
+To not ask the server for any of this, turn off **Preferences > Chatting >
+Advanced > Show the names and statuses people set** (`irc_metadata`). It takes
+effect on the next connect. On a server without it, `/metadata` answers "This
+server doesn't keep display names, avatars and the like."
+
 ## Typing notices
 
 All three are off until you turn them on, in **Preferences > Interface >
@@ -226,8 +304,8 @@ server has it.
 - **UTF-8.** A server that announces `UTF8ONLY` is always talked to in UTF-8.
 - **Renamed channels.** When a channel is renamed, its tab, its log and its
   place in your auto-join list follow, and a line says who renamed it.
-- **Bots.** Someone who says they are a bot has `bot` after their name in the
-  user list.
+- **Bots.** Someone who says they are a bot has `bot` after their name, in
+  the user list and next to what they say.
 - **Answers in the right place.** A private answer from a bot to something
   you asked in a channel is shown in that channel.
 - **Messages for operators only.** `/msg @#channel text` reaches only the
@@ -239,8 +317,6 @@ server has it.
   without reconnecting.
 - **Nothing sent in vain.** Typing notices, replies and reactions are not
   sent to a server that says it drops them.
-
-nexchat does not use labeled-response or metadata.
 
 ## Reference
 
@@ -260,6 +336,8 @@ nexchat does not use labeled-response or metadata.
 | `draft/channel-rename` | a renamed channel keeps its tab |
 | `draft/account-registration` | `/register` and `/verify` |
 | `draft/pre-away` | away before you are seen (asked for only when you reconnect away) |
+| `labeled-response` | a command's answer in the tab it was typed in |
+| `draft/metadata-2` | display names, pronouns, statuses and avatars (asked for only when `irc_metadata` is on) |
 | `away-notify` | who is away, as it changes |
 | `account-notify`, `account-tag`, `extended-join` | which account someone is logged in to |
 | `chghost`, `setname` | changed hosts and real names without a quit and join |
@@ -279,8 +357,9 @@ These are not capabilities, but nexchat reads them from the server too:
 | `+draft/reply` | replies |
 | `+typing` | typing notices |
 | `+draft/channel-context` | a private answer shown in the channel it is about |
-| `bot` on a message, `BOT` in the server's features | `bot` in the user list |
+| `bot` on a message, `BOT` in the server's features | `bot` in the user list and next to the bot's messages |
 | `CLIENTTAGDENY` in the server's features | does not send what the server drops |
 | `MSGREFTYPES` in the server's features | asks for history by time where the server can't find a message by its id |
+| `METADATA` | what someone or a channel says about itself, as it changes |
 | a message to `@#channel` | shown in the channel, saying whom it was for |
 | `FAIL`, `WARN`, `NOTE` | errors and notes from the server, in plain words |

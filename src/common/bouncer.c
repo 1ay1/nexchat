@@ -32,6 +32,7 @@ typedef struct
 	gboolean persist_cap;	/* draft/persistence acked */
 	int persist_client;		/* -1 unknown, 0/1 what we asked for */
 	int persist_effective;	/* -1 unknown, 0/1 what the network does */
+	gboolean persist_asked;	/* PERSISTENCE GET sent by ourselves on logging in, not answered yet */
 	char *bound;			/* soju netid this connection is on (BOUNCER_NETID) */
 	guint open_tag;		/* opening its networks, once the list has settled */
 	GPtrArray *networks;	/* bnc_network* */
@@ -694,7 +695,10 @@ bouncer_login_end (server *serv)
 	if (s->kind == BNC_ZNC)
 		bouncer_refresh (serv);
 	if (s->persist_cap && s->persist_effective < 0)
+	{
+		s->persist_asked = TRUE;
 		tcp_sendf (serv, "PERSISTENCE GET\r\n");
+	}
 	/* soju's list has come by now (it's sent with the login): what
 	   \"Stay online\" asked for goes next */
 	if (s->kind == BNC_SOJU && queued && serv->network && g_hash_table_lookup (queued, serv->network))
@@ -862,6 +866,13 @@ bouncer_fail (server *serv, char *word[], const char *text)
 	}
 	if (!s || (g_ascii_strcasecmp (word[3], "BOUNCER") && g_ascii_strcasecmp (word[3], "PERSISTENCE")))
 		return FALSE;
+	/* how persistence stands, asked on every login: a network that only
+	   says to accounts (Ergo, not logged in) has nothing to tell us */
+	if (!g_ascii_strcasecmp (word[3], "PERSISTENCE") && s->persist_asked && !s->pending)
+	{
+		s->persist_asked = FALSE;
+		return TRUE;
+	}
 	PrintTextf (serv->server_session, _("\00304*\tThe bouncer said no: %s\n"), text);
 	g_clear_pointer (&s->pending, g_free);
 	return TRUE;
@@ -888,6 +899,7 @@ bouncer_persistence (server *serv, const char *sub, const char *client, const ch
 		return;
 	s->persist_client = on_off (client);
 	s->persist_effective = on_off (effective);
+	s->persist_asked = FALSE;
 	set_kind (serv, BNC_PERSIST);
 	if (s->pending)
 	{

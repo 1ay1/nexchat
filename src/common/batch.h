@@ -21,6 +21,11 @@ gboolean batch_collect (server *serv, const char *id, session *sess, const char 
 void batch_reset (server *serv);
 /* the line belongs to a chathistory batch */
 gboolean batch_is_history (server *serv, const char *id);
+/* the tab whose command the batch id answers (labeled-response), or NULL */
+session *batch_asker (server *serv, const char *id);
+/* an answer came in the `metadata` batch id: its parameters, or NULL if id
+   isn't one */
+const char *batch_metadata_count (server *serv, const char *id);
 /* the raw tags of the line being handled, for BATCH +id draft/multiline */
 void batch_note_tags (const char *tags);
 /* a PRIVMSG/NOTICE inside a draft/multiline batch: TRUE if it was kept
@@ -47,6 +52,8 @@ gboolean batch_is_older (server *serv, const char *id);
 void chathistory_failed (server *serv, const char *target);
 /* a message of a history batch about to be shown in sess (marks the start) */
 void batch_history_count (server *serv, const char *id, session *sess, const char *msgid);
+/* ...that is shown there already: counted as a line of the page, not shown */
+void batch_history_repeat (server *serv, const char *id, session *sess, const char *msgid);
 /* the window the history batch id is for, or NULL */
 session *batch_history_session (server *serv, const char *id);
 /* a line of it that isn't a message (draft/event-playback); shown: it's

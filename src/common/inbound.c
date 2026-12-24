@@ -49,6 +49,8 @@
 #include "chanopt.h"
 #include "sts.h"
 #include "batch.h"
+#include "replay.h"
+#include "metadata.h"
 #include "bouncer.h"
 #include "mybouncer.h"
 #include "nickcomp.h"
@@ -432,6 +434,14 @@ inbound_action (session *sess, char *chan, char *from, char *ip, char *text,
 	if (!sess)
 		sess = def;
 
+	/* history that is shown here already */
+	if (serv->line_is_history && !serv->line_is_older &&
+		 replay_have (sess, tags_data->msgid, from, text, tags_data->timestamp))
+	{
+		batch_history_repeat (serv, tags_data->batch, sess, tags_data->msgid);
+		return;
+	}
+
 	if (sess != current_tab && !serv->line_is_history)
 	{
 		if (fromme)
@@ -474,19 +484,18 @@ inbound_action (session *sess, char *chan, char *from, char *ip, char *text,
 		g_free (act);
 	}
 
-	if (!fromme && !privaction)
-	{
-		if (is_hilight (from, text, sess, serv))
-		{
-			if (user && !serv->line_is_history)
-				user->lastmention = time (0);
-			EMIT_SIGNAL_TIMESTAMP (XP_TE_HCHANACTION, sess, from, text, nickchar,
-										  idtext, 0, tags_data->timestamp);
-			return;
-		}
-	}
+	/* a bot's lines say so next to its name (the frontend's doing) */
+	if (!fromme && (tags_data->bot || (user && user->bot)))
+		text_event_bot = from;
 
-	if (fromme)
+	if (!fromme && !privaction && is_hilight (from, text, sess, serv))
+	{
+		if (user && !serv->line_is_history)
+			user->lastmention = time (0);
+		EMIT_SIGNAL_TIMESTAMP (XP_TE_HCHANACTION, sess, from, text, nickchar,
+									  idtext, 0, tags_data->timestamp);
+	}
+	else if (fromme)
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_UACTION, sess, from, text, nickchar, idtext,
 									  0, tags_data->timestamp);
 	else if (!privaction)
@@ -498,6 +507,7 @@ inbound_action (session *sess, char *chan, char *from, char *ip, char *text,
 	else
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_PRIVACTION, sess, from, text, idtext, NULL, 0,
 									  tags_data->timestamp);
+	text_event_bot = NULL;
 }
 
 void
@@ -523,6 +533,14 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 		}
 		if (!sess)
 			return;
+	}
+
+	/* history that is shown here already */
+	if (serv->line_is_history && !serv->line_is_older &&
+		 replay_have (sess, tags_data->msgid, from, text, tags_data->timestamp))
+	{
+		batch_history_repeat (serv, tags_data->batch, sess, tags_data->msgid);
+		return;
 	}
 
 	if (sess != current_tab && !serv->line_is_history)
@@ -589,6 +607,9 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 			user->lastmention = time (0);
 	}
 
+	/* a bot's lines say so next to its name (the frontend's doing) */
+	if (tags_data->bot || (user && user->bot))
+		text_event_bot = from;
 	if (sess->type == SESS_DIALOG)
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_DPRIVMSG, sess, from, text, idtext, NULL, 0,
 									  tags_data->timestamp);
@@ -598,6 +619,7 @@ inbound_chanmsg (server *serv, session *sess, char *chan, char *from,
 	else
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_CHANMSG, sess, from, text, nickchar, idtext,
 									  0, tags_data->timestamp);
+	text_event_bot = NULL;
 }
 
 void
@@ -692,6 +714,8 @@ inbound_newnick (server *serv, char *nick, char *newnick, int quiet,
 		me = TRUE;
 		safe_strcpy (serv->nick, newnick, NICKLEN);
 	}
+	/* what the server keeps about them goes with the name */
+	metadata_renamed (serv, nick, newnick);
 
 	while (list)
 	{
@@ -966,8 +990,11 @@ inbound_join (server *serv, char *chan, char *user, char *ip, char *account,
 	if (sess)
 	{
 		if (!batch_collect (serv, tags_data->batch, sess, user))
+		{
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_JOIN, sess, user, chan, ip, account, 0,
 									  tags_data->timestamp);
+			metadata_joined (serv, user);
+		}
 		userlist_add (sess, user, ip, account, realname, tags_data);
 	}
 }
@@ -982,6 +1009,8 @@ inbound_kick (server *serv, char *chan, char *user, char *kicker, char *reason,
 		EMIT_SIGNAL_TIMESTAMP (XP_TE_KICK, sess, kicker, user, chan, reason, 0,
 									  tags_data->timestamp);
 		userlist_remove (sess, user);
+		if (!userlist_find_global (serv, user))
+			metadata_gone (serv, user);
 	}
 }
 
@@ -999,6 +1028,8 @@ inbound_part (server *serv, char *chan, char *user, char *ip, char *reason,
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_PART, sess, user, ip, chan, NULL, 0,
 										  tags_data->timestamp);
 		userlist_remove (sess, user);
+		if (!userlist_find_global (serv, user))
+			metadata_gone (serv, user);
 	}
 }
 
@@ -1048,6 +1079,7 @@ inbound_quit (server *serv, char *nick, char *ip, char *reason,
 	}
 
 	notify_set_offline (serv, nick, was_on_front_session, tags_data);
+	metadata_gone (serv, nick);
 }
 
 void
@@ -1814,6 +1846,8 @@ inbound_login_end (session *sess, char *text, const message_tags_data *tags_data
 		bouncer_login_end (serv);
 		/* private messages that came while we weren't here */
 		chathistory_targets (serv);
+		/* display names and the like, before the channels are joined */
+		metadata_subscribe (serv);
 	}
 
 	if (prefs.hex_irc_skip_motd && !serv->motd_skipped)
@@ -1903,6 +1937,10 @@ inbound_toggle_caps (server *serv, const char *extensions_str, gboolean enable)
 			serv->have_message_tags = enable;
 		else if (!strcmp (extension, "draft/account-registration"))
 			serv->have_register = enable;
+		else if (!strcmp (extension, "labeled-response"))
+			serv->have_labels = enable;
+		else if (!strcmp (extension, "draft/metadata-2"))
+			serv->have_metadata = enable;
 		else if (!strcmp (extension, "sasl"))
 		{
 			serv->have_sasl = enable;
@@ -1937,7 +1975,10 @@ inbound_cap_ack (server *serv, char *nick, char *extensions,
 	inbound_toggle_caps (serv, extensions, TRUE);
 	/* history turned on after we were in (CAP NEW, a slow ACK) */
 	if (serv->end_of_motd)
+	{
 		chathistory_targets (serv);
+		metadata_subscribe (serv);
+	}
 }
 
 void
@@ -1976,6 +2017,7 @@ static const char * const supported_caps[] = {
 	"message-tags",
 	"draft/channel-rename",
 	"draft/account-registration",
+	"labeled-response",
 
 	/* ZNC */
 	"znc.in/server-time-iso",
@@ -2118,6 +2160,18 @@ inbound_cap_ls (server *serv, char *nick, char *extensions_str,
 			{
 				g_strlcat (buffer, "draft/pre-away ", sizeof (buffer));
 				want_cap = pre_away = TRUE;
+			}
+			continue;
+		}
+
+		/* display names, avatars and statuses: only where they're wanted */
+		if (!g_strcmp0 (extension, "draft/metadata-2"))
+		{
+			metadata_cap_value (serv, value);
+			if (prefs.hex_irc_metadata)
+			{
+				g_strlcat (buffer, "draft/metadata-2 ", sizeof (buffer));
+				want_cap = TRUE;
 			}
 			continue;
 		}

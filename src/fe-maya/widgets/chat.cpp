@@ -73,6 +73,8 @@ bool ChatBuffer::react(std::string_view who, std::string_view text, std::string_
         const std::string left = strip_irc(line.left);
         std::string_view nick = left;
         if (nick.size() > 2 && nick.front() == '<' && nick.back() == '>') nick = nick.substr(1, nick.size() - 2);
+        // "oscar bot": what a bot said
+        if (nick.ends_with(" bot")) nick.remove_suffix(4);
         while (nick.size() > who.size() && std::string_view{"~&@%+!."}.find(nick.front()) != std::string_view::npos) nick.remove_prefix(1);
         if (nick != who) continue;
         if (line.react_at != std::string::npos) line.right.resize(std::min(line.react_at, line.right.size()));

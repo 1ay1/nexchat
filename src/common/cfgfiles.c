@@ -593,6 +593,8 @@ const struct prefs vars[] =
 	{"input_tray_hilight", P_OFFINT (hex_input_tray_hilight), TYPE_BOOL},
 	{"input_tray_priv", P_OFFINT (hex_input_tray_priv), TYPE_BOOL},
 
+	{"irc_answers_here", P_OFFINT (hex_irc_answers_here), TYPE_BOOL},
+	{"irc_avatar", P_OFFSET (hex_irc_avatar), TYPE_STR},
 	{"irc_auto_rejoin", P_OFFINT (hex_irc_auto_rejoin), TYPE_BOOL},
 	{"irc_reconnect_rejoin", P_OFFINT (hex_irc_reconnect_rejoin), TYPE_BOOL},
 	{"irc_ban_type", P_OFFINT (hex_irc_ban_type), TYPE_INT},
@@ -600,6 +602,8 @@ const struct prefs vars[] =
 	{"irc_bouncer_sync", P_OFFINT (hex_irc_bouncer_sync), TYPE_BOOL},
 	{"irc_chathistory", P_OFFINT (hex_irc_chathistory), TYPE_BOOL},
 	{"irc_conf_mode", P_OFFINT (hex_irc_conf_mode), TYPE_BOOL},
+	{"irc_display_name", P_OFFSET (hex_irc_display_name), TYPE_STR},
+	{"irc_metadata", P_OFFINT (hex_irc_metadata), TYPE_BOOL},
 	{"irc_smart_filter", P_OFFINT (hex_irc_smart_filter), TYPE_INT},
 	{"irc_group_joinpart", P_OFFINT (hex_irc_group_joinpart), TYPE_BOOL},
 	{"irc_extra_hilight", P_OFFSET (hex_irc_extra_hilight), TYPE_STR},
@@ -903,6 +907,8 @@ load_default_config(void)
 	prefs.hex_irc_cap_server_time = 1;
 	prefs.hex_irc_chathistory = 1;
 	prefs.hex_irc_history_events = 1;
+	prefs.hex_irc_answers_here = 1;
+	prefs.hex_irc_metadata = 1;
 	prefs.hex_irc_bouncer_sync = 1;
 	prefs.hex_irc_logging = 1;
 	prefs.hex_irc_who_join = 1; /* Can kick with inordinate amount of channels, required for some of our features though, TODO: add cap like away check? */

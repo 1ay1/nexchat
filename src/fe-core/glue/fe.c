@@ -28,6 +28,7 @@
 #include "../../common/servlist.h"
 #include "../../common/plugin.h"
 #include "../../common/batch.h"
+#include "../../common/metadata.h"
 #include "../../common/dcc.h"
 
 #include "bridge.h"
@@ -412,11 +413,32 @@ fe_typing_changed (session *sess)
 
 /* ── text ──────────────────────────────────────────────────────────── */
 
+/* what a bot says is marked after its name, as in the user list: "oscar
+   bot". On the screen only: logs and scrollback keep the line as it is.
+   NULL: not a bot's line (text_event_bot), or its name isn't on the left */
+static char *
+bot_marked (const char *text)
+{
+	const char *tab, *at = NULL, *p;
+	gsize n;
+
+	if (!text_event_bot || !(tab = strchr (text, '\t')))
+		return NULL;
+	n = strlen (text_event_bot);
+	for (p = text; n && p + n <= tab; p++)
+		if (!strncmp (p, text_event_bot, n))
+			at = p + n;
+	if (!at)
+		return NULL;
+	return g_strdup_printf ("%.*s\017\00314 bot\017%s", (int) (at - text), text, at);
+}
+
 void
 fe_print_text (struct session *sess, char *text, time_t stamp, gboolean no_activity)
 {
 	/* the core may print several lines in one call */
-	char *start = text, *nl;
+	char *marked = bot_marked (text);
+	char *start = marked ? marked : text, *nl;
 	/* what kind of line: a message, our own, an action, a notice, a
 	   highlight, or something that happened (bits, bridge.h NX_LINE_*) */
 	int kind = 0;
@@ -442,6 +464,7 @@ fe_print_text (struct session *sess, char *text, time_t stamp, gboolean no_activ
 	}
 	if (*start)
 		nx_ui_print ((nx_key) sess, start, stamp ? stamp : time (NULL), kind);
+	g_free (marked);
 
 	if (!no_activity)
 	{
@@ -467,7 +490,8 @@ fe_text_clear (struct session *sess, int lines)
 void
 fe_print_older (struct session *sess, char *text, time_t stamp)
 {
-	char *start = text, *nl;
+	char *marked = bot_marked (text);
+	char *start = marked ? marked : text, *nl;
 
 	while ((nl = strchr (start, '\n')))
 	{
@@ -478,6 +502,7 @@ fe_print_older (struct session *sess, char *text, time_t stamp)
 	}
 	if (*start)
 		nx_ui_print_older ((nx_key) sess, start, stamp);
+	g_free (marked);
 }
 
 void
@@ -569,8 +594,12 @@ users_resync (session *sess)
 	for (l = list; l; l = l->next)
 	{
 		struct User *u = l->data;
+		char *display = sess->server->metadata ? metadata_display (sess->server, u->nick) : NULL;
+
 		nx_ui_user_set ((nx_key) sess, u->nick, u->prefix[0],
-							 (u->away && prefs.hex_away_track ? NX_USER_AWAY : 0) | (u->bot ? NX_USER_BOT : 0), u->me, pos++);
+							 (u->away && prefs.hex_away_track ? NX_USER_AWAY : 0) | (u->bot ? NX_USER_BOT : 0), u->me, pos++,
+							 display ? display : "");
+		g_free (display);
 	}
 	g_list_free (list);
 	if (g_getenv ("NX_TUI_TRACE"))
@@ -1355,6 +1384,19 @@ nx_core_reply_send (nx_key buf, const char *msgid, const char *text)
 		g_free (copy);
 	}
 	ui_dirty ();
+}
+
+const char *
+nx_core_user_meta (nx_key buf, const char *nick, const char *key)
+{
+	static char *out;
+	session *sess = sess_of (buf);
+	const char *v = sess && sess->server && nick && key ? metadata_get (sess->server, nick, key) : NULL;
+
+	g_free (out);
+	/* someone else's text: no codes in a menu */
+	out = v ? strip_color (v, -1, STRIP_ALL) : g_strdup ("");
+	return out;
 }
 
 void

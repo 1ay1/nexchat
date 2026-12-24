@@ -46,6 +46,9 @@
 #include "url.h"
 #include "servlist.h"
 #include "batch.h"
+#include "label.h"
+#include "replay.h"
+#include "metadata.h"
 #include "chanopt.h"
 #include "bouncer.h"
 
@@ -487,6 +490,9 @@ process_numeric (session * sess, int n,
 	/* unless this setting is on */
 	if (prefs.hex_irc_whois_front)
 		whois_sess = serv->front_session;
+	/* or it was asked in a tab, and the server says this is the answer */
+	if (serv->label_sess)
+		whois_sess = serv->label_sess;
 
 	/* a bouncer turning the login down: shown in the Bouncer window */
 	if ((n == 464 || n == 904) && !serv->end_of_motd)
@@ -989,6 +995,53 @@ process_numeric (session * sess, int n,
 		/* ignored for now, SASL 3.2 is a better solution and we only do PLAIN atm */
 		break;
 
+	/* draft/metadata-2: <target> <key> <visibility> :<value> */
+	case 760:	/* RPL_WHOISKEYVALUE: in a /whois */
+		{
+			char *value = word_eol[7][0] == ':' ? word_eol[7] + 1 : word_eol[7];
+
+			metadata_store (serv, word[4], word[5], value);
+			if (!serv->skip_next_whois)
+			{
+				char *line = g_strdup_printf ("%s: %s", word[5], value);
+
+				EMIT_SIGNAL_TIMESTAMP (XP_TE_WHOIS_SPECIAL, whois_sess, word[4], line, word[2], NULL, 0,
+											  tags_data->timestamp);
+				g_free (line);
+			}
+		}
+		break;
+	case 761:	/* RPL_KEYVALUE: asked for, just set, or (Ergo) everyone's on joining */
+		{
+			const char *about = batch_metadata_count (serv, tags_data->batch);
+
+			metadata_answer (serv, word[4], word[5], word_eol[7][0] == ':' ? word_eol[7] + 1 : word_eol[7],
+								  tags_data->timestamp, about != NULL, about, !serv->p_cmp (word[3], serv->nick));
+		}
+		break;
+	case 766:	/* RPL_KEYNOTSET <target> <key> :key not set */
+		{
+			const char *about = batch_metadata_count (serv, tags_data->batch);
+
+			metadata_answer (serv, word[4], word[5], NULL, tags_data->timestamp, about != NULL, about,
+								  !serv->p_cmp (word[3], serv->nick));
+		}
+		break;
+	case 770:	/* RPL_METADATASUBOK <key>...: what we'll hear about */
+		{
+			int n = 0;
+
+			while (4 + n < PDIWORDS && word[4 + n][0])
+				n++;
+			metadata_subscribed (serv, n);
+		}
+		break;
+	case 771:	/* RPL_METADATAUNSUBOK */
+		break;
+	case 774:	/* RPL_METADATASYNCLATER <target> [<seconds>]: too much to send now */
+		metadata_sync_later (serv, word[4], atoi (word[5]));
+		break;
+
 	default:
 
 		if (serv->inside_whois && word[4][0])
@@ -1004,17 +1057,20 @@ process_numeric (session * sess, int n,
 	def:
 		{
 			session *sess;
+			/* where the server's tab is also a channel's, text for it isn't
+			   moved to the tab that asked (label_redirect): this is */
+			session *deflt = serv->label_sess ? serv->label_sess : serv->server_session;
 		
 			if (is_channel (serv, word[4]))
 			{
 				sess = find_channel (serv, word[4]);
 				if (!sess)
-					sess = serv->server_session;
+					sess = deflt;
 			}
 			else if ((sess=find_dialog (serv,word[4]))) /* user with an open dialog */
 				;
 			else
-				sess=serv->server_session;
+				sess=deflt;
 			
 			EMIT_SIGNAL_TIMESTAMP (XP_TE_SERVTEXT, sess, text, word[1], word[2],
 										  NULL, 0, tags_data->timestamp);
@@ -1054,6 +1110,10 @@ history_event (server *serv, char *type, char *nick, char *ip, char *word[], cha
 	   (which nobody of back then has) */
 	if (coming && (chanopt_is_set (prefs.hex_irc_conf_mode, sess->text_hidejoinpart) || prefs.hex_irc_smart_filter))
 		shown = FALSE;
+	/* our own coming and going: we know (a server with milliseconds sends
+	   the join that got us this history as its last line) */
+	if (coming && !serv->p_cmp (nick, serv->nick))
+		shown = FALSE;
 	/* or none of it wanted: only what was said */
 	if (!prefs.hex_irc_history_events)
 		shown = FALSE;
@@ -1061,11 +1121,41 @@ history_event (server *serv, char *type, char *nick, char *ip, char *word[], cha
 	if (!shown)
 		return TRUE;
 
-	/* a run of them as one line, where the frontend does that (below what's
-	   shown: a line that goes on top has no run to join) */
-	if (coming && prefs.hex_irc_group_joinpart && sess->type == SESS_CHANNEL && !serv->line_is_older &&
-		 fe_print_joinpart (sess, !strcmp (type, "JOIN") ? 0 : !strcmp (type, "QUIT") ? 2 : 1, nick, when))
-		return TRUE;
+	/* a run of them as one line: below what's shown the frontend grows it;
+	   in a page that goes on top it's put together here (replay.c) */
+	if (coming && prefs.hex_irc_group_joinpart && sess->type == SESS_CHANNEL)
+	{
+		int kind = !strcmp (type, "JOIN") ? 0 : !strcmp (type, "QUIT") ? 2 : 1;
+
+		if (!serv->line_is_older)
+		{
+			if (fe_print_joinpart (sess, kind, nick, when))
+				return TRUE;
+		}
+		else if (kind == 0)
+		{
+			char *chan = word[3][0] == ':' ? word[3] + 1 : word[3];
+
+			replay_older_coming (sess, kind, nick, XP_TE_JOIN, nick, chan, ip,
+										word[4][0] && strcmp (word[4], "*") ? word[4] : NULL, when);
+			return TRUE;
+		}
+		else if (kind == 1)
+		{
+			char *chan = word[3][0] == ':' ? word[3] + 1 : word[3];
+
+			text = word_eol[4][0] == ':' ? word_eol[4] + 1 : word_eol[4];
+			replay_older_coming (sess, kind, nick, *text ? XP_TE_PARTREASON : XP_TE_PART, nick, ip, chan,
+										*text ? text : NULL, when);
+			return TRUE;
+		}
+		else
+		{
+			text = word_eol[3][0] == ':' ? word_eol[3] + 1 : word_eol[3];
+			replay_older_coming (sess, kind, nick, XP_TE_QUIT, nick, text, ip, NULL, when);
+			return TRUE;
+		}
+	}
 
 	if (!strcmp (type, "JOIN"))
 	{
@@ -1148,6 +1238,18 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 	/* joins, modes and the like replayed with the history: said, nothing more */
 	if (serv->line_is_history && history_event (serv, type, nick, ip, word, word_eol, tags_data))
 		return;
+
+	/* labeled-response: the command was taken and has nothing to say */
+	if (!strcmp (type, "ACK"))
+		return;
+
+	/* draft/metadata-2: <target> <key> <visibility> :<value>, on joining and
+	   whenever someone changes theirs */
+	if (!strcmp (type, "METADATA"))
+	{
+		metadata_store (serv, word[3], word[4], word_eol[6][0] == ':' ? word_eol[6] + 1 : word_eol[6]);
+		return;
+	}
 
 	/** Update the account for this message's source. */
 	if (serv->have_account_tag)
@@ -1272,6 +1374,10 @@ process_named_msg (session *sess, char *type, char *word[], char *word_eol[],
 			   was waiting for it stops waiting */
 			if (!g_ascii_strcasecmp (word[3], "CHATHISTORY"))
 				chathistory_failed (serv, word[6][0] && word[6][0] != ':' ? word[6] : NULL);
+			/* a key we subscribe to on connecting that this server doesn't have */
+			if (!g_ascii_strcasecmp (word[3], "METADATA") &&
+				 metadata_fail_quiet (serv, word[4], !g_ascii_strcasecmp (word[4], "KEY_NO_PERMISSION") ? word[6] : word[5]))
+				return;
 			/* /delete refused: in the window it was for */
 			if (!g_ascii_strcasecmp (word[3], "REDACT"))
 			{
@@ -1948,6 +2054,12 @@ handle_message_tags (server *serv, const char *tags_str,
 
 		if (!strcmp (key, "bot") || !strcmp (key, "draft/bot"))
 			tags_data->bot = TRUE;
+
+		if (value && *value && !strcmp (key, "label"))
+		{
+			g_free (tags_data->label);
+			tags_data->label = g_strdup (value);
+		}
 	}
 	
 	g_strfreev (tags);
@@ -1964,10 +2076,12 @@ irc_inline (server *serv, char *buf, int len)
 	char *pdibuf;
 	message_tags_data tags_data = MESSAGE_TAGS_DATA_INIT;
 	char *tags = NULL;
+	session *asker_was = serv->label_sess;
 
 	pdibuf = g_malloc (len + 1);
 
 	sess = serv->front_session;
+	serv->label_sess = NULL;
 
 	/* Python relies on this */
 	word[PDIWORDS] = NULL;
@@ -1986,6 +2100,17 @@ irc_inline (server *serv, char *buf, int len)
 		buf = sep + 1;
 
 		handle_message_tags(serv, tags, &tags_data);
+	}
+
+	/* the answer to a command typed in a tab (labeled-response): its one
+	   line, or a line of its batch. What would go to the server's tab goes
+	   to that one */
+	if (serv->have_labels)
+	{
+		serv->label_sess = tags_data.label ? label_take (serv, tags_data.label)
+													  : batch_asker (serv, tags_data.batch);
+		if (serv->label_sess)
+			sess = serv->label_sess;
 	}
 
 	/* a search result from the bouncer: printed in the search window only */
@@ -2058,6 +2183,7 @@ irc_inline (server *serv, char *buf, int len)
 	}
 
 xit:
+	serv->label_sess = asker_was;
 	serv->line_is_history = FALSE;
 	serv->line_is_older = FALSE;
 	batch_note_tags (NULL);
@@ -2076,6 +2202,7 @@ message_tags_data_free (message_tags_data *tags_data)
 	g_clear_pointer (&tags_data->react, g_free);
 	g_clear_pointer (&tags_data->unreact, g_free);
 	g_clear_pointer (&tags_data->context, g_free);
+	g_clear_pointer (&tags_data->label, g_free);
 }
 
 void

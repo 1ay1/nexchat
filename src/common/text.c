@@ -43,6 +43,8 @@
 #include "hexchatc.h"
 #include "text.h"
 #include "userlist.h"
+#include "label.h"
+#include "replay.h"
 #include "typedef.h"
 #ifdef WIN32
 #include <windows.h>
@@ -64,6 +66,8 @@ struct pevt_stage1
 /* the text event being printed (XP_TE_*), -1 for anything else: a
    frontend may style what people said apart from what happened */
 int text_event_now = -1;
+/* ...and it's what a bot said: its nick (NULL: it isn't) */
+const char *text_event_bot;
 
 static void mkdir_p (char *filename);
 static char *log_create_filename (char *channame);
@@ -330,6 +334,8 @@ scrollback_load (session *sess)
 					}
 
 					fe_print_text (sess, text, stamp, TRUE);
+					/* what the server's history may bring again */
+					replay_note (sess, text, stamp);
 
 					if (prefs.hex_text_stripcolor_replay)
 					{
@@ -882,6 +888,7 @@ PrintTextTimeStamp (session *sess, char *text, time_t timestamp)
 			return;
 		sess = (session *) sess_list->data;
 	}
+	sess = label_redirect (sess);
 
 	/* make sure it's valid utf8 */
 	if (text[0] == '\0')
@@ -903,11 +910,16 @@ PrintTextTimeStamp (session *sess, char *text, time_t timestamp)
 	/* older than anything shown (CHATHISTORY BEFORE): above the rest */
 	if (sess->server && sess->server->line_is_older)
 	{
+		/* the joins and parts before it, as one line */
+		replay_older_flush ();
 		sess->history_older_shown++;
 		fe_print_older (sess, text, timestamp);
 	}
 	else
+	{
+		replay_note (sess, text, timestamp);
 		fe_print_text (sess, text, timestamp, FALSE);
+	}
 	g_free (text);
 }
 
@@ -2120,10 +2132,15 @@ text_emit (int index, session *sess, char *a, char *b, char *c, char *d,
 {
 	char *word[PDIWORDS];
 	int i;
-	tab_state_flags current_state = sess->tab_state;
-	tab_state_flags plugin_state = sess->last_tab_state;
-	unsigned int stripcolor_args = (chanopt_is_set (prefs.hex_text_stripcolor_msg, sess->text_strip) ? 0xFFFFFFFF : 0);
+	tab_state_flags current_state, plugin_state;
+	unsigned int stripcolor_args;
 	char tbuf[NICKLEN + 4];
+
+	/* the answer to a command typed in a tab: there, not in the server's */
+	sess = label_redirect (sess);
+	current_state = sess->tab_state;
+	plugin_state = sess->last_tab_state;
+	stripcolor_args = (chanopt_is_set (prefs.hex_text_stripcolor_msg, sess->text_strip) ? 0xFFFFFFFF : 0);
 
 	if (a != NULL && prefs.hex_text_color_nicks && (index == XP_TE_CHANACTION || index == XP_TE_CHANMSG))
 	{

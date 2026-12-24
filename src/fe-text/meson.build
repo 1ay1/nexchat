@@ -76,6 +76,24 @@ test('modern', find_program('sh'),
 # history with joins, modes and reactions in it; "@#chan"
 test('playback', find_program('sh'),
   args: [files('../../tests/playback.sh'), hexchat_text],
+  timeout: 120,
+)
+
+# labeled-response: a command's answer in the tab it was typed in
+test('answers', find_program('sh'),
+  args: [files('../../tests/answers.sh'), hexchat_text],
+  timeout: 90,
+)
+
+# draft/metadata-2: display names, avatars, /metadata
+test('metadata', find_program('sh'),
+  args: [files('../../tests/metadata.sh'), hexchat_text],
+  timeout: 60,
+)
+
+# the same against Ergo itself (skipped where it isn't fetched)
+test('ergo-live', find_program('sh'),
+  args: [files('../../tests/ergo-live.sh'), hexchat_text],
   timeout: 90,
 )
 

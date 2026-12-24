@@ -80,6 +80,10 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 | `irc_logmask` | Log file name. `%n` network, `%c` channel, `%s` server. | `%n/%c.log` |
 | `irc_chathistory` | Asks the server for what you missed when you join, where it can. | on |
 | `irc_history_events` | Shows who joined and left, topics and modes in that history, where the server sends them. | on |
+| `irc_answers_here` | Shows a command's answer in the tab it was typed in, where the server can tell which answer is whose. Off: in the server's tab, as HexChat. | on |
+| `irc_metadata` | Shows the display names, pronouns, statuses and avatars people set, on servers that keep them. | on |
+| `irc_display_name` | Your display name, set when you connect to a server that keeps one. | empty |
+| `irc_avatar` | A link to your picture, set the same way. | empty |
 | `net_auto_reconnect` | Reconnects when the connection drops. | on |
 | `net_reconnect_delay` | Seconds to wait before reconnecting. | 10 |
 | `irc_join_delay` | Seconds to wait for your login before joining your channels. | 5 |

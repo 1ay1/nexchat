@@ -597,10 +597,11 @@ void nx_ui_input_set_cursor(nx_key k, int delta, int pos) {
 
 // ── the user list ───────────────────────────────────────────────────────
 void nx_ui_users_clear(nx_key k) { if (Buffer* b = state().buf(k)) { b->users.clear(); b->users_rev = ++state().users_rev; b->total = b->ops = 0; state().stale = true; } }
-void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int, int pos) {
+void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int, int pos, const char* display) {
     Buffer* b = state().buf(k);
     if (b == nullptr) return;
-    User u{.nick = nick ? nick : "", .prefix = prefix_of(prefix), .away = (flags & NX_USER_AWAY) != 0, .host = {}, .bot = (flags & NX_USER_BOT) != 0};
+    User u{.nick = nick ? nick : "", .prefix = prefix_of(prefix), .away = (flags & NX_USER_AWAY) != 0, .host = {}, .bot = (flags & NX_USER_BOT) != 0,
+           .display = display ? display : ""};
     if (pos >= 0 && static_cast<std::size_t>(pos) <= b->users.size()) b->users.insert(b->users.begin() + pos, std::move(u));
     else b->users.push_back(std::move(u));
     b->users_rev = ++state().users_rev;

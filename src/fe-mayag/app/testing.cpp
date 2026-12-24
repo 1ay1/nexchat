@@ -552,6 +552,22 @@ int self_test(mayag::AppConfig cfg) {
                 const std::size_t had = chat.lines.size();
                 nx_core_command(s.cur, "recv @bot :oscar!o@h PRIVMSG #nexchat :beep, build 42 passed");
                 ok(until([&] { return bots() == "oscar "; }), "a sender with the bot tag is marked a bot in the user list");
+                {
+                    app.tick();
+                    const int beep = at_line("beep, build 42 passed");
+                    const ChatLine* l = beep >= 0 ? &chat.lines[static_cast<std::size_t>(beep)] : nullptr;
+                    ok(l != nullptr && l->who == "oscar" && strip_irc(split_tab(l->text).left).ends_with("oscar bot"),
+                       "and next to what it says: \"oscar bot\", still oscar's line");
+                }
+                // the name someone gave themselves follows their nick in the list (draft/metadata-2)
+                {
+                    const auto shown = [&] { for (const User& u : s.win.sess.users) if (u.nick == "bob") return u.display; return std::string{"?"}; };
+                    nx_core_command(s.cur, "recv :fake METADATA bob display-name * :\x02" "Bob\x02 the Builder");
+                    ok(until([&] { return shown() == "Bob the Builder"; }), "a display name is in the user list, without its codes");
+                    ok(std::string_view{nx_core_user_meta(s.cur, "BOB", "display-name")} == "Bob the Builder", "and known under the nick in any case");
+                    nx_core_command(s.cur, "recv :fake METADATA bob display-name * :");
+                    ok(until([&] { return shown().empty(); }), "taken back, it's gone");
+                }
                 // its flag in WHO says so too, where the server names one (BOT=B)
                 nx_core_command(s.cur, "recv :fake 005 tester BOT=B :are supported by this server");
                 nx_core_command(s.cur, "recv :fake 352 tester #nexchat j h fake judy HB :0 Judy");
@@ -588,13 +604,26 @@ int self_test(mayag::AppConfig cfg) {
                 Buffer& b = *s.front();
                 const bool asked_older = nx_core_history_older(s.cur, 1000) != 0;
                 nx_core_command(s.cur, "recv :srv BATCH +od chathistory #nexchat");
+                nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:00:10.000Z :walker!w@h JOIN #nexchat");
+                nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:00:20.000Z :runner!r@h JOIN #nexchat");
+                nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:00:30.000Z :sitter!s@h PART #nexchat :off");
                 nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:01:00.000Z;msgid=od1 :ghost!g@h PRIVMSG #nexchat :older and liked");
                 nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:02:00.000Z;+draft/react=\xF0\x9F\x8E\x89;+draft/reply=od1 :bob!b@h TAGMSG #nexchat");
+                nx_core_command(s.cur, "recv @batch=od;time=2001-01-03T10:03:00.000Z :loner!l@h JOIN #nexchat");
                 nx_core_command(s.cur, "recv :srv BATCH -od");
                 app.tick();
                 const int liked = at_line("older and liked");
                 ok(asked_older && liked >= 0 && liked < 3 && chat.lines[static_cast<std::size_t>(liked)].text.ends_with("\xF0\x9F\x8E\x89 bob\x0f"),
                    "a reaction to a line of an older page is on it once the page is in");
+                {
+                    const int run = at_line("walker, runner joined");
+                    ok(run >= 0 && run < liked && strip_irc(chat.lines[static_cast<std::size_t>(run)].text).find("sitter left") != std::string::npos
+                       && !has_line("walker (") && !has_line("runner ("),
+                       "joins and parts one after another in an older page are one line there too");
+                    const int alone = at_line("loner");
+                    ok(alone > liked && strip_irc(chat.lines[static_cast<std::size_t>(alone)].text).find("has joined") != std::string::npos,
+                       "and one alone is said in full, in its place");
+                }
                 if (chat.lines.size() > had) nx_ui_clear(s.cur, static_cast<int>(chat.lines.size() - had));
 
                 // the server says no: nothing is waited for

@@ -28,6 +28,7 @@ struct UserEntry {
     bool        away = false;
     bool        me = false;
     bool        bot = false;     // it says it's a bot
+    std::string display{};       // the name they set for themselves ("": none)
 };
 
 class UserList {

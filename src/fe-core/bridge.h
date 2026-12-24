@@ -134,7 +134,11 @@ int  nx_core_url_is_image (const char *url);
 #define NX_USER_AWAY 1
 #define NX_USER_BOT  2   /* it says it's a bot (IRCv3 bot mode) */
 void nx_ui_users_clear (nx_key buf);
-void nx_ui_user_set (nx_key buf, const char *nick, char prefix, int state, int me, int pos);
+/* display: the name they set for themselves (draft/metadata-2), "" none */
+void nx_ui_user_set (nx_key buf, const char *nick, char prefix, int state, int me, int pos, const char *display);
+/* what the server keeps about nick under key ("avatar", "pronouns",
+   "status", "homepage", "display-name"), or "" (valid until the next call) */
+const char *nx_core_user_meta (nx_key buf, const char *nick, const char *key);
 void nx_ui_user_remove (nx_key buf, const char *nick);
 void nx_ui_users_count (nx_key buf, int total, int ops);
 

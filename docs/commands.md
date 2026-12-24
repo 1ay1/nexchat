@@ -106,6 +106,9 @@ you say otherwise.
 | `/register <password> [<email>]` | Makes the nick you have now your account on this network, and saves the login. See [IRCv3](ircv3.md#registering-an-account) |
 | `/verify <code>` | Finishes `/register` with the code the network sent you |
 | `/setname <real name>` | Changes the real name others see in `/whois`, on servers that allow it without reconnecting |
+| `/displayname <name>` | Sets the name shown next to your nick, on servers that keep one. See [IRCv3](ircv3.md#display-names-statuses-and-avatars) |
+| `/avatar <link>` | Sets the picture others can open for you, on the same servers |
+| `/metadata [<nick or #channel>] [set <key> <text>, unset <key>, get <key>, clear]` | Shows or changes what the server keeps about you, someone or a channel |
 | `/ghost <nick> [password]` | Asks NickServ to remove an old connection that holds your nick |
 | `/lagcheck` | Measures the lag (the delay between you and the server) now |
 | `/flushq` | Empties this server's queue of lines waiting to be sent |

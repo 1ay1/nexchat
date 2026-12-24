@@ -20,11 +20,11 @@ This file is what's left to do. What's been done, and how, is in the git history
 
 What the protocol has and nexchat doesn't use yet ([docs/ircv3.md](docs/ircv3.md) is what it does):
 
-- [ ] `labeled-response`: an answer shown in the tab that asked.
-- [ ] `draft/metadata-2`: avatars and display names.
-- [ ] Bots are marked in the user list, not next to what they say.
-- [ ] Joins and parts in history are one line each, also where live ones are grouped, when they come on top (scrolling up).
-- [ ] History asked by time (`MSGREFTYPES=timestamp`) is to the second: a page that ends inside a busy second repeats that second's lines.
+- [ ] Avatars as pictures in the window (`draft/metadata-2`): a nick's menu opens the link in the browser; the terminal draws it. The window has no pictures from the network yet, link previews included (`nx_core_image_fetch` is there).
+- [ ] A bot's `/me` is not marked: its name is in the text, not in the nick column.
+- [ ] History lines already shown are told by their id, or by time and text within the second asked from. After a restart there are no ids: a line the server changed in between would be shown twice.
+- [ ] `draft/metadata-2`: nothing is set before the connection is registered (`before-connect`); a channel's display name and avatar are only in `/metadata #channel`; when many people join within seconds, only the first four are asked about.
+- [ ] A channel joined for the first time shows who came and went before (where the server replays that), also when nothing was said.
 
 ## Releases
 

@@ -58,13 +58,15 @@ struct ChatLine {
 };
 
 /// The nick a line's left side is about: "alice", "@alice", "<alice>" and
-/// "-alice-" are alice; "*" and "-->" are nobody.
+/// "-alice-" are alice ("oscar bot", a bot's line, is oscar); "*" and "-->"
+/// are nobody.
 [[nodiscard]] inline std::string left_nick(std::string_view left) {
     const auto trim = [&](std::string_view of) {
         while (!left.empty() && of.find(left.front()) != std::string_view::npos) left.remove_prefix(1);
         while (!left.empty() && of.find(left.back()) != std::string_view::npos) left.remove_suffix(1);
     };
     trim(" <>");
+    if (left.ends_with(" bot")) { left.remove_suffix(4); trim(" <>"); }
     if (left.size() > 2 && left.front() == '-' && left.back() == '-') { left.remove_prefix(1); left.remove_suffix(1); }
     if (left.size() > 1 && std::string_view{"~&@%+"}.find(left.front()) != std::string_view::npos) left.remove_prefix(1);
     const auto nick_char = [](unsigned char c) {

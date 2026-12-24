@@ -8,6 +8,7 @@
   * highlights and private messages become OSC 9 notifications
   * replies: Alt-R / /reply pick a message, the bar on the input, Enter
     sends it with +draft/reply
+  * reactions; a bot's messages marked; a display name in the user list
   * Alt+Enter: a message of several lines; Alt-J: to the marker line
 
     tui-hooks.py NEXCHAT_TUI
@@ -181,6 +182,19 @@ def main():
         sent = open(log).read()
         check(re.search("@\\+draft/react=\U0001F44D;\\+draft/reply=\\S+ TAGMSG #demo", sent) is not None and "React with" not in t.text(),
               "Enter on an emoji puts it there")
+
+        # a bot says so next to what it says, and its line is still its own
+        run("/recv @bot;msgid=b1 :erin!e@example.org PRIVMSG #demo :beep, build 42 passed")
+        check(t.wait_for("beep, build 42 passed", 3) and re.search(r"erin bot\b.*beep, build 42 passed", t.text()) is not None,
+              "a bot's message has \"bot\" after its name")
+        run("/recv @+draft/react=+1;+draft/reply=b1 :alice!a@example.org TAGMSG #demo")
+        check(t.wait_for("build 42 passed   +1 alice", 3), "and a reaction still finds it")
+        # the name someone gave themselves follows the nick in the user list (draft/metadata-2)
+        run("/recv :fake METADATA carol display-name * :Caz")
+        check(t.wait_for("carol Caz", 3), "a display name follows the nick in the user list")
+        run("/recv :fake METADATA carol display-name * :")
+        t.pump(0.5)
+        check("carol Caz" not in t.text(), "and goes when it's taken back")
 
         # several lines in one message (gui_multiline): Alt+Enter, shown ↵
         t.type("line one", 0.2)

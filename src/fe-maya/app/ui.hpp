@@ -108,7 +108,7 @@ enum Action : int {
     // context menus
     A_NickPopupBase = 1000,      // + popup_list index
     A_PluginMenuBase = 100000,   // + /MENU item index
-    A_NickQuery = 900, A_NickWhois, A_NickCopy, A_NickInsert, A_NickUnignore, A_NickReply,
+    A_NickQuery = 900, A_NickWhois, A_NickCopy, A_NickInsert, A_NickUnignore, A_NickReply, A_NickAvatar,
     A_UrlOpen = 950, A_UrlCopy, A_UrlPreview,
     A_ChanJoin = 960, A_ChanCopy,
     A_TreeClose = 970, A_TreeFocus, A_TreeCollapse, A_TreeDisconnect, A_TreeReconnect,

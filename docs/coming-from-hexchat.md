@@ -60,6 +60,10 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 - **Dialogs**: Preferences, the Network List and the others are windows of
   their own. In a tiling window manager they float above the main window.
   More about all of this: [Linux and BSD](linux.md).
+- **Where answers go**: on servers that can tell which answer is whose, what
+  comes back from `/whois`, `/who` or a failed command is shown in the tab you
+  typed it in, not in the server's tab. Preferences > Chatting > Advanced has
+  the switch (`irc_answers_here`). Elsewhere it is as in HexChat.
 - **No window of its own** for each tab yet.
 - **Screen readers** can't read the window yet. The
   terminal UI (`nexchat --tui`) works with your terminal's.
@@ -120,6 +124,9 @@ are off until you turn them on.
   whoever wrote to you while you were away gets a tab with what they said.
 - **Accounts**: `/register <password> [email]` makes your nick an account
   and saves the login.
+- **Display names and avatars**: on servers that keep them, the name someone
+  gave themselves follows their nick in the user list, and a nick's menu has
+  their pronouns, status and avatar. `/displayname` and `/avatar` set yours.
 - **Off until you turn them on**: who's typing, letting others see you type,
   showing what replies answer (`/reply`), and messages of several lines
   (Shift+Enter).

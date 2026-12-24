@@ -116,7 +116,26 @@ Cmd App::right_click(const msg::Click& c) {
 std::vector<MenuEntry> App::nick_popup() {
     using E = MenuEntry;
     E head{E::item, w().popup_text, {}, false, false};
-    std::vector<E> top{head, E::sep()};
+    std::vector<E> top{head};
+    // what they say about themselves (draft/metadata-2): a name, pronouns, a status
+    const auto meta = [&](const char* key) {
+        std::string v = nx_core_user_meta(state().cur, w().popup_text.c_str(), key);
+        if (v.size() > 60) {
+            std::size_t n = 57;     // not inside a character
+            while (n > 0 && (static_cast<unsigned char>(v[n]) & 0xC0) == 0x80) --n;
+            v.resize(n);
+            v += "\u2026";
+        }
+        return v;
+    };
+    std::string about = meta("display-name");
+    if (const std::string p = meta("pronouns"); !p.empty()) about += (about.empty() ? "" : " ") + ("(" + p + ")");
+    if (!about.empty()) top.push_back(E{E::item, about, {}, false, false});
+    if (const std::string st = meta("status"); !st.empty()) top.push_back(E{E::item, st, {}, false, false});
+    // their picture: in the browser, and only when asked
+    if (std::string_view{nx_core_user_meta(state().cur, w().popup_text.c_str(), "avatar")}.starts_with("http"))
+        top.push_back(E{E::item, "Open Avatar"});
+    top.push_back(E::sep());
     for (E& e : conf_menu(NX_LIST_POPUP)) top.push_back(std::move(e));
     return top;
 }
@@ -209,7 +228,10 @@ Cmd App::popup_action(const MenuEntry& e) {
     InputState& in = s.win.sess.input;
     const std::string l = mnemonic_strip(e.label);
     switch (w().popup_for) {
-        case Windows::nick: if (!e.cmd.empty()) nx_core_nick_command(s.cur, e.cmd.c_str(), w().popup_text.c_str()); return {};
+        case Windows::nick:
+            if (!e.cmd.empty()) nx_core_nick_command(s.cur, e.cmd.c_str(), w().popup_text.c_str());
+            else if (l == "Open Avatar") nx_core_open_url(nx_core_user_meta(s.cur, w().popup_text.c_str(), "avatar"));
+            return {};
         case Windows::link:
             if (l == "Copy Selected Link") return Cmd{WriteClipboard{w().popup_text}};
             nx_core_open_url(w().popup_text.c_str());

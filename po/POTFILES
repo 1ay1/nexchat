@@ -14,6 +14,7 @@ src/common/dcc.c
 src/common/hexchat.c
 src/common/ignore.c
 src/common/inbound.c
+src/common/metadata.c
 src/common/mybouncer.c
 src/common/notify.c
 src/common/outbound.c

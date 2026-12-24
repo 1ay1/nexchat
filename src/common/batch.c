@@ -22,6 +22,8 @@
 #include "fe.h"
 #include "modes.h"
 #include "batch.h"
+#include "replay.h"
+#include "metadata.h"
 #include "util.h"
 #include "bouncer.h"
 
@@ -41,6 +43,8 @@ typedef struct
 	int shown;			/* ...of them printed */
 	time_t oldest;		/* the earliest of them */
 	gboolean marked;	/* "While you were away" is above this batch's lines */
+	session *asker;	/* the tab whose command this answers (labeled-response) */
+	int repeats;		/* history: lines of it that were here already (not shown again) */
 } irc_batch;
 
 /* tags of the line being handled (irc_inline), for a BATCH + line */
@@ -195,6 +199,8 @@ batch_line (server *serv, const char *ref, const char *type, const char *param1,
 		b->type = g_strdup (type);
 		b->params = g_strdup (params[0] ? params : "");
 		b->nicks = g_hash_table_new_full (NULL, NULL, NULL, gstring_free);
+		/* its start carried our label, or it's inside a batch that did */
+		b->asker = serv->label_sess;
 		g_hash_table_replace (batches (serv), g_strdup (ref + 1), b);
 		if (!g_ascii_strcasecmp (b->type, "chathistory") || is_playback_type (b->type))
 		{
@@ -225,6 +231,8 @@ batch_line (server *serv, const char *ref, const char *type, const char *param1,
 			{
 				session *s = b->older;
 
+				/* joins and parts at its end, still waiting to be one line */
+				replay_older_flush ();
 				if (!is_session (s))
 					;
 				else if (!s->history_older_shown && b->events > 0 && b->oldest > 0 &&
@@ -246,6 +254,16 @@ batch_line (server *serv, const char *ref, const char *type, const char *param1,
 				chathistory_end (serv, b->params, b);
 			else if (!g_ascii_strcasecmp (b->type, "soju.im/search"))
 				bouncer_search_batch (serv, ref + 1, FALSE);
+			else if (!g_ascii_strcasecmp (b->type, "metadata"))
+			{
+				/* whose it was: the first parameter */
+				char *target = g_strdup (b->params);
+
+				if (strchr (target, ' '))
+					*strchr (target, ' ') = 0;
+				metadata_batch_end (serv, b->asker, target, b->lines);
+				g_free (target);
+			}
 			else if (is_multiline_type (b->type))
 			{
 				/* out of the table first: the replay goes through irc_inline */
@@ -257,6 +275,35 @@ batch_line (server *serv, const char *ref, const char *type, const char *param1,
 			g_hash_table_remove (batches (serv), ref + 1);
 		}
 	}
+}
+
+/* an answer came in the `metadata` batch id (a key's value, or that it has
+   none): counted. Returns the batch's parameters (whose it's about, first),
+   NULL if id isn't such a batch */
+const char *
+batch_metadata_count (server *serv, const char *id)
+{
+	irc_batch *b;
+
+	if (!id || !serv->batches)
+		return NULL;
+	b = g_hash_table_lookup (serv->batches, id);
+	if (!b || g_ascii_strcasecmp (b->type, "metadata"))
+		return NULL;
+	b->lines++;
+	return b->params;
+}
+
+/* the tab whose command the batch with this id answers (labeled-response) */
+session *
+batch_asker (server *serv, const char *id)
+{
+	irc_batch *b;
+
+	if (!id || !serv->batches)
+		return NULL;
+	b = g_hash_table_lookup (serv->batches, id);
+	return b && b->asker && is_session (b->asker) ? b->asker : NULL;
 }
 
 /* the line with this batch id is history (a chathistory batch, or a batch
@@ -332,6 +379,23 @@ batch_history_count (server *serv, const char *id, session *sess, const char *ms
 					  msgid && strlen (msgid) < sizeof sess->history_page_last ? msgid : "",
 					  sizeof sess->history_page_last);
 	history_mark (b, sess);
+}
+
+/* a message of a history batch that is shown in sess already (replay_have):
+   not shown again, but it's a line of the page, and the next page starts
+   after it */
+void
+batch_history_repeat (server *serv, const char *id, session *sess, const char *msgid)
+{
+	irc_batch *b = history_batch (serv, id);
+
+	if (!b || !sess)
+		return;
+	b->repeats++;
+	if (!b->older && sess->history_paging)
+		g_strlcpy (sess->history_page_last,
+					  msgid && strlen (msgid) < sizeof sess->history_page_last ? msgid : "",
+					  sizeof sess->history_page_last);
 }
 
 /* the window a history batch is for */
@@ -471,12 +535,18 @@ static void
 history_after (session *sess, time_t from)
 {
 	server *serv = sess->server;
+	static unsigned int serial;
 
 	sess->history_page_from = from;
 	sess->history_pages++;
+	/* which page a line came with (replay_have) */
+	if (!++serial)
+		serial = 1;
+	sess->history_page_serial = serial;
 	/* right after the last line we have: by its msgid, exact; a timestamp
-	   in whole seconds would repeat the lines of that second (a server
-	   that only takes timestamps gets one: MSGREFTYPES) */
+	   is in whole seconds, so the lines of that second come again and are
+	   left out (replay_have). A server that only takes timestamps gets one
+	   (MSGREFTYPES) */
 	if (sess->history_page_last[0] && !serv->msgref_no_msgid)
 	{
 		tcp_sendf (serv, "CHATHISTORY AFTER %s msgid=%s %d\r\n", sess->channel,
@@ -737,7 +807,7 @@ chathistory_end (server *serv, const char *target, irc_batch *b)
 	{
 		sess->history_caught += MAX (lines, 0);
 		sess->history_events_shown += shown;
-		if (lines + b->events >= history_page (serv) && sess->history_pages < HISTORY_PAGES_MAX &&
+		if (lines + b->events + b->repeats >= history_page (serv) && sess->history_pages < HISTORY_PAGES_MAX &&
 			 ((sess->history_page_last[0] && !serv->msgref_no_msgid) ||
 			  sess->history_until > sess->history_page_from))
 		{
@@ -1450,4 +1520,5 @@ reply_free (session *sess)
 	}
 	if (stores)
 		g_hash_table_remove (stores, sess);
+	replay_forget (sess);
 }

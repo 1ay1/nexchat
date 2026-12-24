@@ -22,6 +22,7 @@ struct User {
     bool away = false;
     std::string host;
     bool bot = false;         ///< it says it's a bot
+    std::string display{};    ///< the name they set for themselves ("": none)
 };
 
 /// The "%d ops, %d total" box above the list.
@@ -60,10 +61,17 @@ struct User {
         else if (L.prefs.ulist_icons) cells.push_back((node(ulist_icon(usr.prefix)) | margin(0, 8, 0, 2)).build());
         else if (usr.prefix != Prefix::none) nick = std::string(1, prefix_char(usr.prefix)) + nick;
         const bool hosts = L.prefs.ulist_hosts && !usr.host.empty();
+        // the name they gave themselves follows the nick, quieter (the host
+        // column, where it's shown, is the detail instead)
+        const bool named = !hosts && !usr.display.empty();
         Node nk = (text_owned(nick) | font(L.list_font()) | monospace | fg(ink) | clip_text).build();
         if (hosts) nk.style().layout.width = px(nick_w);
+        else if (named) nk.style().layout.shrink = 0;      // the name after it gives way first
         else { nk.style().layout.grow = 1; nk.style().layout.shrink = 1; nk.style().layout.min_width = px(0); }
         cells.push_back(std::move(nk));
+        if (named)
+            cells.push_back((text_owned(usr.display) | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.55f))
+                             | clip_text | grow(1, 1) | min_size(0, 0) | margin(0, 0, 0, 8)).build());
         // a bot says so: quietly, at the end of its row
         if (usr.bot)
             cells.push_back((text_owned("bot") | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.5f))

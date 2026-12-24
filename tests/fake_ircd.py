@@ -37,6 +37,14 @@ p.add_argument("--after-lines", type=int, default=0,
                     " limit asked for) at a time, each with a msgid")
 p.add_argument("--after-events", action="store_true",
                help="every other one of them isn't a message: someone joining (draft/event-playback)")
+p.add_argument("--after-inclusive", action="store_true",
+               help="CHATHISTORY AFTER a timestamp sends the lines of that second again (a server"
+                    " that keeps milliseconds, asked in whole seconds)")
+p.add_argument("--no-msgid", action="store_true",
+               help="the missed lines carry no msgid")
+p.add_argument("--metadata-own-keys", action="store_true",
+               help="draft/metadata-2 with keys of the server's own only (soju): a METADATA SUB"
+                    " of any other key is refused, one FAIL a key")
 a = p.parse_args()
 
 DEMO_USERS = ["~founder", "&admin", "@alice", "@carol", "%helper", "+bob", "+dave",
@@ -160,15 +168,53 @@ conn.settimeout(a.timeout)
 log = open(a.log, "w", buffering=1, encoding="utf-8")  # not the system's (cp1252 on Windows)
 nick = "*"
 echo = False
+meta = False        # draft/metadata-2 was asked for
+# target -> {key: value}: what people say about themselves, and what METADATA SET stored
+metadata = {"bob": {"display-name": "Bob the Builder", "avatar": "https://example.org/bob.png"}}
+answer = None       # the lines answering a labelled command (labeled-response), else None
+batches = 0
 buf = b""
 
 
 def send(line):
     # bytes go out as they are (tests send broken UTF-8 on purpose)
+    if answer is not None:
+        answer.append(line)
+        return
     if isinstance(line, bytes):
         conn.sendall(line + b"\r\n")
     else:
         conn.sendall((line + "\r\n").encode())
+
+
+def with_tag(tag, line):
+    """line with one more message tag (a line that is in a batch already
+    stays in that one)"""
+    if isinstance(line, bytes):
+        line = line.decode(errors="replace")
+    if line.startswith("@"):
+        if tag.startswith("batch=") and "batch=" in line.split(" ", 1)[0]:
+            return line
+        return "@" + tag + ";" + line[1:]
+    return "@" + tag + " " + line
+
+
+def flush_answer(label):
+    """labeled-response: one line carries the label, several go in a batch
+    that does, none is an ACK"""
+    global answer, batches
+    lines, answer = answer, None
+    if not lines:
+        send(f"@label={label} :fake ACK")
+    elif len(lines) == 1:
+        send(with_tag(f"label={label}", lines[0]))
+    else:
+        batches += 1
+        ref = f"lr{batches}"
+        send(f"@label={label} :fake BATCH +{ref} labeled-response")
+        for l in lines:
+            send(with_tag(f"batch={ref}", l))
+        send(f":fake BATCH -{ref}")
 
 
 try:
@@ -181,6 +227,14 @@ try:
             raw, buf = buf.split(b"\n", 1)
             line = raw.decode(errors="replace").rstrip("\r")
             log.write(line + "\n")
+            label = None
+            if line.startswith("@"):
+                tags, _, line = line.partition(" ")
+                for t in tags[1:].split(";"):
+                    if t.startswith("label="):
+                        label = t[6:]
+                if label is not None:
+                    answer = []
             parts = line.split(" ")
             cmd = parts[0].upper()
             if cmd == "CAP" and len(parts) > 1 and parts[1] == "LS":
@@ -190,8 +244,50 @@ try:
                 send(f":fake CAP * ACK {' '.join(parts[2:])}")
                 if "echo-message" in line:
                     echo = True
+                if "draft/metadata-2" in line:
+                    meta = True
             elif cmd == "PRIVMSG" and echo:
                 send(f":{nick}!u@h {line}")
+            elif cmd == "WHOIS" and len(parts) > 1:
+                who = parts[1]
+                if who == "nobody":
+                    send(f":fake 401 {nick} {who} :No such nick/channel")
+                else:
+                    send(f":fake 311 {nick} {who} user host.example * :Real Name")
+                    for k, v in metadata.get(who, {}).items():
+                        send(f":fake 760 {nick} {who} {k} * :{v}")
+                    send(f":fake 318 {nick} {who} :End of /WHOIS list.")
+            elif cmd == "METADATA" and len(parts) >= 3:
+                target = nick if parts[1] == "*" else parts[1]
+                sub = parts[2].upper()
+                have = metadata.setdefault(target, {})
+                if sub == "SUB":
+                    if a.metadata_own_keys:
+                        for key in parts[3:]:
+                            send(f":fake FAIL METADATA KEY_INVALID {key} :Invalid key")
+                    else:
+                        send(f":fake 770 {nick} {' '.join(parts[3:])}")
+                elif sub == "SET" and len(parts) >= 4:
+                    key = parts[3]
+                    value = " ".join(parts[4:])[1:] if len(parts) > 4 else ""
+                    if value:
+                        have[key] = value
+                        send(f":fake 761 {nick} {target} {key} * :{value}")
+                    else:
+                        have.pop(key, None)
+                        send(f":fake 766 {nick} {target} {key} :key not set")
+                elif sub in ("LIST", "GET", "SYNC"):
+                    batches += 1
+                    ref = f"md{batches}"
+                    send(f":fake BATCH +{ref} metadata {target}")
+                    for key in (parts[3:] if sub == "GET" else list(have)):
+                        if key not in have:
+                            send(f"@batch={ref} :fake 766 {nick} {target} {key} :key not set")
+                        elif sub == "SYNC":
+                            send(f"@batch={ref} :fake METADATA {target} {key} * :{have[key]}")
+                        else:
+                            send(f"@batch={ref} :fake 761 {nick} {target} {key} * :{have[key]}")
+                    send(f":fake BATCH -{ref}")
             elif cmd == "CHATHISTORY" and len(parts) >= 3 and parts[1].upper() == "TARGETS":
                 send(":fake BATCH +ht draft/chathistory-targets")
                 for who in a.targets.split():
@@ -218,14 +314,15 @@ try:
                 elif ref.startswith("timestamp=2026-01-02T"):
                     # line n is n seconds into that day
                     h, m, s = ref.split("T", 1)[1][:8].split(":")
-                    start = int(h) * 3600 + int(m) * 60 + int(s) + 1
+                    start = int(h) * 3600 + int(m) * 60 + int(s) + (0 if a.after_inclusive else 1)
                 send(f":fake BATCH +ha chathistory {target}")
                 for n in range(start, min(start + limit, a.after_lines)):
                     t = "2026-01-02T%02d:%02d:%02d.000Z" % (n // 3600 % 24, n // 60 % 60, n % 60)
+                    mid = "" if a.no_msgid else f";msgid=m{n}"
                     if a.after_events and n % 2:
-                        send(f"@batch=ha;time={t};msgid=m{n} :passerby{n}!u@h JOIN {target}")
+                        send(f"@batch=ha;time={t}{mid} :passerby{n}!u@h JOIN {target}")
                     else:
-                        send(f"@batch=ha;time={t};msgid=m{n} :bob!u@h PRIVMSG {target} :missed-{n}")
+                        send(f"@batch=ha;time={t}{mid} :bob!u@h PRIVMSG {target} :missed-{n}")
                 send(":fake BATCH -ha")
             elif cmd == "CHATHISTORY" and len(parts) >= 3:
                 # three old lines in a batch, the middle one naming us
@@ -279,6 +376,12 @@ try:
                         send(f":fake 332 {nick} {chan} :fake topic")
                         send(f":fake 353 {nick} = {chan} :@{nick} bob")
                     send(f":fake 366 {nick} {chan} :End of NAMES")
+                    if meta:
+                        # what the people here say about themselves
+                        send(f":fake BATCH +mj metadata {chan}")
+                        for k, v in metadata.get("bob", {}).items():
+                            send(f"@batch=mj :fake METADATA bob {k} * :{v}")
+                        send(":fake BATCH -mj")
                     if a.script and (not a.script_after or a.script_after == chan):
                         with open(a.script, "rb") as f:
                             for l in f.read().splitlines():
@@ -313,6 +416,8 @@ try:
             elif cmd == "QUIT":
                 send(":fake ERROR :Closing link")
                 raise SystemExit(0)
+            if label is not None:
+                flush_answer(label)
 except (socket.timeout, ConnectionError):
     pass
 finally:

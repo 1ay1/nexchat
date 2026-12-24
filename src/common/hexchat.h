@@ -198,6 +198,8 @@ struct hexchatprefs
 	unsigned int hex_irc_cap_server_time;
 	unsigned int hex_irc_chathistory;	/* ask a server that has it for history on join */
 	unsigned int hex_irc_history_events;	/* ...and show its joins, topics and modes (draft/event-playback) */
+	unsigned int hex_irc_answers_here;	/* a command's answer in the tab it was typed in (labeled-response) */
+	unsigned int hex_irc_metadata;	/* display names and the like people set (draft/metadata-2) */
 	unsigned int hex_irc_bouncer_sync;	/* the bouncer's networks in the Network List */
 	unsigned int hex_gui_typing_show;	/* show "alice is typing..." */
 	unsigned int hex_gui_url_preview;	/* hovering an image link pops it up */
@@ -323,6 +325,8 @@ struct hexchatprefs
 	char hex_irc_part_reason[256];
 	char hex_irc_quit_reason[256];
 	char hex_irc_real_name[127];
+	char hex_irc_display_name[127];	/* METADATA display-name, set where the server keeps one ("": not) */
+	char hex_irc_avatar[256];			/* METADATA avatar: a link to a picture */
 	char hex_irc_user_name[127];
 	char hex_net_bind_host[127];
 	char hex_net_proxy_host[64];
@@ -469,6 +473,7 @@ typedef struct session
 	int history_pages;			/* ...pages asked so far */
 	int history_caught;			/* ...messages they brought */
 	time_t history_page_from;	/* ...where the last page was asked from */
+	unsigned int history_page_serial;	/* ...and which page that is, of all ever asked (replay.c) */
 	char history_page_last[96];	/* ...the msgid of the last line it brought ("" none) */
 	time_t read_until;		/* read up to here (draft/read-marker, any device) */
 	guint readmarker_tag;	/* a MARKREAD waiting to go (readmarker_soon) */
@@ -654,6 +659,15 @@ typedef struct server
 	unsigned int have_multiline:1;	/* cap draft/multiline */
 	unsigned int have_redact:1;	/* cap draft/message-redaction */
 	unsigned int have_register:1;	/* cap draft/account-registration */
+	unsigned int have_labels:1;	/* cap labeled-response */
+	unsigned int label_next;		/* the last label sent (label.c) */
+	void *labels;					/* ...and which tab each was for */
+	struct session *label_sess;	/* the line being handled answers a command typed in this tab */
+	unsigned int have_metadata:1;	/* cap draft/metadata-2 */
+	unsigned int metadata_subbed:1;	/* METADATA * SUB sent on this connection */
+	int metadata_quiet;			/* our own SETs on connecting, not yet confirmed (not said) */
+	int metadata_asked;			/* /metadata lists and gets not yet answered */
+	GHashTable *metadata;		/* nick or channel (casefolded) -> key -> value (metadata.c) */
 	unsigned int targets_asked:1;	/* CHATHISTORY TARGETS sent on this connection */
 	unsigned int msgref_no_msgid:1;	/* ISUPPORT MSGREFTYPES without msgid: history is asked by time */
 	unsigned int line_is_history:1;	/* the line being handled is from a chathistory batch */

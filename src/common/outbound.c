@@ -58,6 +58,8 @@
 #include "chanopt.h"
 #include "cmdinfo.h"
 #include "batch.h"
+#include "label.h"
+#include "metadata.h"
 #include "bouncer.h"
 #include "nickcomp.h"
 
@@ -3920,6 +3922,29 @@ cmd_setname (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 	return TRUE;
 }
 
+/* draft/metadata-2: what the server keeps about us, others and channels */
+static int
+cmd_metadata (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	return metadata_command (sess, word, word_eol);
+}
+
+static int
+cmd_displayname (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	if (!*word_eol[2])
+		return FALSE;
+	return metadata_set_own (sess, "display-name", word_eol[2]);
+}
+
+static int
+cmd_avatar (struct session *sess, char *tbuf, char *word[], char *word_eol[])
+{
+	if (!*word_eol[2])
+		return FALSE;
+	return metadata_set_own (sess, "avatar", word_eol[2]);
+}
+
 static int
 cmd_settab (struct session *sess, char *tbuf, char *word[], char *word_eol[])
 {
@@ -4526,6 +4551,8 @@ const struct commands xc_cmds[] = {
 	 N_("ALLCHANL <cmd>, sends a command to all channels on the current server")},
 	{"ALLSERV", cmd_allservers, 0, 0, 1,
 	 N_("ALLSERV <cmd>, sends a command to all servers you're in")},
+	{"AVATAR", cmd_avatar, 1, 0, 1,
+	 N_("AVATAR <link>, sets the picture others see for you, on servers that keep one (see /METADATA)")},
 	{"AWAY", cmd_away, 1, 0, 1, N_("AWAY [<reason>], sets you away (use /BACK to unset)")},
 	{"BACK", cmd_back, 1, 0, 1, N_("BACK, sets you back (not away)")},
 	{"BAN", cmd_ban, 1, 1, 1,
@@ -4566,6 +4593,8 @@ const struct commands xc_cmds[] = {
 	{"DEVOICE", cmd_devoice, 1, 1, 1,
 	 N_("DEVOICE <nick>, removes voice status from the nick on the current channel (needs chanop)")},
 	{"DISCON", cmd_discon, 0, 0, 1, N_("DISCON, Disconnects from server")},
+	{"DISPLAYNAME", cmd_displayname, 1, 0, 1,
+	 N_("DISPLAYNAME <name>, sets the name shown next to your nick, on servers that keep one (see /METADATA)")},
 	{"DNS", cmd_dns, 0, 0, 1, N_("DNS <nick|host|ip>, Resolves an IP or hostname")},
 	{"DOAT", cmd_doat, 0, 0, 1, N_("DOAT <channel,list,/network> <command>")},
 	{"ECHO", cmd_echo, 0, 0, 1, N_("ECHO <text>, Prints text locally")},
@@ -4638,6 +4667,8 @@ const struct commands xc_cmds[] = {
 	 N_("ME <action>, sends the action to the current channel (actions are written in the 3rd person, like /me jumps)")},
 	{"MENU", cmd_menu, 0, 0, 1, "MENU [-eX] [-i<ICONFILE>] [-k<mod>,<key>] [-m] [-pX] [-r<X,group>] [-tX] {ADD|DEL} <path> [command] [unselect command]\n"
 										 "       See http://hexchat.readthedocs.org/en/latest/plugins.html#controlling-the-gui for more details."},
+	{"METADATA", cmd_metadata, 1, 0, 1,
+	 N_("METADATA [<nick|#channel>] [SET <key> <text> | UNSET <key> | GET <key>... | CLEAR], shows or changes what the server keeps about you, someone or a channel: display-name, avatar, pronouns, status, homepage")},
 	{"MHOP", cmd_mhop, 1, 1, 1,
 	 N_("MHOP, Mass hop's all users in the current channel (needs chanop)")},
 	{"MKICK", cmd_mkick, 1, 1, 1,
@@ -5303,6 +5334,7 @@ handle_command (session *sess, char *cmd, int check_spch)
 	char *tbuf;
 	int len;
 	int ret = TRUE;
+	session *asker_was;
 
 	if (command_level > 99)
 	{
@@ -5311,6 +5343,9 @@ handle_command (session *sess, char *cmd, int check_spch)
 	}
 	command_level++;
 	/* anything below MUST DEC command_level before returning */
+	/* what this sends is answered in this tab, where the server can say
+	   which answer is whose (labeled-response) */
+	asker_was = label_asking (sess);
 
 	len = strlen (cmd);
 	pdibuf = g_malloc (len + 1);
@@ -5411,6 +5446,7 @@ handle_command (session *sess, char *cmd, int check_spch)
 
 xit:
 	command_level--;
+	label_asking (asker_was);
 
 	g_free (pdibuf);
 	g_free (tbuf);

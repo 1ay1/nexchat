@@ -294,10 +294,11 @@ void nx_ui_users_clear(nx_key k) {
     if (Buffer* b = ui().buf(k)) { b->users.clear(); b->total = b->ops = 0; if (k == ui().cur) ui().sync_users(); ui().dirty = true; }
 }
 
-void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int me, int pos) {
+void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int me, int pos, const char* display) {
     Buffer* b = ui().buf(k);
     if (!b) return;
-    UserEntry e{nick ? nick : "", prefix == ' ' ? '\0' : prefix, (flags & NX_USER_AWAY) != 0, me != 0, (flags & NX_USER_BOT) != 0};
+    UserEntry e{nick ? nick : "", prefix == ' ' ? '\0' : prefix, (flags & NX_USER_AWAY) != 0, me != 0, (flags & NX_USER_BOT) != 0,
+                display ? display : ""};
     if (pos >= 0 && static_cast<std::size_t>(pos) <= b->users.size()) b->users.insert(b->users.begin() + pos, std::move(e));
     else b->users.push_back(std::move(e));
     if (k == ui().cur) ui().sync_users();
