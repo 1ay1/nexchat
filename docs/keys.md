@@ -9,8 +9,10 @@ The **Window** column is the desktop window. The **Terminal** column is
 this page has no key for it there: use the menus instead, or in the terminal
 the palette (<kbd>Ctrl</kbd>+<kbd>P</kbd>), which lists every menu action.
 
-On macOS, <kbd>Cmd</kbd> works wherever this page says <kbd>Ctrl</kbd>, and
-<kbd>Option</kbd> is <kbd>Alt</kbd>. The exceptions are in
+On macOS, <kbd>Cmd</kbd> works wherever this page says <kbd>Ctrl</kbd>.
+<kbd>Option</kbd> is <kbd>Alt</kbd> only with keys that type nothing (arrows,
+Delete, Return): with a letter or a digit it types that key's character, so
+use the menus for those shortcuts. The other exceptions are in
 [macOS](#macos) below.
 
 A "tab" here is one channel, private chat or server, whether you show them as

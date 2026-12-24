@@ -43,7 +43,7 @@ The buttons beside the list are **Add**, **Remove**, **Edit...**, **Sort** and *
 To open the Network List again, use **HexChat > Network List** or press <kbd>Ctrl</kbd>+<kbd>S</kbd>. Tick **Skip network list on startup** if you don't want it every time.
 
 > [!NOTE]
-> On macOS the first menu is called **File**, not HexChat, and shortcuts use <kbd>Cmd</kbd> where this page says <kbd>Ctrl</kbd>, and <kbd>Option</kbd> where it says <kbd>Alt</kbd>.
+> On macOS the first menu is called **File**, not HexChat, and shortcuts use <kbd>Cmd</kbd> where this page says <kbd>Ctrl</kbd>. A shortcut with <kbd>Alt</kbd> and a letter does not work there (<kbd>Option</kbd> types a character): use the menu item instead.
 
 You can also connect by typing a command. Use a name from the Network List or an address:
 

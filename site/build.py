@@ -192,7 +192,7 @@ class Doc:
 
 class Site:
     def __init__(self, out, base):
-        self.out, self.base = Path(out), base
+        self.out, self.base = Path(out).resolve(), base
         self.version = re.search(r"version:\s*'([^']+)'", (REPO_DIR / "meson.build").read_text()).group(1)
         self.docs = [Doc(slug, src, label, group) for group, items in NAV for slug, src, label in items]
         self.by_src = {d.src: d for d in self.docs}
