@@ -100,11 +100,18 @@ Cmd App::handle(msg::Scroll) {
 Cmd App::handle(msg::Released) {
     w().selecting = false;
     w().drag_past.reset();
-    return pref("text_autocopy_text") != 0 && state().win.sess.chat.has_selection() ? copy_chat() : Cmd{};
+    if (!state().win.sess.chat.has_selection()) return {};
+    // what's selected is there for a middle click (Linux; nothing elsewhere),
+    // as in HexChat; the clipboard takes it too when the setting says so
+    Cmd primary{WritePrimary{selected_chat_text(state().win.sess.chat)}};
+    if (pref("text_autocopy_text") != 0) return Cmd::batch(std::move(primary), copy_chat());
+    return primary;
 }
 
 Cmd App::handle(msg::CloseTab c) {
     const State& s = state();
+    // a middle click in the input box pastes what's selected, anywhere on the desktop
+    if (c.node == node_id("input")) return Cmd{ReadPrimary<Msg>{[](std::string t) -> Msg { return msg::Pasted{0, std::move(t)}; }}};
     const int r = std::max(which(c.node, "tree-row", s.rows.size()), which(c.node, "tab", s.rows.size()));
     if (r >= 0 && pref("gui_tab_middleclose") != 0) nx_core_close(s.rows[static_cast<std::size_t>(r)]);
     return {};

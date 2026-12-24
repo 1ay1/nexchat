@@ -44,8 +44,9 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
   places it, so its position isn't remembered.
 - **Themes**: nexchat starts in Clearlooks, HexChat's own look. Preferences >
   Theme has the others. Each theme is light and dark.
-- **Files**: the Mac has its usual file chooser. On Linux and Windows you type
-  the path for now.
+- **Files**: the Mac has its usual file chooser, and Linux the desktop's own
+  (through its portal). On Windows, and on a Linux with no portal, you type the
+  path for now.
 - **Tray icon**: nexchat's, with an envelope for messages and a ! for you.
   On Linux it has its menu, but can't hide the window. On a Mac it's in the
   menu bar.

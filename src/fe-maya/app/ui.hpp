@@ -402,7 +402,7 @@ public:
     void input_event(const maya::KeyEvent& k) { key(k); }
     void input_event(maya::MouseEvent m);
     void input_event(const maya::PasteEvent& p) { paste(p.content); }
-    void input_event(const maya::FocusEvent& f) { focused = f.focused; }
+    void input_event(const maya::FocusEvent& f) { focused = f.focused; if (focused) nx_core_window_focused(); }
     void input_event(const maya::ResizeEvent& r) { W = r.width.value; H = r.height.value; }
     void settle();
 };

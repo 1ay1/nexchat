@@ -277,7 +277,7 @@ struct MenuPaint {
         if (e.markup & MenuEntry::strike) { ts.set |= text_bits::strike; ts.strikethrough = true; }
         if (e.swatch >= 0) {
             // <tt><sup>NN</sup> <span background="#rrggbb">   </span></tt>
-            char nn[4];
+            char nn[12];
             std::snprintf(nn, sizeof nn, "%02d", e.swatch);
             lbl = (h(text_owned(std::string{nn}) | font(u.L.ui_size * 0.7f) | monospace | fg(ink) | margin(0, 0, 6, 0),
                      box() | size(std::round(u.L.ui_size * 1.8f), std::round(u.L.ui_size * 1.1f)) | bg(u.L.pal[e.swatch]))

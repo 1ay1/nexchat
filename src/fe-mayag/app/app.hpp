@@ -26,6 +26,7 @@
 #include "windows.hpp"
 
 #include "lists.h"
+#include "tray.h"
 #include "program.hpp"
 #ifdef __APPLE__
 #include "mac.h"
@@ -88,6 +89,7 @@ struct Windows {
     std::string title;
     int badge = 0;                      // the Dock icon's count
     bool native = false;                // a real window, not a test's
+    bool raise = false;                 // asked to the front (the tray, a notification): Wayland's window asks for itself
     float zoom_by = 0;
     bool zoom = false;                  // Ctrl is held on the wheel
     int blinks = 16;                    // left before the caret rests
@@ -127,7 +129,7 @@ struct Close { std::uint64_t window; };
 }  // namespace msg
 using Msg = std::variant<CoreReady, msg::Blink, msg::Click, msg::Press, msg::Drag, msg::Over, msg::Wheel,
                          msg::KeyDown, msg::Typed, msg::Pasted, msg::Focus, msg::Close, msg::Released, msg::CloseTab, msg::Scroll, msg::Sending, msg::TrayBlink, msg::Compose, msg::Line>;
-using Cmd = mayag::Cmd<Msg, set_title, write_clipboard, read_clipboard, set_fullscreen, upload_image, mayag::focus>;
+using Cmd = mayag::Cmd<Msg, set_title, write_clipboard, read_clipboard, write_primary, read_primary, window_action, set_fullscreen, upload_image, mayag::focus>;
 
 Look look();
 
@@ -232,6 +234,10 @@ struct App {
         }
 #endif
         tray_sync();
+#if !defined(__APPLE__) && !defined(_WIN32)
+        // to the front, with what the click that asked gave us to show for it
+        if (std::exchange(w().raise, false)) c = Cmd::batch(std::move(c), Cmd{WindowAction{WindowAction::Kind::activate, nx_window_token_take()}});
+#endif
         // a click takes the focus where it lands, but typing is still for the input box: an input method needs to know
         if constexpr (std::is_same_v<M, msg::Press> || std::is_same_v<M, msg::Click> || std::is_same_v<M, msg::Focus>)
             c = Cmd::batch(std::move(c), Cmd{FocusNode{s.win.sess.search_open && s.win.sess.search.focused ? node_id("search", 1) : node_id("input")}});

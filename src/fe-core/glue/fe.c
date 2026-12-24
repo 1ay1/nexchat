@@ -208,6 +208,8 @@ buf_name (session *sess)
 static void
 focus_sess (session *sess)
 {
+	gboolean changed = sess != current_tab;
+
 	current_sess = sess;
 	current_tab = sess;
 	sess->server->front_session = sess;
@@ -219,6 +221,10 @@ focus_sess (session *sess)
 	lastact_update (sess);
 	nx_ui_buffer_focus ((nx_key) sess);
 	nx_ui_buffer_activity ((nx_key) sess, NX_ACT_NONE);
+	/* what HexChat tells plugins when a tab comes to the front: scripts hook
+	   it, and the notifications about this tab are taken down by it */
+	if (changed)
+		plugin_emit_dummy_print (sess, "Focus Tab");
 }
 
 void
@@ -1254,6 +1260,13 @@ nx_core_focus (nx_key buf)
 	if (sess)
 		focus_sess (sess);
 	ui_dirty ();
+}
+
+void
+nx_core_window_focused (void)
+{
+	if (current_tab && is_session (current_tab))
+		plugin_emit_dummy_print (current_tab, "Focus Window");
 }
 
 /* ── replies ── */

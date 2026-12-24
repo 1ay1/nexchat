@@ -279,6 +279,8 @@ notification_plugin_init (hexchat_plugin *plugin_handle, char **plugin_name, cha
 	notification_backend_set_click (notification_clicked);
 	/* a tab looked at: its notifications are read, out of Notification Center */
 	hexchat_hook_print (ph, "Focus Tab", HEXCHAT_PRI_LOWEST, tab_focused_cb, NULL);
+	/* the tab was in front all along and the window wasn't: read now too */
+	hexchat_hook_print (ph, "Focus Window", HEXCHAT_PRI_LOWEST, tab_focused_cb, NULL);
 
 	hexchat_hook_print (ph, "Channel Msg Hilight", HEXCHAT_PRI_LOWEST, incoming_hilight_cb, NULL);
 	hexchat_hook_print (ph, "Channel Action Hilight", HEXCHAT_PRI_LOWEST, incoming_hilight_cb, NULL);

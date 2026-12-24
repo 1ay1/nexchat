@@ -53,6 +53,10 @@ int mentions_waiting() {
 }
 
 void window_show(bool show) {
+#if !defined(__APPLE__) && !defined(_WIN32)
+    // nothing hides here, but shown means in front: the window asks (app.hpp)
+    if (show && w().native) w().raise = true;
+#endif
     if (!w().native || (!show && nx_window_can_hide() == 0)) return;
     const bool was = nx_window_hidden() == 0;
     nx_window_show(show);

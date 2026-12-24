@@ -31,6 +31,7 @@ static const char sni_xml[] =
 	"  <property name='Menu' type='o' access='read'/>"
 	"  <method name='ContextMenu'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
 	"  <method name='Activate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
+	"  <method name='ProvideXdgActivationToken'><arg type='s' direction='in'/></method>"
 	"  <method name='SecondaryActivate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
 	"  <method name='Scroll'><arg type='i' direction='in'/><arg type='s' direction='in'/></method>"
 	"  <signal name='NewIcon'/>"
@@ -155,6 +156,14 @@ sni_call (GDBusConnection *c, const char *sender, const char *path, const char *
 {
 	if (!strcmp (method, "Activate"))
 		nx_tray_clicked ();
+	/* a panel on Wayland, just before Activate: what lets the window come up */
+	else if (!strcmp (method, "ProvideXdgActivationToken") && g_variant_is_of_type (params, G_VARIANT_TYPE ("(s)")))
+	{
+		const char *t;
+
+		g_variant_get (params, "(&s)", &t);
+		nx_window_token (t);
+	}
 	g_dbus_method_invocation_return_value (inv, NULL);
 }
 
@@ -418,3 +427,23 @@ nx_tray_set (int state, int count, const char *tooltip)
 int nx_window_can_hide (void) { return 0; }
 int nx_window_hidden (void) { return 0; }
 void nx_window_show (int show) {}
+
+static char *window_token;
+
+void
+nx_window_token (const char *token)
+{
+	g_free (window_token);
+	window_token = g_strdup (token);
+}
+
+const char *
+nx_window_token_take (void)
+{
+	static char *taken;
+
+	g_free (taken);
+	taken = window_token;
+	window_token = NULL;
+	return taken ? taken : "";
+}

@@ -830,12 +830,20 @@ adopt_one (ircnet *net)
 	nick = (net->flags & FLAG_USE_GLOBAL) || !net->nick ? prefs.hex_irc_nick1 : net->nick;
 
 	{
-		const char *w[] = { "network", "create", "-addr", addr, "-name", name, "-nick", nick, NULL };
+		/* not connecting yet: its login and channels come first, so the one
+		   connection soju makes has them all. Connecting at once, soju could be
+		   on the network as a guest before the login below was set, and stay
+		   one (under another nick, where the name is the account's) */
+		const char *w[] = { "network", "create", "-addr", addr, "-name", name, "-nick", nick, "-enabled", "false", NULL };
 		res = admin (w);
 	}
-	/* already there from an earlier try: fine */
+	/* already there from an earlier try: fine, and it waits the same */
 	if (res && strstr (res, "already exists"))
+	{
+		const char *w[] = { "network", "update", name, "-enabled", "false", NULL };
 		g_clear_pointer (&res, g_free);
+		g_free (admin (w));
+	}
 	if (res)
 		goto out;
 
@@ -870,6 +878,13 @@ adopt_one (ircnet *net)
 		g_free (admin (w));
 		g_free (chan);
 	}
+	/* and now it connects, logged in */
+	{
+		const char *w[] = { "network", "update", name, "-enabled", "true", NULL };
+		res = admin (w);
+	}
+	if (res)
+		goto out;
 
 	/* the entry now goes through soju; its own address and login are kept,
 	   to go back exactly as it was */

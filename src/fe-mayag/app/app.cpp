@@ -178,6 +178,7 @@ Cmd App::handle(msg::TrayBlink) { tray_blink(); return {}; }
 
 Cmd App::handle(msg::Focus f) {
     state().focused = f.on;
+    if (f.on) nx_core_window_focused();
     if (Buffer* b = state().front()) { b->marked = false; if (f.on) b->missed = b->missed_mentions = 0; }
     if (const bool d = nx_system_dark() != 0; f.on && d != state().system_dark) { state().system_dark = d; state().read_prefs(); }
     state().win.sess.input.caret_on = true;
@@ -205,6 +206,7 @@ void nx_ui_run(void) {
     if (const char* png = std::getenv("NEXCHAT_SHOT")) { (void)shot(png); return; }
     mayag::AppConfig cfg;
     cfg.title = "nexchat";
+    cfg.app_id = "io.github.nexchat";      // data/misc/io.github.nexchat.desktop: its icon and name in the taskbar
     const int width = pref("gui_win_width"), height = pref("gui_win_height");
     cfg.size = {static_cast<float>(width > 200 ? width : 800), static_cast<float>(height > 150 ? height : 500)};
     cfg.min_size = window_min_size("main");

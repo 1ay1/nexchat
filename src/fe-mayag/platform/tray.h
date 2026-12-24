@@ -25,6 +25,10 @@ void nx_tray_set (int state, int count, const char *tooltip);
 int  nx_window_can_hide (void);
 int  nx_window_hidden (void);
 void nx_window_show (int show);				/* and in front */
+/* Linux: what the click on the icon or on a notification gave, that lets the
+   window come to the front (Wayland's activation token); take: "" = none */
+void nx_window_token (const char *token);
+const char *nx_window_token_take (void);
 
 /* app/tray.cpp's */
 const nx_tray_item *nx_tray_items (int *n);	/* the menu, as it is now */

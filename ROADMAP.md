@@ -11,7 +11,7 @@ This file is what's left to do. What's been done, and how, is in the git history
 - [ ] Try it on Linux (Wayland) and Windows. It was written and tested on macOS.
 - [ ] Hiding the window behind the tray icon on Linux (Wayland has no way to; the icon and its menu are there).
 - [ ] Tabs in windows of their own (detach and attach).
-- [ ] The system's file chooser on Linux (its portal, which the Flatpak needs) and Windows. A path is typed there; macOS has the real one.
+- [ ] The system's file chooser on Windows. A path is typed there; macOS has the real one, and Linux its portal's (a path is typed where there's no portal).
 - [ ] Input methods (Chinese, Japanese, Korean) and screen readers.
 - [ ] Uploading a file to the bouncer's file host. The core can (`tests/fake_filehost.py` plays the host).
 - [ ] Remember where the window was, where the system allows it (Wayland doesn't).

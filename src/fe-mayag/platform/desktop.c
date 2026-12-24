@@ -26,6 +26,9 @@
 #ifdef __APPLE__
 #include "mac.h"
 #endif
+#if !defined(__APPLE__) && !defined(WIN32)
+#include "dbus.h"
+#endif
 
 /* the system's dark mode, asked again whenever the window gets the focus */
 int
@@ -51,41 +54,17 @@ nx_system_dark (void)
 					  "AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size);
 	return !light;
 #else
-	/* what every desktop answers: 1 is dark */
-	GDBusConnection *bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
-	GVariant *r, *v = NULL;
-	guint32 scheme = 0;
-
-	if (!bus)
-		return 0;
-	r = g_dbus_connection_call_sync (bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-												"org.freedesktop.portal.Settings", "Read",
-												g_variant_new ("(ss)", "org.freedesktop.appearance", "color-scheme"),
-												G_VARIANT_TYPE ("(v)"), G_DBUS_CALL_FLAGS_NONE, 200, NULL, NULL);
-	if (r)
-	{
-		g_variant_get (r, "(v)", &v);
-		while (g_variant_is_of_type (v, G_VARIANT_TYPE_VARIANT))
-		{
-			GVariant *in = g_variant_get_variant (v);
-			g_variant_unref (v);
-			v = in;
-		}
-		if (g_variant_is_of_type (v, G_VARIANT_TYPE_UINT32))
-			scheme = g_variant_get_uint32 (v);
-		g_variant_unref (v);
-		g_variant_unref (r);
-	}
-	g_object_unref (bus);
-	return scheme == 1;
+	return nx_dbus_dark ();
 #endif
 }
 
 void
 nx_ui_notify_withdraw (const char *tab)
 {
-#ifdef __APPLE__
+#if defined(__APPLE__)
 	nx_mac_unnotify (tab);
+#elif !defined(WIN32)
+	nx_dbus_unnotify (tab);
 #endif
 }
 
@@ -107,6 +86,9 @@ nx_ui_notify (const char *title, const char *body, const char *tab)
 		"-e", "display notification (item 2 of argv) with title (item 1 of argv)",
 		"-e", "end run", "--", title ? title : "", body ? body : "", NULL};
 #else
+	/* the desktop's own service; without one, whatever notify-send finds */
+	if (nx_dbus_notify (title, body, tab))
+		return;
 	const char *argv[] = {"notify-send", "--app-name=nexchat", "--", title ? title : "", body ? body : "", NULL};
 #endif
 	g_spawn_async (NULL, (char **) argv, NULL,
@@ -149,12 +131,17 @@ nx_ui_flash (void)
 int
 nx_ui_choose_file (const char *title, const char *initial, int flags, nx_files_done done, void *ud)
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || !defined(WIN32)
 	/* a test has nobody to choose one */
 	if (g_getenv ("NEXCHAT_SELFTEST") || g_getenv ("NEXCHAT_SHOT"))
 		return 0;
+#endif
+#if defined(__APPLE__)
 	nx_mac_choose_file (title, initial, flags, done, ud);
 	return 1;
+#elif !defined(WIN32)
+	/* the desktop's chooser, through its portal; none: a path is typed */
+	return nx_dbus_choose_file (title, initial, flags, done, ud);
 #else
 	return 0;
 #endif

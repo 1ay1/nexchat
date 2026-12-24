@@ -35,7 +35,7 @@ gui_platform = files('platform/desktop.c', 'platform/spell_native.cpp')
 if host_machine.system() == 'windows'
   gui_platform += files('platform/tray-win32.c')
 elif host_machine.system() != 'darwin'
-  gui_platform += files('platform/tray-sni.c')
+  gui_platform += files('platform/tray-sni.c', 'platform/dbus.c')
 endif
 if host_machine.system() == 'darwin'
   add_languages('objc', native: false)

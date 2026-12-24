@@ -159,6 +159,9 @@ void nx_core_input (nx_key buf, const char *text);
 void nx_core_command (nx_key buf, const char *cmd);
 /* The user switched to buffer `buf` (front session, marker, read). */
 void nx_core_focus (nx_key buf);
+/* the window itself came to the front, on the tab it had: plugins hear HexChat's
+   "Focus Window" */
+void nx_core_window_focused (void);
 /* Hand the UI buffer `buf`'s user list again (after a sort change). */
 void nx_core_users_resync (nx_key buf);
 /* Close buffer `buf` (part / close query / disconnect server). */
