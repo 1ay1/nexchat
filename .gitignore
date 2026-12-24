@@ -2,6 +2,7 @@
 /build
 /build-*/
 builddir/
+/_site/
 /third_party/.wraplock
 __pycache__/
 

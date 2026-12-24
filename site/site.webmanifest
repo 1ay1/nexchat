@@ -7,8 +7,8 @@
   "start_url": "/nexchat/",
   "scope": "/nexchat/",
   "display": "browser",
-  "background_color": "#0e0f10",
-  "theme_color": "#0e0f10",
+  "background_color": "#100f0f",
+  "theme_color": "#100f0f",
   "icons": [
     { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },

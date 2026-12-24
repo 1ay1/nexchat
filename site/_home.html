@@ -1,0 +1,123 @@
+<main id="main" class="home">
+
+<section class="first">
+  <h1>An IRC client for the desktop and the terminal.</h1>
+  <p class="lead"><a href="https://hexchat.github.io/">HexChat</a>, continued: the same window, menus and keys, with IRCv3 and bouncers. <span class="dim">Your HexChat setup carries over.</span></p>
+
+  <dl class="facts">
+    <dt>install</dt>
+    <dd class="pick">
+      <div role="tablist" aria-label="Your system">
+        <button type="button" role="tab" id="t-macos" data-os="macos" aria-controls="p-macos" aria-selected="true">macos</button>
+        <button type="button" role="tab" id="t-linux" data-os="linux" aria-controls="p-linux" aria-selected="false" tabindex="-1">linux</button>
+        <button type="button" role="tab" id="t-windows" data-os="windows" aria-controls="p-windows" aria-selected="false" tabindex="-1">windows</button>
+        <button type="button" role="tab" id="t-brew" data-os="brew" aria-controls="p-brew" aria-selected="false" tabindex="-1">homebrew</button>
+        <button type="button" role="tab" id="t-arch" data-os="arch" aria-controls="p-arch" aria-selected="false" tabindex="-1">arch</button>
+      </div>
+      <div role="tabpanel" id="p-macos" aria-labelledby="t-macos">
+        <div class="cmdline"><code>curl -fsSL {{site}}install.sh | sh</code></div>
+        <p>Apple Silicon, macOS 11 or later. Puts nexchat in Applications and <code>nexchat</code> in your terminal.</p>
+      </div>
+      <div role="tabpanel" id="p-linux" aria-labelledby="t-linux" hidden>
+        <div class="cmdline"><code>curl -fsSL {{site}}install.sh | sh</code></div>
+        <p>x86_64, Wayland. Installs the Flatpak; the script says how to get <code>flatpak</code> if you don't have it. For the terminal client, use Arch's package or <a href="docs/building/">build it</a>.</p>
+      </div>
+      <div role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
+        <div class="cmdline"><code>irm {{site}}install.ps1 | iex</code></div>
+        <p>In PowerShell. A Start menu entry, <code>irc://</code> links, and uninstall from Settings &gt; Apps.</p>
+      </div>
+      <div role="tabpanel" id="p-brew" aria-labelledby="t-brew" hidden>
+        <div class="cmdline"><code>brew install --cask 1ay1/nexchat/nexchat</code></div>
+        <p>macOS, the same app as the script installs.</p>
+      </div>
+      <div role="tabpanel" id="p-arch" aria-labelledby="t-arch" hidden>
+        <div class="cmdline"><code>yay -S nexchat-git</code></div>
+        <p>From the AUR: the latest master, with the terminal client.</p>
+      </div>
+    </dd>
+    <dt>then</dt>
+    <dd><a href="docs/quick-start/">quick start</a> <span class="dim">· from the first window to your first channel.</span> No admin rights, run it again to update, or <a href="docs/install/">every other way to install</a>.</dd>
+  </dl>
+
+  <figure>
+    <picture data-themed>
+      <source media="(prefers-color-scheme: dark)" srcset="img/nexchat-dark-1180.webp 1180w, img/nexchat-dark.webp 2360w" sizes="(max-width: 900px) 100vw, 880px">
+      <img src="img/nexchat-light-1180.webp" srcset="img/nexchat-light-1180.webp 1180w, img/nexchat-light.webp 2360w" sizes="(max-width: 900px) 100vw, 880px"
+           width="2360" height="1120" loading="eager" fetchpriority="high" decoding="async"
+           alt="The nexchat IRC client: the channel tree on the left, a conversation with timestamps and coloured nicks in the middle, the user list with op and voice icons on the right">
+    </picture>
+    <figcaption>the window: channel tree, conversation, user list. Light or dark, as your system is.</figcaption>
+  </figure>
+</section>
+
+<section id="whats-in-it">
+  <h2>what's in it</h2>
+  <dl class="facts">
+    <dt><a href="docs/window/">layout</a></dt><dd>HexChat's window, unchanged: a channel tree or tabs, the user list with mode icons.</dd>
+    <dt><a href="docs/architecture/">drawing</a></dt><dd>its own, with no toolkit to install: the same window on every system, sharp at any scale.</dd>
+    <dt><a href="docs/ircv3/">ircv3</a></dt><dd>SASL, STS, chat history, multiline, replies, typing, read markers, redaction.</dd>
+    <dt><a href="docs/bouncer/">bouncers</a></dt><dd>set up soju in one click, or use yours: soju networks and search, ZNC playback.</dd>
+    <dt><a href="docs/window/">colours</a></dt><dd>follow the system's light and dark; 600+ schemes; colours you set stay put.</dd>
+    <dt><a href="docs/scripts/">scripts</a></dt><dd>Python, Perl, Lua and C plugins. The HexChat API, unchanged.</dd>
+    <dt><a href="docs/security/">privacy</a></dt><dd>TLS and SASL, proxies, FiSH; what others can see of you is said plainly, and can be turned off.</dd>
+    <dt><a href="docs/linux/">linux</a></dt><dd>Wayland; notifications you can click, the desktop's file chooser and dark mode, middle-click paste.</dd>
+    <dt><a href="docs/macos/">macos</a></dt><dd>the system menu bar, &#8984; shortcuts, one <code>nexchat.app</code>.</dd>
+    <dt><a href="docs/windows/">windows</a></dt><dd>an installer or a portable zip, <code>irc://</code> links.</dd>
+    <dt>the rest</dt><dd><a href="docs/dcc/">DCC</a>, <a href="docs/logging/">logs</a>, <a href="docs/notifications/">alerts and friends lists</a>, auto-replace, the URL grabber, and a network list with Libera.Chat, OFTC and dozens more.</dd>
+  </dl>
+</section>
+
+<section id="terminal">
+  <h2>in a terminal</h2>
+  <p><code>nexchat --tui</code> is the same client, not a cut-down one: the same networks, settings, logs and scripts as the window, with every dialog there and both the keyboard and the mouse. <span class="dim">On Linux, the BSDs and macOS.</span></p>
+  <figure>
+    <picture data-themed>
+      <source media="(prefers-color-scheme: dark)" srcset="img/tui-dark.webp">
+      <img src="img/tui-light.webp" width="1096" height="662" loading="lazy" decoding="async"
+           alt="nexchat, a terminal IRC client (TUI): the channel tree, a conversation with times shown only where they change, the user list grouped by rank, and a framed input line">
+    </picture>
+    <figcaption>nexchat --tui in a 120&times;34 terminal.</figcaption>
+  </figure>
+  <dl class="facts">
+    <dt>mouse</dt><dd>click tabs and nicks, drag to select and copy, drag the dividers.</dd>
+    <dt>commands</dt><dd>type <code>/</code> for every command, what it takes, and values as you go.</dd>
+    <dt>themes</dt><dd>600+, previewed as you move through the list, or your terminal's own colours.</dd>
+    <dt>any size</dt><dd>from a phone-sized corner to a wide monitor; narrow screens stack each message under its nick.</dd>
+    <dt>live</dt><dd>preferences, <code>/set</code> and the theme apply at once; <code>keybindings.conf</code> works here too.</dd>
+  </dl>
+  <h3>keys worth knowing</h3>
+  <dl class="facts">
+    <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>every command, action and tab, in one fuzzy list</dd>
+    <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>go to a channel or conversation</dd>
+    <dt><kbd>Ctrl</kbd> <kbd>F</kbd></dt><dd>find in the chat; <kbd>&uarr;</kbd> <kbd>&darr;</kbd> step through matches</dd>
+    <dt><kbd>Alt</kbd> <kbd>1</kbd>&hellip;<kbd>9</kbd></dt><dd>switch tabs; <kbd>Alt</kbd> <kbd>A</kbd> the next with activity</dd>
+    <dt><kbd>F10</kbd></dt><dd>the menus; <kbd>F1</kbd> every key</dd>
+  </dl>
+  <p class="dim">More: <a href="docs/terminal/">the terminal client</a> · <a href="docs/keys/">every key</a> · <a href="docs/tui-design/">how it's designed and tested</a></p>
+</section>
+
+<section id="hexchat">
+  <h2>coming from hexchat</h2>
+  <dl class="facts">
+    <dt>settings</dt><dd>on first start nexchat copies <code>~/.config/hexchat</code> (or <code>%APPDATA%\HexChat</code>). Your HexChat folder is left alone.</dd>
+    <dt>plugins</dt><dd>C plugins keep working: <code>hexchat-plugin.h</code> is unchanged, <code>nexchat-plugin.h</code> is the new name.</dd>
+    <dt>scripts</dt><dd><code>import hexchat</code> or <code>import nexchat</code> in Python, both names in Lua, <code>HexChat::</code> and <code>Nexchat::</code> in Perl.</dd>
+    <dt>colours</dt><dd><code>colors.conf</code> and your text events (<code>pevents.conf</code>) work the same.</dd>
+    <dt>the rest</dt><dd><a href="docs/coming-from-hexchat/">what's different, what's new, and running both</a>. The <a href="https://hexchat.readthedocs.org/en/latest/">HexChat documentation</a> still applies.</dd>
+  </dl>
+</section>
+
+<section id="manual">
+  <h2>the manual</h2>
+  <p>Everything nexchat does, one page per subject. Press <kbd>/</kbd> anywhere to search every page, command, key and setting.</p>
+  {{manual}}
+</section>
+
+<section id="faq">
+  <h2>questions</h2>
+  <dl class="faq">
+{{faq}}  </dl>
+  <p class="dim">More, and what to do when something doesn't work: <a href="docs/faq/">questions and troubleshooting</a></p>
+</section>
+
+</main>

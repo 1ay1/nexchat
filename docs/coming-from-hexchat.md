@@ -41,7 +41,8 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 ## What's different
 
 - **Wayland**: on Linux the window needs a Wayland compositor. The compositor
-  places it, so its position isn't remembered.
+  places it, so its position isn't remembered. Its app id is
+  `io.github.nexchat`, for the taskbar's icon and for window rules.
 - **Themes**: nexchat starts in Clearlooks, HexChat's own look. Preferences >
   Theme has the others. Each theme is light and dark.
 - **Files**: the Mac has its usual file chooser, and Linux the desktop's own
@@ -50,6 +51,15 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 - **Tray icon**: nexchat's, with an envelope for messages and a ! for you.
   On Linux it has its menu, but can't hide the window. On a Mac it's in the
   menu bar.
+- **Notifications**: on Linux they go to the desktop's own notification
+  service, with no helper program. Click one and nexchat shows that chat and
+  comes to the front. When you switch to a chat, or come back to the window
+  with that chat in front, its notifications are taken down.
+- **Middle click**: on Linux, what you select in the chat pastes with a middle
+  click, as in HexChat, and a middle click in the input box pastes.
+- **Dialogs**: Preferences, the Network List and the others are windows of
+  their own. In a tiling window manager they float above the main window.
+  More about all of this: [Linux and BSD](linux.md).
 - **No window of its own** for each tab yet.
 - **Screen readers** can't read the window yet. The
   terminal UI (`nexchat --tui`) works with your terminal's.
@@ -59,8 +69,9 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 All of these are in Preferences. The ones that change how you look to others
 are off until you turn them on.
 
-- **Light and dark**: colors follow the system's light/dark mode. Colors you
-  picked yourself stay as they are.
+- **Light and dark**: colors follow the system's light/dark mode (on Linux,
+  the desktop's setting, read through its portal). Preferences > Theme can
+  keep it light or dark. Colors you picked yourself stay as they are.
 - **Easier reading**: someone who says several things in a row is named once,
   joins and parts are quieter, and lines that mention you are tinted. Point at
   a line for its name and time. HexChat's plain rows are Preferences >
