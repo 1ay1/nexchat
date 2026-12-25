@@ -65,7 +65,7 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 | `stamp_text` | Shows timestamps in the chat. | on |
 | `stamp_text_format` | Timestamp format, in strftime codes. | `%H:%M ` |
 | `gui_tab_layout` | Channel switcher: 0 is tabs, 2 is a tree. | 2 |
-| `gui_tab_pos` | Where the switcher is: 1 left, 3 right, 5 top, 6 bottom, 7 hidden (2 and 4: left and right, under the user list). At the top and bottom it is a row of tabs. | 1 |
+| `gui_tab_pos` | Where the switcher is: 1 left, 3 right, 5 top, 6 bottom, 7 hidden (2 and 4: left and right, under the user list). At the top and bottom it is a row of tabs: setting 5 or 6 makes `gui_tab_layout` 0, and setting `gui_tab_layout` to 2 there moves the switcher to the left. | 1 |
 | `gui_ulist_pos` | Where the user list is: 1 and 2 left, 3 and 4 right. | 3 |
 | `gui_tab_unread` | Shows the number of unread messages on a tab. | on |
 | `gui_slist_skip` | Does not open the Network List at startup. | off |

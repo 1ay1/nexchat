@@ -223,8 +223,25 @@ void State::print(Buffer& b, std::string text, std::time_t stamp, int kind) {
 
 void State::read_prefs() {
     Prefs& p = prefs;
-    p.tab_layout = pref("gui_tab_layout");
-    p.tab_pos = pref("gui_tab_pos");
+    // A tree can't lie across the window and stored as one at the top or
+    // bottom it was drawn as tabs: View > Channel Switcher > Tree did nothing
+    // there. What was just chosen wins, as in HexChat: Tree takes the switcher
+    // to the left, Top or Bottom makes it tabs, and Tabs for one at the side
+    // puts them along the bottom. Starting, the place is what was seen.
+    {
+        static bool read_before = false;
+        int layout = pref("gui_tab_layout"), pos = pref("gui_tab_pos");
+        const bool flat = pos == 5 || pos == 6, turned = read_before && layout != p.tab_layout;
+        if (layout == 2 && flat) {
+            if (turned) nx_core_pref_set_int("gui_tab_pos", pos = pos == 5 ? 1 : 2);
+            else nx_core_pref_set_int("gui_tab_layout", layout = 0);
+        } else if (layout == 0 && turned && pos >= 1 && pos <= 4) {
+            nx_core_pref_set_int("gui_tab_pos", pos = 6);
+        }
+        read_before = true;
+        p.tab_layout = layout;
+        p.tab_pos = pos;
+    }
     p.ulist_pos = pref("gui_ulist_pos");
     p.ulist_hide = pref("gui_ulist_hide") != 0;
     p.ulist_buttons = pref("gui_ulist_buttons") != 0;

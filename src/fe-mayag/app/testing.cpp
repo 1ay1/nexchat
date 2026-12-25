@@ -918,6 +918,18 @@ int self_test(mayag::AppConfig cfg) {
             app.tick();
             drain();
             ok(gone && s.win.menu.menubar == bar, "/gui menu toggle (F9) hides the menu bar and brings it back");
+            // View > Channel Switcher, with tabs along the bottom (they stayed tabs, and the menu said Tree)
+            const auto pick = [&](const char* l) { (void)App::action(l, 1); app.tick(); drain(); };
+            pick("Tree");
+            row = where(node_id("tree-row", 0));
+            ok(s.win.menu.tree && row && row->center().x < mid().x && !where(node_id("tab", 0)) && pref("gui_tab_pos") == 2,
+               "View > Channel Switcher > Tree, from tabs at the bottom: a tree on the left");
+            pick("Tabs");
+            tab = where(node_id("tab", 0));
+            ok(!s.win.menu.tree && tab && tab->center().y > mid().y - 60 && !where(node_id("tree-row", 0)) && pref("gui_tab_pos") == 6,
+               "and Tabs: back along the bottom");
+            pick("Tree");
+            ok(choose("gui_tab_pos", "Top") == 5 && !s.win.menu.tree && pref("gui_tab_layout") == 0, "Top for a tree makes it tabs, and the menu says so");
             nx_core_pref_set_int("gui_tab_layout", layout_was);
             nx_core_pref_set_int("gui_tab_pos", pos_was);
             nx_core_pref_set_int("gui_ulist_pos", ul_was);

@@ -44,8 +44,8 @@ Palette look_palette() { return look().pal; }
 
 void set_pref(const char* name, int v) {
     nx_core_pref_set_int(name, v);
-    nx_core_prefs_save();
     state().read_prefs();
+    nx_core_prefs_save();
 }
 
 Cmd App::init(Model&) {

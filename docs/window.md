@@ -45,6 +45,11 @@ available, misspelled words are underlined. Right-click one for suggestions.
 channels under their network) and **Tabs**. In the tree, click the arrow beside
 a network to fold its channels away.
 
+A tree is always at the side. Choosing **Tree** while the tabs are along the
+top or bottom moves the switcher to the left, and choosing **Tabs** puts them
+along the bottom. For tabs down the side, or a tree on the right, choose the
+place in **Settings > Preferences > Channel switcher**.
+
 The rest of the View menu shows and hides parts of the window:
 
 | Item | What it does |

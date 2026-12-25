@@ -98,8 +98,8 @@ void load_text() {
 }
 void changed() {
     state().menus_stale = true;
-    nx_core_prefs_save();
     state().read_prefs();
+    nx_core_prefs_save();
 }
 void set_number(std::size_t i, int n) {
     nx_core_pref_set_int(conf(*defs()[i].d).c_str(), n);
