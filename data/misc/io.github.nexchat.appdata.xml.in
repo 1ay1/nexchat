@@ -26,10 +26,11 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
-    <release date="2026-12-25" version="0.4.3">
+    <release date="2026-12-25" version="0.4.4">
       <description>
         <p>A window nexchat draws itself, one program for the window and the terminal, and much more of IRCv3.</p>
         <ul>
+          <li>Security: a server posing as a bouncer could crash nexchat, or overwrite its memory, with an overlong nick; 0.3.2 has this too</li>
           <li>The window no longer needs GTK; nexchat is the window and nexchat --tui the terminal</li>
           <li>Reactions on the message they are for, with who reacted</li>
           <li>History includes joins, parts, topics and modes, and private messages that came while you were away</li>

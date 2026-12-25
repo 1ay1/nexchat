@@ -4,6 +4,9 @@ name: Install scripts
 # and running them again (an update) works too.
 on:
   push:
+    # not for tags (paths: doesn't hold them back): the release isn't out yet,
+    # and it needs the Mac runner
+    branches: [master]
     paths: ['site/install.*', '.github/workflows/install.yml']
   pull_request:
     paths: ['site/install.*', '.github/workflows/install.yml']

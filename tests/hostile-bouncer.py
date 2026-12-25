@@ -4,6 +4,7 @@ that they would add lines to servlist.conf: a connect command, which runs
 at the next start, /exec and all.
 1. newlines in a network's name, address, nick
 2. a name so long that the file's reader would take its end for a new line
+3. a nick longer than the client's room for one
 usage: tests/hostile-bouncer.py path/to/nexchat-text
 """
 import os, subprocess, sys, tempfile, time
@@ -30,7 +31,7 @@ longname = "L" * (2045 - len("N=Evil/")) + evil
 script = os.path.join(tmp, "script")
 with open(script, "w") as f:
     f.write(r"BOUNCER NETWORK 1 name=one\n" + evil + r"\nF=8;host=h.example\n" + evil
-            + r";nickname=me\r\n" + evil + ";state=connected\n")
+            + r";nickname=me" + "N" * 300 + r"\r\n" + evil + ";state=connected\n")
     f.write(f":fake BOUNCER NETWORK 2 name={longname};state=connected\n")
     f.write(":bob!b@h PRIVMSG #t :after-bouncer\n")
 
@@ -54,6 +55,7 @@ def run(secs):
     p = subprocess.Popen([binp, "-n", "-d", cfg], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, env=dict(os.environ, NEXCHAT_SERVLIST_SAVE="1"))
     time.sleep(secs)
+    check(p.poll() is None, f"the client is still running after {secs} s")
     try:
         p.stdin.write(b"/quit\n")
         p.stdin.flush()

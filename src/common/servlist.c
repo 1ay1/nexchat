@@ -409,12 +409,13 @@ servlist_connect (session *sess, ircnet *net, gboolean join)
 
 	if (net->flags & FLAG_USE_GLOBAL)
 	{
-		strcpy (serv->nick, prefs.hex_irc_nick1);
+		safe_strcpy (serv->nick, prefs.hex_irc_nick1, sizeof (serv->nick));
 	}
 	else
 	{
 		if (net->nick && *net->nick)
-			strcpy (serv->nick, net->nick);
+			/* any length: from servlist.conf, or a bouncer's nickname= */
+			safe_strcpy (serv->nick, net->nick, sizeof (serv->nick));
 	}
 	/* an empty nick never logs in ("NICK :Not enough parameters", then the
 	   server times us out): the global one, then the user name */

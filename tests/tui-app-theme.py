@@ -62,8 +62,10 @@ def main():
         os.environ.pop("NO_COLOR", None)
         t = smoke.Tui([binary, "-n", "-d", cfg, f"irc://127.0.0.1:-{port}/"],
                       {"TERM": "xterm-256color", "COLORTERM": "truecolor"})
-        t.pump(1.5)
+        # a /join before it's connected goes nowhere, and a busy CI Mac takes its time
+        t.wait_for("Welcome to the fake network", 30)
         t.type("/join #nexchat\r", 2.5)
+        t.wait_for("Welcome to #nexchat", 15)
         screens = [("main window", [], "#nexchat")]
 
         def window(item):
@@ -118,7 +120,8 @@ def main():
         port2 = open(portfile + "2").read().strip()
         t = smoke.Tui([binary, "-n", "-d", cfg2, f"irc://127.0.0.1:-{port2}/#demo"],
                       {"TERM": "xterm-256color", "COLORTERM": "truecolor"})
-        t.pump(2.5)
+        t.wait_for("heidi", 30)
+        t.pump(1.0)
         if "heidi" not in t.text() or "#demo" not in t.text():
             fails += 1
             print(f"{theme} / tab strip: not on screen")
