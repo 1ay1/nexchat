@@ -26,7 +26,7 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
-    <release date="2026-12-25" version="0.4.0">
+    <release date="2026-12-25" version="0.4.1">
       <description>
         <p>A window nexchat draws itself, one program for the window and the terminal, and much more of IRCv3.</p>
         <ul>

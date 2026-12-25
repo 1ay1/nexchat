@@ -154,8 +154,8 @@ NEXCHAT_SHOT=out.png NEXCHAT_SHOT_MS=3000 build/src/nexchat/nexchat
 | Package | How it is made |
 |---|---|
 | Arch | `makepkg -si` in `packaging/arch/nexchat-git`. It builds the latest master with both interfaces and the Lua, Perl and Python plugins. It sets `-Dinstall-hexchat-compat=false`, so it installs next to HexChat. |
-| macOS disk image | `ninja -C build app`, then `sh osx/make-dmg.sh build/nexchat.app 0.4.0` writes `dist/nexchat-0.4.0-macos-<arch>.dmg`. |
-| Windows | Set up with `--prefix=/ucrt64`, build, then `sh win32/package.sh build 0.4.0`. It writes the portable zip to `dist/`, and the installer too if Inno Setup's `iscc` is on your `PATH`. It needs `ntldd` and `7z`. |
+| macOS disk image | `ninja -C build app`, then `sh osx/make-dmg.sh build/nexchat.app 0.4.1` writes `dist/nexchat-0.4.1-macos-<arch>.dmg`. |
+| Windows | Set up with `--prefix=/ucrt64`, build, then `sh win32/package.sh build 0.4.1`. It writes the portable zip to `dist/`, and the installer too if Inno Setup's `iscc` is on your `PATH`. It needs `ntldd` and `7z`. |
 | Flatpak | The manifest is `flatpak/io.github.nexchat.json`. It builds the window without the terminal client. |
 
 ## Making a release
@@ -163,7 +163,7 @@ NEXCHAT_SHOT=out.png NEXCHAT_SHOT_MS=3000 build/src/nexchat/nexchat
 Set the version in `meson.build`, commit, then tag and push:
 
 ```sh
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.4.1 && git push origin v0.4.1
 ```
 
 `.github/workflows/release.yml` does the rest:

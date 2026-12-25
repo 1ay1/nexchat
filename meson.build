@@ -1,5 +1,5 @@
 project('nexchat', 'c',
-  version: '0.4.0',
+  version: '0.4.1',
   meson_version: '>= 0.61.0',
   subproject_dir: 'third_party',
   default_options: [
