@@ -152,9 +152,9 @@ struct ChanItem {
         if (L.prefs.tab_icons) cells.push_back((node(tree_icon(icon_of(c.kind), L.dark)) | margin(0, 4, 0, 2)).build());
         // a long name gives way to the count after it
         const std::string label = chan_label(L, c), count = label.starts_with(c.name) ? label.substr(c.name.size()) : std::string{};
-        cells.push_back((text_owned(label.substr(0, label.size() - count.size())) | font(L.list_font()) | monospace | fg(ink) | ellipsis
+        cells.push_back((text_owned(label.substr(0, label.size() - count.size())) | font(L.list_font()) | Family{L.list_family()} | fg(ink) | ellipsis
                          | grow(0, 1) | min_size(0, 0)).build());
-        if (!count.empty()) cells.push_back((text_owned(count) | font(L.list_font()) | monospace | fg(ink) | grow(0, 0)).build());
+        if (!count.empty()) cells.push_back((text_owned(count) | font(L.list_font()) | Family{L.list_family()} | fg(ink) | grow(0, 0)).build());
         auto row = h_list(std::move(cells)) | align(Align::center) | pad(top, 4, bottom, 2) | height(row_h) | clip
                  | fill_width() | bg(sel ? L.list_sel_bg() : hov ? L.list_fg().fade(0.06f) : L.list_bg().fade(0.0f));
         Node r = Node(std::move(row));

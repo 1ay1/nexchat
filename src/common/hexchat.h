@@ -157,6 +157,7 @@ struct hexchatprefs
 	unsigned int hex_gui_ulist_icons;
 	unsigned int hex_gui_ulist_show_hosts;
 	unsigned int hex_gui_ulist_style;
+	unsigned int hex_gui_ulist_chatfont;	/* the user list and the channel switcher in the chat's font (else the window's) */
 	unsigned int hex_gui_usermenu;
 	unsigned int hex_gui_win_modes;
 	unsigned int hex_gui_win_nick;
@@ -324,6 +325,7 @@ struct hexchatprefs
 	char hex_irc_no_hilight[300];
 	char hex_irc_part_reason[256];
 	char hex_irc_quit_reason[256];
+	char hex_gui_font[4 * FONTNAMELEN + 1];	/* the window's own font, "Inter 10" ("": the system's) */
 	char hex_irc_real_name[127];
 	char hex_irc_display_name[127];	/* METADATA display-name, set where the server keeps one ("": not) */
 	char hex_irc_avatar[256];			/* METADATA avatar: a link to a picture */
@@ -593,8 +595,7 @@ typedef struct server
 	int sendq_tag;						/* tcp_send_queue's timer */
 	GByteArray *unsent;				/* what the socket had no room for yet */
 	int unsent_tag;					/* waiting for that room */
-	time_t next_send;						/* cptr->since in ircu */
-	time_t prev_now;					/* previous now-time */
+	gint64 sendq_next;				/* when the server will have taken all that was sent (ms, monotonic; sendq.c) */
 	int sendq_len;						/* queue size */
 	int lag;								/* milliseconds */
 

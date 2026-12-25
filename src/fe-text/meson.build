@@ -91,6 +91,12 @@ test('metadata', find_program('sh'),
   timeout: 60,
 )
 
+# the send queue: what's typed doesn't wait for what the program asks
+test('sendq', find_program('sh'),
+  args: [files('../../tests/sendq.sh'), hexchat_text],
+  timeout: 60,
+)
+
 # the same against Ergo itself (skipped where it isn't fetched)
 test('ergo-live', find_program('sh'),
   args: [files('../../tests/ergo-live.sh'), hexchat_text],

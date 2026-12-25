@@ -2061,6 +2061,11 @@ handle_message_tags (server *serv, const char *tags_str,
 			tags_data->label = g_strdup (value);
 		}
 	}
+
+	/* "Use server time" off: what comes now is stamped by our own clock.
+	   What a server replays (a batch) happened when it says */
+	if (!prefs.hex_irc_cap_server_time && !tags_data->batch)
+		tags_data->timestamp = 0;
 	
 	g_strfreev (tags);
 }

@@ -26,6 +26,11 @@ What the protocol has and nexchat doesn't use yet ([docs/ircv3.md](docs/ircv3.md
 - [ ] `draft/metadata-2`: nothing is set before the connection is registered (`before-connect`); a channel's display name and avatar are only in `/metadata #channel`; when many people join within seconds, only the first four are asked about.
 - [ ] A channel joined for the first time shows who came and went before (where the server replays that), also when nothing was said.
 
+## The network
+
+- [ ] The send queue's pace is by the kind of server (a line every two seconds; one a second where it speaks `message-tags`), not measured: a server that takes more (Ergo: two a second) gets no more.
+- [ ] On Windows a host's addresses are tried one after another, so a dead IPv6 address costs its whole timeout. Elsewhere they race, the next a quarter of a second after the last.
+
 ## Releases
 
 - [ ] A notarised macOS build (needs a Developer ID).

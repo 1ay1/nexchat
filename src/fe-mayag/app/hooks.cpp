@@ -232,6 +232,7 @@ void State::read_prefs() {
     p.ulist_icons = pref("gui_ulist_icons") != 0;
     p.ulist_color = pref("gui_ulist_color") != 0;
     p.ulist_style = pref("gui_ulist_style") != 0;
+    p.list_chat_font = pref("gui_ulist_chatfont") != 0;
     p.ulist_hosts = pref("gui_ulist_show_hosts") != 0;
     p.input_style = pref("gui_input_style") != 0;
     p.input_nick = pref("gui_input_nick") != 0;
@@ -281,6 +282,29 @@ void State::read_prefs() {
     (void)ircpp::app::use_chat_font(ours ? "" : family);
     const int zoom = std::clamp(pref("text_zoom"), 50, 300);
     p.text_size = std::round((ours && pt == 9.0f ? 13.0f : pt > 0 ? pt * 4.0f / 3.0f : 13.0f) * static_cast<float>(zoom) / 100.0f);
+    // the window's own font, "Inter 10". None chosen: the desktop's (asked
+    // once), and where that names none we have, what mayag takes for the platform
+    {
+        using ircpp::app::NamedFont;
+        const NamedFont want = ircpp::app::parse_font(pref_str("gui_font"));
+        std::string ui = ircpp::app::installed_family(want.family);
+        float ui_pt = want.pt;
+        if (ui.empty()) {
+            static const NamedFont sys = [] {
+                for (int n = 0;; ++n) {
+                    const char* c = nx_system_font(n);
+                    if (c == nullptr) return NamedFont{};
+                    NamedFont f = ircpp::app::parse_font(c);
+                    f.family = ircpp::app::installed_family(f.family);
+                    if (!f.family.empty()) return f;
+                }
+            }();
+            ui = sys.family;
+            if (ui_pt <= 0) ui_pt = std::clamp(sys.pt, 0.0f, 12.0f);       // its size comes with it (a huge one is the desktop's scaling, not ours)
+        }
+        (void)ircpp::app::use_ui_font(ui);
+        p.ui_size = ui_pt > 0 ? std::clamp(std::round(ui_pt * 4.0f / 3.0f), 9.0f, 40.0f) : 0.0f;
+    }
     if (const char* t = nx_core_tui_get("gui_theme"); t && *t) theme = t;
     const char* d = nx_core_tui_get("gui_dark");
     dark = d && *d == '1' ? false : d && *d == '2' ? true : system_dark;

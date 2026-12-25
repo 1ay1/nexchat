@@ -199,10 +199,15 @@ Cmd App::handle(msg::KeyDown k) {
         const int n = static_cast<int>(cp.items.size());
         if (k.key == Key::up || k.key == Key::down) {
             cp.selected = (cp.selected + (k.key == Key::down ? 1 : -1) + n) % n;
+            w().cmd_picked = true;
             cmd_reveal(cp, look().ui_size);
             return {};
         }
         if (k.key == Key::tab) { cmd_insert(cp.selected); return {}; }
+        // Enter takes the one that's lit, when that's what Enter is for here:
+        // one chosen with the arrows, or a command begun and not finished
+        // ("/jo": /join). A command typed out goes as it is.
+        if (k.key == Key::enter && !k.mods.shift && cmd_enter_takes()) { cmd_insert(cp.selected); return {}; }
         if (k.key == Key::escape) { m.sess.cmd_open = false; return {}; }
     }
     if (Cmd out; binding(k, out)) { w().eat_text = k.mods.alt; return out; }

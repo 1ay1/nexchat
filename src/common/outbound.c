@@ -59,6 +59,7 @@
 #include "cmdinfo.h"
 #include "batch.h"
 #include "label.h"
+#include "sendq.h"
 #include "metadata.h"
 #include "bouncer.h"
 #include "nickcomp.h"
@@ -5335,6 +5336,7 @@ handle_command (session *sess, char *cmd, int check_spch)
 	int len;
 	int ret = TRUE;
 	session *asker_was;
+	gboolean typing_was;
 
 	if (command_level > 99)
 	{
@@ -5346,6 +5348,8 @@ handle_command (session *sess, char *cmd, int check_spch)
 	/* what this sends is answered in this tab, where the server can say
 	   which answer is whose (labeled-response) */
 	asker_was = label_asking (sess);
+	/* ...and goes before what the program asks by itself (sendq.c) */
+	typing_was = sendq_typing (TRUE);
 
 	len = strlen (cmd);
 	pdibuf = g_malloc (len + 1);
@@ -5447,6 +5451,7 @@ handle_command (session *sess, char *cmd, int check_spch)
 xit:
 	command_level--;
 	label_asking (asker_was);
+	sendq_typing (typing_was);
 
 	g_free (pdibuf);
 	g_free (tbuf);

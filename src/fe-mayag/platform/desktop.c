@@ -58,6 +58,157 @@ nx_system_dark (void)
 #endif
 }
 
+#if !defined(__APPLE__) && !defined(WIN32)
+static GPtrArray *font_cands;
+
+/* "Noto Sans 10" (GTK), "Noto Sans, 10", or KDE's "Noto Sans,10,-1,5,400,0,..." */
+static void
+font_cand (const char *s)
+{
+	char *copy, *comma;
+
+	if (!s)
+		return;
+	copy = g_strstrip (g_strdup (s));
+	if (copy[0] == '"' || copy[0] == '\'')
+	{
+		gsize n = strlen (copy);
+
+		if (n > 1 && copy[n - 1] == copy[0])
+			copy[n - 1] = 0;
+		memmove (copy, copy + 1, strlen (copy));
+	}
+	comma = strchr (copy, ',');
+	if (comma)
+	{
+		double pt = g_ascii_strtod (comma + 1, NULL);
+		char size[G_ASCII_DTOSTR_BUF_SIZE];
+
+		*comma = 0;
+		g_strchomp (copy);
+		if (*copy)
+			g_ptr_array_add (font_cands, pt > 0 ? g_strdup_printf ("%s %s", copy, g_ascii_dtostr (size, sizeof size, pt))
+															 : g_strdup (copy));
+	}
+	else if (*copy)
+		g_ptr_array_add (font_cands, g_strdup (copy));
+	g_free (copy);
+}
+
+/* key's value in [group] of an ini file under the config directory. Read by
+   hand: KDE's files have keys GKeyFile won't take */
+static void
+font_from_ini (const char *file, const char *group, const char *key)
+{
+	char *path = g_build_filename (g_get_user_config_dir (), file, NULL), *text = NULL;
+
+	if (g_file_get_contents (path, &text, NULL, NULL))
+	{
+		char **lines = g_strsplit (text, "\n", 0);
+		char *head = g_strdup_printf ("[%s]", group);
+		gsize klen = strlen (key);
+		gboolean in = FALSE;
+		int i;
+
+		for (i = 0; lines[i]; i++)
+		{
+			char *l = g_strstrip (lines[i]);
+
+			if (l[0] == '[')
+				in = !strcmp (l, head);
+			else if (in && !strncmp (l, key, klen))
+			{
+				const char *v = l + klen;
+
+				while (*v == ' ')
+					v++;
+				if (*v == '=')
+					font_cand (v + 1);
+			}
+		}
+		g_free (head);
+		g_strfreev (lines);
+		g_free (text);
+	}
+	g_free (path);
+}
+
+/* GNOME's setting, which most other desktops' tools write too: the one the
+   user made, or the desktop's own */
+static void
+font_from_gsettings (gboolean users)
+{
+	GSettingsSchemaSource *src = g_settings_schema_source_get_default ();
+	GSettingsSchema *schema = src ? g_settings_schema_source_lookup (src, "org.gnome.desktop.interface", TRUE) : NULL;
+
+	if (!schema)
+		return;
+	if (g_settings_schema_has_key (schema, "font-name"))
+	{
+		GSettings *gs = g_settings_new ("org.gnome.desktop.interface");
+		GVariant *v = users ? g_settings_get_user_value (gs, "font-name") : g_settings_get_value (gs, "font-name");
+
+		if (v)
+		{
+			if (g_variant_is_of_type (v, G_VARIANT_TYPE_STRING))
+				font_cand (g_variant_get_string (v, NULL));
+			g_variant_unref (v);
+		}
+		g_object_unref (gs);
+	}
+	g_settings_schema_unref (schema);
+}
+
+/* what fontconfig gives for "sans-serif": the last word on a desktop that
+   says nothing */
+static void
+font_from_fontconfig (void)
+{
+	const char *argv[] = {"fc-match", "-f", "%{family[0]}", "sans-serif", NULL};
+	char *out = NULL;
+
+	if (g_spawn_sync (NULL, (char **) argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL,
+							&out, NULL, NULL, NULL) && out)
+		font_cand (out);
+	g_free (out);
+}
+#endif
+
+const char *
+nx_system_font (int n)
+{
+#if defined(__APPLE__) || defined(WIN32)
+	/* the system's is the one mayag starts with there */
+	return NULL;
+#else
+	static gboolean asked_fontconfig;
+
+	/* a test draws the same on every machine */
+	if ((g_getenv ("NEXCHAT_SELFTEST") || g_getenv ("NEXCHAT_SHOT")) && !g_getenv ("NEXCHAT_SYSTEM_FONT"))
+		return NULL;
+	if (!font_cands)
+	{
+		const char *desktop = g_getenv ("XDG_CURRENT_DESKTOP");
+
+		font_cands = g_ptr_array_new_with_free_func (g_free);
+		if (desktop && strstr (desktop, "KDE"))
+			font_from_ini ("kdeglobals", "General", "font");
+		font_from_gsettings (TRUE);
+		font_from_ini ("gtk-4.0/settings.ini", "Settings", "gtk-font-name");
+		font_from_ini ("gtk-3.0/settings.ini", "Settings", "gtk-font-name");
+		if (!desktop || !strstr (desktop, "KDE"))
+			font_from_ini ("kdeglobals", "General", "font");
+		font_from_gsettings (FALSE);
+	}
+	if (n >= (int) font_cands->len && !asked_fontconfig)
+	{
+		asked_fontconfig = TRUE;
+		font_from_fontconfig ();
+	}
+	return n >= 0 && n < (int) font_cands->len ? font_cands->pdata[n] : NULL;
+#endif
+}
+
 void
 nx_ui_notify_withdraw (const char *tab)
 {

@@ -19,6 +19,7 @@ common_sources = [
   'scram.c',
   'sending.c',
   'server.c',
+  'sendq.c',
   'sts.c',
   'batch.c',
   'label.c',

@@ -15,6 +15,7 @@
 #include "lists.h"
 
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -23,6 +24,8 @@
 namespace nx::gui {
 
 using namespace mayag;
+
+Look look();     // app.cpp: the look as it's drawn now
 
 namespace {
 
@@ -40,8 +43,8 @@ struct {
     std::map<std::size_t, std::string> text;            // the entries, as typed
     std::map<std::size_t, std::vector<float>> xs;
     bool sounds_set = false;                            // Sounds: only the events that have one
-    std::string font_size;                              // the chat font's, while it's typed
-    std::vector<float> font_size_xs;
+    std::string font_size[2];                           // the chat font's and the window's, while it's typed
+    std::vector<float> font_size_xs[2];
 } g;
 
 /// The table's pages, with Sounds where HexChat has it, and the themes.
@@ -127,29 +130,44 @@ bool side_by_side(const Menu& m) {
     return m.names.size() <= 4 && letters <= 26;
 }
 
-// ── the chat font: "Monospace 9" ────────────────────────────────────────
+// ── the fonts: the chat's "Monospace 9" (0), the window's own "Inter 10" (1) ──
 
 struct Font { std::string family; int size; };
-Font font_now() {
-    const std::string f = pref_str("text_font");
+constexpr const char* font_conf[] = {"text_font", "gui_font"};
+/// The window's font when none is chosen: the desktop's, as it's drawn now.
+std::string system_font_name() {
+    const std::string& now = ircpp::app::ui_font_now();
+    return now.empty() ? ircpp::app::default_ui_font() : now;
+}
+int system_font_size() { return static_cast<int>(std::lround(look().ui_size * 3.0f / 4.0f)); }
+Font font_now(int k = 0) {
+    const std::string f = pref_str(font_conf[k]);
     const auto sp = f.rfind(' ');
     const int size = sp == std::string::npos ? 0 : std::atoi(f.c_str() + sp + 1);
+    if (k == 1) return f.empty() ? Font{"", system_font_size()} : size > 0 ? Font{f.substr(0, sp), size} : Font{f, system_font_size()};
     return size > 0 ? Font{f.substr(0, sp), size} : Font{f.empty() ? "Monospace" : f, 9};
 }
-void set_font(const Font& f) {
-    nx_core_pref_set_str("text_font", (f.family + " " + std::to_string(f.size)).c_str());
+void set_font(const Font& f, int k = 0) {
+    // the window's: no family is the system's, and its size goes with it unless another was asked for
+    nx_core_pref_set_str(font_conf[k], k == 1 && f.family.empty() ? "" : (f.family + " " + std::to_string(f.size)).c_str());
     changed();
 }
-const std::vector<std::string>& font_names() {
-    static const auto all = [] {
+const std::vector<std::string>& font_names(int k = 0) {
+    static const auto chat = [] {
         std::vector<std::string> v = ircpp::app::chat_font_families();
         v.front() = "Default (" + v.front() + ")";
         return v;
     }();
-    return all;
+    static const auto ui = [] {
+        std::vector<std::string> v = ircpp::app::ui_font_families();
+        v.insert(v.begin(), "System (" + system_font_name() + ")");
+        return v;
+    }();
+    return k == 1 ? ui : chat;
 }
-std::string font_label() {
-    const std::string f = font_now().family;
+std::string font_label(int k = 0) {
+    const std::string f = font_now(k).family;
+    if (k == 1) return f.empty() ? "System (" + system_font_name() + ")" : f;
     return f == "Monospace" ? font_names().front() : f;
 }
 
@@ -299,12 +317,15 @@ Node option(const Ui& u, std::size_t i) {
         if (side_by_side(m)) return row(title_of(d), help, segmented(u, "pref-seg", m.names, m.at, i * 16));
         return row(title_of(d), help, combo(u, "pref", m.at >= 0 ? m.names[static_cast<std::size_t>(m.at)] : "", true, control_w, i));
     }
-    if (c == "text_font") {
-        const Font f = font_now();
-        const bool typing = entry_state().is("pref-fsize", 0);
-        return row("Font", "The chat's, and the input box's if it uses the chat's look",
-                   (h(node(combo(u, "pref-font", font_label(), true, control_w - 40)),
-                      node(number_field(u, "pref-fsize", typing ? g.font_size : std::to_string(f.size), "pt", entry_opts("pref-fsize", 0, &g.font_size_xs), 0, 92)))
+    if (c == "text_font" || c == "gui_font") {
+        const std::size_t k = c == "gui_font" ? 1 : 0;
+        const Font f = font_now(static_cast<int>(k));
+        const bool typing = entry_state().is("pref-fsize", k);
+        return row(k == 1 ? "Interface font" : "Chat font",
+                   k == 1 ? "Menus, lists, tabs and windows. System is your desktop's own."
+                          : "What's said, and the input box if it uses the chat's look",
+                   (h(node(combo(u, "pref-font", font_label(static_cast<int>(k)), true, control_w - 40, k)),
+                      node(number_field(u, "pref-fsize", typing ? g.font_size[k] : std::to_string(f.size), "pt", entry_opts("pref-fsize", k, &g.font_size_xs[k]), k, 92)))
                          | gap(8) | align(Align::center)).build());
     }
     EntryOpts o = entry_opts("pref", i, &g.xs[i], d.kind == PrefDef::password);
@@ -451,6 +472,15 @@ Node prefs_view(const Ui& window) {
             | align(Align::stretch) | fill_both() | bg(k.bg)).build();
 }
 
+int prefs_menu_value(std::string_view conf_name, std::string_view choice) {
+    for (const Def& x : defs()) {
+        if (x.d->kind != PrefDef::menu || x.d->conf != conf_name) continue;
+        const Menu m = menu_of(*x.d);
+        for (std::size_t j = 0; j < m.names.size(); ++j) if (m.names[j] == choice) return m.values[j];
+    }
+    return -1;
+}
+
 bool prefs_click(const ToolClick& c) {
     const std::uint64_t node = c.node;
     const std::uint64_t win = window_of(Tool::prefs);
@@ -475,7 +505,7 @@ bool prefs_click(const ToolClick& c) {
         ask_file("Sound file:", nx_sound_get(i), 0, [i](bool ok, const std::string& f) { if (ok && !f.empty()) { nx_sound_set(i, f.c_str()); nx_sound_play(f.c_str()); } });
         return true;
     }
-    if (node == node_id("pref-font")) {
+    if (node == node_id("pref-font", 0)) {
         open_font_picker(win, anchor_of(c), 260, font_names(), font_label(), [](int i) {
             const Font was = font_now();
             // HexChat's "Monospace 9" is drawn at 13px, which is 10pt of any other
@@ -484,8 +514,24 @@ bool prefs_click(const ToolClick& c) {
         });
         return true;
     }
-    for (const bool up : {false, true})
-        if (node == spin_arrow("pref-fsize", up, 0)) { if (entry_state().is("pref-fsize", 0)) entry_state() = {}; Font f = font_now(); f.size = std::clamp(f.size + (up ? 1 : -1), 6, 48); set_font(f); return true; }
+    if (node == node_id("pref-font", 1)) {
+        open_font_picker(win, anchor_of(c), 260, font_names(1), font_label(1), [](int i) {
+            const Font was = font_now(1);
+            set_font({i == 0 ? std::string{} : font_names(1)[static_cast<std::size_t>(i)], was.size}, 1);
+        });
+        return true;
+    }
+    for (const int k : {0, 1})
+        for (const bool up : {false, true})
+            if (node == spin_arrow("pref-fsize", up, static_cast<std::size_t>(k))) {
+                if (entry_state().is("pref-fsize", static_cast<std::size_t>(k))) entry_state() = {};
+                Font f = font_now(k);
+                f.size = std::clamp(f.size + (up ? 1 : -1), 6, 48);
+                // a size for the system's font: the family is named, so the size has something to belong to
+                if (k == 1 && f.family.empty()) f.family = system_font_name();
+                set_font(f, k);
+                return true;
+            }
     if (node == node_id("pref-zoom")) { nx_core_prefs_save(); return true; }
 
     const auto& v = defs();
@@ -548,7 +594,9 @@ ScrollState* prefs_scroll(std::uint64_t node) {
     for (const char* n : {"pref", "pref-row", "pref-browse"}) if (which(node, n, defs().size()) >= 0) return &g.scroll;
     if (which(node, "pref-seg", defs().size() * 16) >= 0 || which(node, "theme", skins().size()) >= 0 || which(node, "swatch", NX_COLORS) >= 0
         || which(node, "pref-goto", pages().size()) >= 0 || which(node, "pref-dark", 3) >= 0 || which(node, "pref-sset", 2) >= 0
-        || node == spin_arrow("pref-fsize", true, 0) || node == spin_arrow("pref-fsize", false, 0) || node == node_id("pref-fsize", 0)) return &g.scroll;
+        || node == spin_arrow("pref-fsize", true, 0) || node == spin_arrow("pref-fsize", false, 0) || node == node_id("pref-fsize", 0)
+        || node == spin_arrow("pref-fsize", true, 1) || node == spin_arrow("pref-fsize", false, 1) || node == node_id("pref-fsize", 1)
+        || node == node_id("pref-font", 0) || node == node_id("pref-font", 1)) return &g.scroll;
     for (const char* n : {"pref-sound", "pref-play", "pref-mute"}) if (which(node, n, static_cast<std::size_t>(nx_event_count())) >= 0) return &g.scroll;
     for (std::size_t i = 0; i < defs().size(); ++i) if (node == spin_arrow("pref", true, i) || node == spin_arrow("pref", false, i)) return &g.scroll;
     return nullptr;
@@ -559,30 +607,36 @@ ScrollState* prefs_bar(std::uint64_t node, ScrollPart& part) {
 }
 bool prefs_entry_at(std::uint64_t node, std::string& id, std::size_t& i) {
     if (node == node_id("pref-find")) { id = "pref-find"; i = 0; return true; }
-    if (node == node_id("pref-fsize", 0)) {
-        if (!entry_state().is("pref-fsize", 0)) g.font_size = std::to_string(font_now().size);
-        id = "pref-fsize"; i = 0;
-        return true;
-    }
+    for (const std::size_t k : {std::size_t{0}, std::size_t{1}})
+        if (node == node_id("pref-fsize", k)) {
+            if (!entry_state().is("pref-fsize", k)) g.font_size[k] = std::to_string(font_now(static_cast<int>(k)).size);
+            id = "pref-fsize"; i = k;
+            return true;
+        }
     for (const auto& [k, t] : g.text) if (node == node_id("pref", k)) { id = "pref"; i = k; return true; }
     return false;
 }
 std::string* prefs_entry_text(std::string_view id, std::size_t i) {
     if (id == "pref-find") return &g.find;
-    if (id == "pref-fsize") return &g.font_size;
+    if (id == "pref-fsize") return i < 2 ? &g.font_size[i] : nullptr;
     const auto it = g.text.find(i);
     return id == "pref" && it != g.text.end() ? &it->second : nullptr;
 }
 std::vector<float>* prefs_entry_xs(std::string_view id, std::size_t i) {
     if (id == "pref-find") return &g.find_xs;
-    if (id == "pref-fsize") return &g.font_size_xs;
+    if (id == "pref-fsize") return i < 2 ? &g.font_size_xs[i] : nullptr;
     return id == "pref" && g.text.contains(i) ? &g.xs[i] : nullptr;
 }
 void prefs_entry_changed(std::string_view id, std::size_t i) {
     if (id == "pref-find") { g.scroll.offset.y = 0; return; }
     if (id == "pref-fsize") {       // a size that makes sense applies; half of one waits
-        const int n = std::atoi(g.font_size.c_str());
-        if (Font f = font_now(); n >= 6 && n <= 48 && n != f.size) { f.size = n; set_font(f); }
+        const int k = i == 1 ? 1 : 0;
+        const int n = std::atoi(g.font_size[k].c_str());
+        if (Font f = font_now(k); n >= 6 && n <= 48 && n != f.size) {
+            f.size = n;
+            if (k == 1 && f.family.empty()) f.family = system_font_name();
+            set_font(f, k);
+        }
         return;
     }
     if (i >= defs().size() || !g.text.contains(i)) return;

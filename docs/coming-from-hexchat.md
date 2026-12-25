@@ -60,6 +60,16 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 - **Dialogs**: Preferences, the Network List and the others are windows of
   their own. In a tiling window manager they float above the main window.
   More about all of this: [Linux and BSD](linux.md).
+- **The send queue**: HexChat sent everything in turn, so a line typed after
+  joining several channels waited behind the questions HexChat asked about
+  each of them. In nexchat what you type goes first, and nothing is held back
+  while logging in or through a bouncer. See
+  [the send queue](settings.md#the-send-queue).
+- **Fonts**: the window has its own font, your desktop's unless you choose
+  another, and the chat has its own. The user list and the channel switcher
+  are in the window's font. HexChat drew them in the chat's: Preferences >
+  User list > Use the chat font brings that back. See
+  [fonts](settings.md#fonts).
 - **Where answers go**: on servers that can tell which answer is whose, what
   comes back from `/whois`, `/who` or a failed command is shown in the tab you
   typed it in, not in the server's tab. Preferences > Chatting > Advanced has

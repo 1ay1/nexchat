@@ -4,6 +4,8 @@
 
 #include "tools.hpp"
 
+#include <map>
+
 #include "fonts.hpp"
 #include "pickers.hpp"
 
@@ -110,13 +112,23 @@ void open_drop(std::uint64_t window, Vec2 at, float width, std::vector<std::stri
 }
 
 void open_font_picker(std::uint64_t window, Vec2 at, float width, std::vector<std::string> families, std::string chosen, std::function<void(int)> pick) {
-    // each name in its own face, as many as mayag has room for
+    // each name in its own face, as many as mayag has room for. There are two
+    // lists (the chat's, the window's): the roles are dealt again when the
+    // other one opens, from faces read once
     static std::vector<FontFamily> faces;
-    if (faces.empty())
+    static std::vector<std::string> shown;
+    static std::map<std::string, typo::system::LoadedFamily> read;
+    if (shown != families) {
+        faces.clear();
+        typo::FontStack& stack = *ircpp::app::app_fonts();
         for (std::size_t i = 0; i < families.size() && i < custom_family_count; ++i) {
-            const std::array<std::string_view, 1> one{families[i]};
-            faces.push_back(typo::system::attach_family(*ircpp::app::app_fonts(), custom_family(i), one) ? custom_family(i) : FontFamily::ui);
+            auto it = read.find(families[i]);
+            if (it == read.end()) it = read.emplace(families[i], typo::system::load_family(families[i], false)).first;
+            if (typo::system::attach_loaded(stack, custom_family(i), it->second)) faces.push_back(custom_family(i));
+            else { stack.unset_family(custom_family(i)); faces.push_back(FontFamily::ui); }
         }
+        shown = families;
+    }
     open_drop(window, at, width, std::move(families), std::move(chosen), std::move(pick));
     drop()->fonts = faces;
     drop()->search = true;

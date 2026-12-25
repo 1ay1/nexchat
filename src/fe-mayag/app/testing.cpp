@@ -3,6 +3,7 @@
 // and keys (tests/gui-smoke.sh)
 
 #include "app.hpp"
+#include "fonts.hpp"
 
 namespace nx::gui {
 
@@ -211,6 +212,40 @@ int self_test(mayag::AppConfig cfg) {
         app.type("/jo");
         drain();
         ok(s.win.sess.cmd_open && !s.win.sess.cmd.items.empty(), "\"/jo\" offers commands");
+        // Enter takes the one that's lit, and doesn't send half a command
+        app.press_key(Key::enter);
+        drain();
+        ok(s.win.sess.input.text == "/join ", "Enter on \"/jo\" makes it \"/join \": \"" + s.win.sess.input.text + "\"");
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        app.type("/jo");
+        drain();
+        app.press_key(Key::tab);
+        drain();
+        ok(s.win.sess.input.text == "/join ", "and so does Tab, slash and all: \"" + s.win.sess.input.text + "\"");
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        app.type("/a");
+        drain();
+        if (s.win.sess.cmd.items.size() > 2) {
+            app.press_key(Key::down);
+            app.press_key(Key::down);
+            const std::string third = w().cmd_inserts[2] + " ";
+            app.press_key(Key::enter);
+            drain();
+            ok(s.win.sess.input.text == third, "the arrows choose another, and Enter takes that one: \"" + s.win.sess.input.text + "\"");
+        }
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        // a command typed out is sent, also one that only the server knows and ours begin with
+        app.type("/who");
+        drain();
+        ok(s.win.sess.cmd_open && !cmd_enter_takes(), "\"/who\" is the server's: Enter sends it, it isn't made /whois");
+        app.press_key(Key::a, ctrl);
+        app.press_key(Key::backspace);
+        app.type("/away");
+        drain();
+        ok(!cmd_enter_takes(), "and so is one of ours typed in full");
         app.press_key(Key::escape);
         app.press_key(Key::a, ctrl);
         app.press_key(Key::backspace);
@@ -790,6 +825,97 @@ int self_test(mayag::AppConfig cfg) {
             nx_core_pref_set_int("gui_tab_layout", layout_was);
             nx_core_pref_set_int("gui_tab_pos", pos_was);
             s.show(home, true);
+            drain();
+        }
+
+        // ── Preferences > Channel switcher and User list: each choice puts it where it says ──
+        {
+            const int layout_was = pref("gui_tab_layout"), pos_was = pref("gui_tab_pos"), ul_was = pref("gui_ulist_pos");
+            const auto choose = [&](const char* conf, const char* choice) {
+                const int v = prefs_menu_value(conf, choice);
+                if (v >= 0) nx_core_pref_set_int(conf, v);
+                app.tick();
+                drain();
+                return v;
+            };
+            const auto mid = [&] { const auto r = app.node_rect(node_id("input")); return r ? r->center() : Vec2{-1, -1}; };
+            const auto where = [&](std::uint64_t node) { return app.node_rect(node); };
+            ok(choose("gui_tab_layout", "Tree") == 2 && s.win.menu.tree, "Switcher type: Tree");
+            ok(choose("gui_tab_pos", "Left (upper)") == 1, "\"Left (upper)\" is 1, as hexchat.conf has it");
+            auto row = where(node_id("tree-row", 0));
+            ok(mid().x > 0 && row && row->center().x < mid().x, "the tree on the left is left of the chat");
+            ok(choose("gui_tab_pos", "Right (lower)") == 4, "\"Right (lower)\" is 4");
+            row = where(node_id("tree-row", 0));
+            ok(row && row->center().x > mid().x, "on the right it's right of it");
+            ok(choose("gui_tab_pos", "Top") == 5, "\"Top\" is 5");
+            auto tab = where(node_id("tab", 0));
+            ok(tab && !where(node_id("tree-row", 0)) && tab->center().y < mid().y, "at the top the channels are tabs above the chat");
+            ok(choose("gui_tab_pos", "Bottom") == 6, "\"Bottom\" is 6");
+            tab = where(node_id("tab", 0));
+            ok(tab && tab->center().y > mid().y - 60 && tab->center().y > 200, "at the bottom they're under it");
+            ok(choose("gui_tab_pos", "Hidden") == 7 && !where(node_id("tab", 0)) && !where(node_id("tree-row", 0)), "Hidden: no switcher");
+            choose("gui_tab_pos", "Left (upper)");
+            ok(choose("gui_tab_layout", "Tabs") == 0 && !s.win.menu.tree && where(node_id("tab", 0)) && !where(node_id("tree-row", 0)),
+               "Switcher type: Tabs, down the left");
+            // the user list
+            ok(choose("gui_ulist_pos", "Left (lower)") == 2, "User list at \"Left (lower)\" is 2");
+            auto who = where(node_id("ulist", 0));
+            ok(who && who->center().x < mid().x, "and it is on the left");
+            ok(choose("gui_ulist_pos", "Right (upper)") == 3, "\"Right (upper)\" is 3");
+            who = where(node_id("ulist", 0));
+            ok(who && who->center().x > mid().x, "and it is on the right");
+            // typed, as /set does it
+            nx_core_command(s.cur, "set -quiet gui_tab_pos 6");
+            app.tick();
+            drain();
+            ok(s.prefs.tab_pos == 6, "/set gui_tab_pos moves it at once too");
+            // F9's command
+            const bool bar = s.win.menu.menubar;
+            nx_core_command(s.cur, "gui menu toggle");
+            app.tick();
+            drain();
+            const bool gone = s.win.menu.menubar != bar;
+            nx_core_command(s.cur, "gui menu toggle");
+            app.tick();
+            drain();
+            ok(gone && s.win.menu.menubar == bar, "/gui menu toggle (F9) hides the menu bar and brings it back");
+            nx_core_pref_set_int("gui_tab_layout", layout_was);
+            nx_core_pref_set_int("gui_tab_pos", pos_was);
+            nx_core_pref_set_int("gui_ulist_pos", ul_was);
+            app.tick();
+            drain();
+        }
+
+        // ── the window's font and the chat's are two ──
+        {
+            const std::string chat_was = pref_str("text_font");
+            const float ui_was = look().ui_size, text_was = look().text_size;
+            const std::string own = ircpp::app::default_ui_font();
+            std::string other;
+            for (const std::string& f : ircpp::app::ui_font_families()) if (f != own && f != ircpp::app::default_chat_font()) { other = f; break; }
+            if (!other.empty()) {
+                nx_core_pref_set_str("gui_font", (other + " 12").c_str());
+                app.tick();
+                drain();
+                ok(ircpp::app::ui_font_now() == other && look().ui_size == 16.0f, "gui_font \"" + other + " 12\" is the window's font, 16px");
+                ok(look().text_size == text_was && pref_str("text_font") == chat_was, "and the chat keeps its own");
+                ok(fonts()->family_name(FontFamily::ui) == other && fonts()->family_name(FontFamily::mono) != other, "two families in the stack");
+                nx_core_pref_set_str("gui_font", "No Such Family 11");
+                app.tick();
+                drain();
+                ok(ircpp::app::ui_font_now().empty() && look().ui_size == 15.0f, "a family that isn't installed: the system's, at the size asked");
+                nx_core_pref_set_str("gui_font", "");
+                app.tick();
+                drain();
+                ok(ircpp::app::ui_font_now().empty() && look().ui_size == ui_was, "none chosen: the system's again");
+            }
+            // who's here and the channels are in the window's font, unless they're to look like the chat
+            ok(pref("gui_ulist_chatfont") == 0 && look().list_family() == FontFamily::ui && look().list_font() == look().ui_size,
+               "the lists are in the window's font");
+            nx_core_pref_set_int("gui_ulist_chatfont", 1);
+            drain();
+            ok(look().list_family() == FontFamily::mono && look().list_font() == look().text_size, "or, asked to, in the chat's");
+            nx_core_pref_set_int("gui_ulist_chatfont", 0);
             drain();
         }
 

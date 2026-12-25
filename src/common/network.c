@@ -174,7 +174,7 @@ net_connect (netstore * ns, int sok4, int sok6, int *sok_return)
 #else
 
 #define TRIES 16
-#define HEADSTART 1000		/* ms an address has before the next is tried too */
+#define HEADSTART 250		/* ms an address has before the next is tried too (RFC 8305) */
 #define GIVE_UP 60000
 
 /* A socket for one more address: a socket whose connect() failed can't be
@@ -201,7 +201,7 @@ another_socket (int like, int family)
 }
 
 /* The host's addresses in turn, the next one also when the last hasn't
-   answered for a second: an IPv6 that goes nowhere costs a second, not the
+   answered for a quarter of a second: an IPv6 that goes nowhere costs that, not the
    minute and more of a connect() that waits. Uses sok4 and sok6 first; any
    other socket in *sok_return is one it made. */
 int

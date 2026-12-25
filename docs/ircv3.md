@@ -48,6 +48,8 @@ as SSL). nexchat obeys:
 **Server time.** When the server sends the time of each message, nexchat shows
 that time, not the time the line arrived. It is on by default: **Preferences >
 Chatting > Advanced > Use server time if supported** (`irc_cap_server_time`).
+With it off, new lines get your own clock's time. Missed messages the server
+replays keep the time they were said.
 
 **Chat history.** On servers and bouncers that keep history (soju, Ergo),
 joining a channel fetches what was said since the last line you have. It is

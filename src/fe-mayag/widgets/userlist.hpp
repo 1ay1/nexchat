@@ -43,7 +43,7 @@ struct User {
     float nick_w = 0;
     if (L.prefs.ulist_hosts)
         for (const User& x : users)
-            nick_w = std::max(nick_w, u.advance(x.nick, L.list_font(), true) + (L.prefs.ulist_icons ? 0.0f : u.cell()));
+            nick_w = std::max(nick_w, u.advance(x.nick, L.list_font(), L.list_mono()) + (L.prefs.ulist_icons ? 0.0f : u.cell()));
     const auto make_row = [&](std::size_t i) {
         const User& usr = users[i];
         const bool sel = std::find(selected.begin(), selected.end(), static_cast<int>(i)) != selected.end();
@@ -64,20 +64,20 @@ struct User {
         // the name they gave themselves follows the nick, quieter (the host
         // column, where it's shown, is the detail instead)
         const bool named = !hosts && !usr.display.empty();
-        Node nk = (text_owned(nick) | font(L.list_font()) | monospace | fg(ink) | clip_text).build();
+        Node nk = (text_owned(nick) | font(L.list_font()) | Family{L.list_family()} | fg(ink) | clip_text).build();
         if (hosts) nk.style().layout.width = px(nick_w);
         else if (named) nk.style().layout.shrink = 0;      // the name after it gives way first
         else { nk.style().layout.grow = 1; nk.style().layout.shrink = 1; nk.style().layout.min_width = px(0); }
         cells.push_back(std::move(nk));
         if (named)
-            cells.push_back((text_owned(usr.display) | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.55f))
+            cells.push_back((text_owned(usr.display) | font(L.list_font()) | Family{L.list_family()} | fg(sel ? ink : L.list_fg().fade(0.55f))
                              | clip_text | grow(1, 1) | min_size(0, 0) | margin(0, 0, 0, 8)).build());
         // a bot says so: quietly, at the end of its row
         if (usr.bot)
-            cells.push_back((text_owned("bot") | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.5f))
+            cells.push_back((text_owned("bot") | font(L.list_font()) | Family{L.list_family()} | fg(sel ? ink : L.list_fg().fade(0.5f))
                              | margin(0, 2, 0, 6)).build());
         if (hosts)
-            cells.push_back((text_owned(usr.host) | font(L.list_font()) | monospace | fg(sel ? ink : L.list_fg().fade(0.7f))
+            cells.push_back((text_owned(usr.host) | font(L.list_font()) | Family{L.list_family()} | fg(sel ? ink : L.list_fg().fade(0.7f))
                              | clip_text | grow(1, 1) | min_size(0, 0) | margin(0, 0, 0, 8)).build());
         Node r = (h_list(std::move(cells)) | align(Align::center) | pad(top, 4, bottom, 4) | height(row_h) | fill_width()
                   | bg(sel ? L.list_sel_bg() : hov ? L.list_fg().fade(0.06f) : L.list_bg().fade(0.0f))).build();

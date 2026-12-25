@@ -54,7 +54,8 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 
 | Setting | What it does | Default |
 |---|---|---|
-| `text_font` | Font of the chat text. | |
+| `text_font` | Font of the chat text, as a family and a size in points: `JetBrains Mono 10`. | the system's monospace |
+| `gui_font` | Font of everything else in the window (menus, lists, tabs, dialogs): `Inter 10`. Empty is your desktop's own font. | empty |
 | `text_zoom` | Size of the chat text, in percent. | 100 |
 | `text_color_nicks` | Gives each person their own color. | on |
 | `text_group` | Names someone once when they say several things in a row. | on |
@@ -64,6 +65,8 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 | `stamp_text` | Shows timestamps in the chat. | on |
 | `stamp_text_format` | Timestamp format, in strftime codes. | `%H:%M ` |
 | `gui_tab_layout` | Channel switcher: 0 is tabs, 2 is a tree. | 2 |
+| `gui_tab_pos` | Where the switcher is: 1 left, 3 right, 5 top, 6 bottom, 7 hidden (2 and 4: left and right, under the user list). At the top and bottom it is a row of tabs. | 1 |
+| `gui_ulist_pos` | Where the user list is: 1 and 2 left, 3 and 4 right. | 3 |
 | `gui_tab_unread` | Shows the number of unread messages on a tab. | on |
 | `gui_slist_skip` | Does not open the Network List at startup. | off |
 | `gui_input_paste_max` | Asks before sending a paste with more lines than this. 0 never asks. | 5 |
@@ -84,9 +87,60 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 | `irc_metadata` | Shows the display names, pronouns, statuses and avatars people set, on servers that keep them. | on |
 | `irc_display_name` | Your display name, set when you connect to a server that keeps one. | empty |
 | `irc_avatar` | A link to your picture, set the same way. | empty |
+| `net_throttle` | Holds lines back so the server doesn't drop you for flooding. See [the send queue](#the-send-queue). | on |
 | `net_auto_reconnect` | Reconnects when the connection drops. | on |
 | `net_reconnect_delay` | Seconds to wait before reconnecting. | 10 |
 | `irc_join_delay` | Seconds to wait for your login before joining your channels. | 5 |
+
+## Fonts
+
+The window uses two fonts, set in **Preferences > Appearance**.
+
+| Font | Used for | When you choose none |
+|---|---|---|
+| **Chat font** (`text_font`) | What is said, and the input box if it uses the chat's look | The system's monospace font |
+| **Interface font** (`gui_font`) | Menus, the user list, the channel switcher, dialogs | Your desktop's own font |
+
+On Linux and BSD, "your desktop's own font" is the one set in GNOME, KDE or
+your GTK settings (`gsettings`, `kdeglobals`, `gtk-4.0/settings.ini`), with
+its size. Where none of them names a font that is installed, it is what
+fontconfig gives for `sans-serif`. On Windows it is Segoe UI, on a Mac the
+system font.
+
+Any installed font can be the chat font. Monospace fonts are listed first:
+with them, nicks and columns line up.
+
+The user list and the channel switcher are in the interface font. To have them
+in the chat font instead, turn on **Preferences > User list > Use the chat
+font** (`gui_ulist_chatfont`). **Use the Text box colors** (`gui_ulist_style`)
+gives them the chat's colors.
+
+## The send queue
+
+A server takes a few lines at once and then one every second or two. A client that
+sends faster is disconnected ("Excess Flood"). So nexchat holds lines back and
+sends them as fast as the server takes them. The throttle meter (**Preferences
+> User list > Throttle meter**) shows when lines are waiting.
+
+What you type never waits behind what nexchat asks by itself:
+
+1. A command you type goes first.
+2. Then what you say.
+3. Then what nexchat does for you, such as joining your channels.
+4. Then what it asks so it can show you something: missed messages, read
+   markers, display names.
+5. Last, what it asks for its own records: who is in a channel, its modes.
+
+After you join twenty channels, a line you type still goes out at once, the
+missed messages of each channel come before the member lists, and the tab you
+are looking at is served first.
+
+Nothing is held back while you log in, or when you are connected through a
+soju or ZNC bouncer: the bouncer does this itself. `/flushq` empties the
+queue. `/set net_throttle off` sends everything at once.
+
+> [!WARNING]
+> With `net_throttle` off, a long paste can get you disconnected for flooding.
 
 ## The config folder
 

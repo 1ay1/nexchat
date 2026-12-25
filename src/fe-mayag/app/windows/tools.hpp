@@ -75,6 +75,8 @@ struct Drop {
 [[nodiscard]] Vec2& child_pointer();
 /// The top left corner of what was clicked, in its window.
 [[nodiscard]] Vec2 anchor_of(const ToolClick& c);
+/// What choosing `choice` in the Preferences menu for `conf` sets it to (-1: no such choice).
+[[nodiscard]] int prefs_menu_value(std::string_view conf, std::string_view choice);
 void open_drop(std::uint64_t window, Vec2 at, float width, std::vector<std::string> choices, std::string chosen, std::function<void(int)> pick);
 void open_font_picker(std::uint64_t window, Vec2 at, float width, std::vector<std::string> families, std::string chosen, std::function<void(int)> pick);
 void open_color_picker(std::uint64_t window, Vec2 at, int slot, std::string title, Rgb now);

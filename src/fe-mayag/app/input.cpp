@@ -122,6 +122,9 @@ void check_spelling() {
     in.misspelled = ircpp::spell::check_line(*w().spell, in.text, known, in.caret_at());
 }
 
+/// The "/" list offers values for an argument, not commands.
+static bool cmd_args = false;
+
 void after_edit() {
     State& s = state();
     SessionView& v = s.win.sess;
@@ -137,9 +140,11 @@ void after_edit() {
     for (int i = 0; i < l->n; ++i) {
         const nx_cmd_item& c = l->items[i];
         cp.items.push_back({take(c.name), take(c.middle), take(c.desc), take(c.heading)});
-        w().cmd_inserts.push_back(take(c.insert));
+        // a command goes in as it's shown, "/join"; a value for an argument as it is
+        w().cmd_inserts.push_back(l->args ? take(c.insert) : take(c.name));
     }
-    w().cmd_word = l->word_start;
+    w().cmd_word = l->args ? l->word_start : 0;
+    cmd_args = l->args != 0;
     cp.hint = take(l->usage);
     if (l->arg_start >= 0 && l->arg_end <= static_cast<int>(cp.hint.size()))
         cp.hint_arg = cp.hint.substr(static_cast<std::size_t>(l->arg_start), static_cast<std::size_t>(l->arg_end - l->arg_start));
@@ -147,6 +152,34 @@ void after_edit() {
     nx_cmd_list_free(l);
     cp.selected = std::clamp(was, 0, std::max(static_cast<int>(cp.items.size()) - 1, 0));
     v.cmd_open = !cp.items.empty() || !cp.hint.empty();
+    w().cmd_picked = false;
+}
+
+bool cmd_enter_takes() {
+    const State& s = state();
+    const InputState& in = s.win.sess.input;
+    const CmdPopupState& cp = s.win.sess.cmd;
+    if (cp.selected < 0 || cp.selected >= static_cast<int>(w().cmd_inserts.size())) return false;
+    if (w().cmd_picked) return true;
+    // only the command itself, and only with nothing after it: "/join #a" is sent
+    const int at = in.caret_at();
+    if (cmd_args || at != static_cast<int>(in.text.size())) return false;
+    const std::string typed = in.text.substr(0, static_cast<std::size_t>(at));
+    const auto same = [](std::string_view a, std::string_view b) {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
+    };
+    if (typed.size() < 2) return false;
+    for (const std::string& known : w().cmd_inserts) if (same(known, typed)) return false;
+    // what isn't ours is the server's, and goes to it as typed: "/who" isn't "/whois" cut short
+    static constexpr std::string_view servers[] = {
+        "who", "whowas", "lusers", "motd", "admin", "info", "links", "map", "stats", "time", "version", "oper", "kill",
+        "wallops", "userhost", "userip", "ison", "knock", "rehash", "restart", "die", "squit", "connect", "trace", "users",
+        "cap", "monitor", "watch", "silence", "accept", "help", "helpop", "ns", "cs", "ms", "os", "hs", "bs", "nickserv",
+        "chanserv", "memoserv", "operserv", "hostserv", "botserv", "samode", "sajoin", "sapart", "kline", "gline", "zline",
+        "dline", "unkline", "testline", "mkpasswd", "summon", "list", "names", "service", "servlist", "squery", "pass",
+    };
+    for (const std::string_view v : servers) if (same(v, std::string_view{typed}.substr(1))) return false;
+    return true;
 }
 
 void cmd_insert(int i) {

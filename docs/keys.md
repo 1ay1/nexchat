@@ -71,7 +71,7 @@ bar, then clears the selection.
 |---|---|---|
 | Complete a nick, channel or command | <kbd>Tab</kbd> | same |
 | Pick in the command list (opens when you type `/`) | <kbd>Up</kbd> / <kbd>Down</kbd> | same |
-| Fill in the picked command | <kbd>Tab</kbd> | <kbd>Tab</kbd>, or <kbd>Enter</kbd> on a partly typed one |
+| Fill in the picked command | <kbd>Tab</kbd>, or <kbd>Enter</kbd> on a partly typed one or one picked with the arrows | <kbd>Tab</kbd>, or <kbd>Enter</kbd> on a partly typed one |
 | Close the command list | <kbd>Esc</kbd> | same |
 
 The command list is described in [commands](commands.md).

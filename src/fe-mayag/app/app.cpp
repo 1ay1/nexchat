@@ -33,6 +33,7 @@ Look look() {
     Look L = Look::of(s.theme, s.dark);
     L.prefs = s.prefs;
     L.text_size = s.prefs.text_size;
+    if (s.prefs.ui_size > 0) L.ui_size = s.prefs.ui_size;
     const auto& trying = color_preview();
     for (int i = 0; i < NX_COLORS; ++i)
         if (const int c = trying && trying->first == i ? trying->second : nx_color_get(i); c >= 0) L.pal.c[static_cast<std::size_t>(i)] = hex(static_cast<std::uint32_t>(c));

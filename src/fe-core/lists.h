@@ -46,6 +46,10 @@ const char *nx_about (void);
 
 /* desktop.c */
 int  nx_system_dark (void);
+/* the desktop's own font for windows, "Family 11": what it's set to first,
+   then what it falls back to (n = 0, 1, ...); NULL: no more. A family named
+   may not be installed: the caller takes the first that is. */
+const char *nx_system_font (int n);
 
 /* a file in the config directory (g_free it: nx_core_gfree) */
 char *nx_config_file (const char *name);

@@ -35,7 +35,8 @@ struct Prefs {
     bool ulist_count  = true;  ///< gui_ulist_count
     bool ulist_icons  = true;  ///< gui_ulist_icons
     bool ulist_color  = true;  ///< gui_ulist_color
-    bool ulist_style  = true;  ///< gui_ulist_style: tree + list in the text font/colours
+    bool ulist_style  = true;  ///< gui_ulist_style: tree + list in the text box's colours
+    bool list_chat_font = false;  ///< gui_ulist_chatfont: ...and in its font (else the window's)
     bool ulist_hosts  = false; ///< gui_ulist_show_hosts
     bool input_style  = true;  ///< gui_input_style
     bool input_nick   = true;  ///< gui_input_nick
@@ -61,6 +62,7 @@ struct Prefs {
     float pane_left   = 128;   ///< gui_pane_left_size
     float pane_right  = 100;   ///< gui_pane_right_size
     float text_size   = 13;    ///< the chat font's size (logical px)
+    float ui_size     = 0;     ///< gui_font's size (logical px); 0: the platform's
     std::string chat_font;     ///< the chat font family ("": the platform's monospace)
     bool  group       = true;  ///< text_group: a name and time once for several messages in a row
     int   caret_shape = 0;     ///< the input box's caret: 0 block, 1 bar, 2 underline
@@ -149,7 +151,11 @@ struct Look {
     }
     [[nodiscard]] Rgb list_sel_fg() const { return prefs.ulist_style ? pal.mark_fg() : ui.selected_fg; }
     [[nodiscard]] Rgb list_sel_bg() const { return prefs.ulist_style ? pal.mark_bg() : ui.selected_bg; }
-    [[nodiscard]] float list_font() const { return prefs.ulist_style ? text_size : ui_size; }
+    [[nodiscard]] float list_font() const { return prefs.list_chat_font ? text_size : ui_size; }
+    /// The lists (who's here, the channels) are in the window's font, or with
+    /// gui_ulist_chatfont in the chat's.
+    [[nodiscard]] FontFamily list_family() const { return prefs.list_chat_font ? FontFamily::mono : FontFamily::ui; }
+    [[nodiscard]] bool list_mono() const { return prefs.list_chat_font; }
     [[nodiscard]] Rgb input_fg() const { return prefs.input_style ? pal.fg() : ui.text; }
     [[nodiscard]] Rgb input_bg() const { return prefs.input_style ? pal.bg() : ui.base; }
     /// a hairline "alpha(currentColor, a)"

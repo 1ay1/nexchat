@@ -77,6 +77,7 @@ struct Windows {
     edit::Completion completion;
     std::vector<std::string> cmd_inserts;
     int cmd_word = 0;
+    bool cmd_picked = false;            // the arrows chose one of the "/" list
     Vec2 pointer{};
     enum { none, tab, nick, chat, input, link } popup_for = none;
     nx_key popup_buf = 0;
@@ -166,6 +167,8 @@ void after_edit();
 void undo_note();                       // after every message: remember what changed
 void undo_step(bool back);
 void cmd_insert(int i);
+/// Enter, with the "/" list open, takes the row that is lit (else the line is sent).
+bool cmd_enter_takes();
 void send_line(const std::string& line);
 void submit();
 void complete();

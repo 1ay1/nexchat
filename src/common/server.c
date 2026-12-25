@@ -58,6 +58,7 @@
 #include "sts.h"
 #include "batch.h"
 #include "label.h"
+#include "sendq.h"
 #include "metadata.h"
 #include "bouncer.h"
 
@@ -167,7 +168,7 @@ server_drop_unsent (server *serv)
 	g_clear_pointer (&serv->unsent, g_byte_array_unref);
 }
 
-static int
+int
 server_send_real (server *serv, char *buf, int len)
 {
 	gsize n;
@@ -190,84 +191,10 @@ server_send_real (server *serv, char *buf, int len)
 	return len;
 }
 
-/* new throttling system, uses the same method as the Undernet
-   ircu2.10 server; under test, a 200-line paste didn't flood
-   off the client */
-
-static int
-tcp_send_queue (server *serv)
-{
-	char *buf, *p;
-	int len, i, pri;
-	GSList *list;
-	time_t now = time (0);
-
-	/* did the server close since the timeout was added? */
-	if (!is_server (serv))
-		return 0;
-
-	/* try priority 2,1,0 */
-	pri = 2;
-	while (pri >= 0)
-	{
-		list = serv->outbound_queue;
-		while (list)
-		{
-			buf = (char *) list->data;
-			if (buf[0] == pri)
-			{
-				buf++;	/* skip the priority byte */
-				len = strlen (buf);
-
-				if (serv->next_send < now)
-					serv->next_send = now;
-				if (serv->next_send - now >= 10)
-				{
-					/* check for clock skew */
-					if (now >= serv->prev_now)
-						return 1;		  /* don't remove the timeout handler */
-					/* it is skewed, reset to something sane */
-					serv->next_send = now;
-				}
-
-				for (p = buf, i = len; i && *p != ' '; p++, i--);
-				serv->next_send += (2 + i / 120);
-				serv->sendq_len -= len;
-				serv->prev_now = now;
-				fe_set_throttle (serv);
-
-				server_send_real (serv, buf, len);
-
-				buf--;
-				serv->outbound_queue = g_slist_remove (serv->outbound_queue, buf);
-				g_free (buf);
-				list = serv->outbound_queue;
-			} else
-			{
-				list = list->next;
-			}
-		}
-		/* now try pri 0 */
-		pri--;
-	}
-	return 0;						  /* remove the timeout handler */
-}
-
-static int
-tcp_send_queue_cb (server *serv)
-{
-	if (tcp_send_queue (serv))
-		return 1;
-	if (is_server (serv))
-		serv->sendq_tag = 0;
-	return 0;
-}
-
+/* held back so as not to flood the server off: sendq.c */
 static int
 tcp_send_plain (server *serv, char *buf, int len)
 {
-	char *dbuf;
-
 	if (!prefs.hex_net_throttle)
 		return server_send_real (serv, buf, len);
 
@@ -276,61 +203,7 @@ tcp_send_plain (server *serv, char *buf, int len)
 	if (len >= 6 && g_ascii_strncasecmp (buf, "QUIT", 4) == 0 && (buf[4] == ' ' || buf[4] == '\r'))
 		return server_send_real (serv, buf, len);
 
-	dbuf = g_malloc (len + 2);	/* first byte is the priority */
-	dbuf[0] = 2;	/* pri 2 for most things */
-	memcpy (dbuf + 1, buf, len);
-	dbuf[len + 1] = 0;
-
-	/* privmsg and notice get a lower priority */
-	if (g_ascii_strncasecmp (dbuf + 1, "PRIVMSG", 7) == 0 ||
-		 g_ascii_strncasecmp (dbuf + 1, "NOTICE", 6) == 0)
-	{
-		dbuf[0] = 1;
-	}
-	else
-	{
-		/* WHO gets the lowest priority */
-		if (g_ascii_strncasecmp (dbuf + 1, "WHO ", 4) == 0)
-			dbuf[0] = 0;
-		/* as do MODE queries (but not changes) */
-		else if (g_ascii_strncasecmp (dbuf + 1, "MODE ", 5) == 0)
-		{
-			char *mode_str, *mode_str_end, *loc;
-			/* skip spaces before channel/nickname */
-			for (mode_str = dbuf + 5; *mode_str == ' '; ++mode_str);
-			/* skip over channel/nickname */
-			mode_str = strchr (mode_str, ' ');
-			if (mode_str)
-			{
-				/* skip spaces before mode string */
-				for (; *mode_str == ' '; ++mode_str);
-				/* find spaces after end of mode string */
-				mode_str_end = strchr (mode_str, ' ');
-				/* look for +/- within the mode string */
-				loc = strchr (mode_str, '-');
-				if (loc && (!mode_str_end || loc < mode_str_end))
-					goto keep_priority;
-				loc = strchr (mode_str, '+');
-				if (loc && (!mode_str_end || loc < mode_str_end))
-					goto keep_priority;
-			}
-			dbuf[0] = 0;
-keep_priority:
-			;
-		}
-	}
-
-	serv->outbound_queue = g_slist_append (serv->outbound_queue, dbuf);
-	serv->sendq_len += len; /* tcp_send_queue uses strlen */
-
-	if (tcp_send_queue (serv))
-	{
-		if (!serv->sendq_tag)
-			serv->sendq_tag = fe_timeout_add (500, tcp_send_queue_cb, serv);
-		fe_set_throttle (serv);		/* there's a queue now */
-	}
-
-	return 1;
+	return sendq_add (serv, buf, len);
 }
 
 int
@@ -501,7 +374,7 @@ server_connected (server * serv)
 	serv->lag_sent = 0;
 	serv->connected = TRUE;
 	serv->pos = 0;
-	serv->next_send = 0;		/* the last connection's budget isn't this one's */
+	sendq_reset (serv);		/* the last connection's budget isn't this one's */
 	set_nonblocking (serv->sok);
 	serv->iotag = fe_input_add (serv->sok, FIA_READ|FIA_EX, server_read, serv);
 	if (!serv->no_login)

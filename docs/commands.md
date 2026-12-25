@@ -37,6 +37,12 @@ it. <kbd>Up</kbd> and <kbd>Down</kbd> pick a command, <kbd>Tab</kbd> fills it
 in, <kbd>Esc</kbd> closes the list. Once the command is in, the list shows its
 arguments and marks the one you are on.
 
+<kbd>Enter</kbd> fills in the lit command too, when you have typed only its
+beginning (`/jo` becomes `/join `) or picked one with the arrows. A second
+<kbd>Enter</kbd> sends it. A command you typed in full is sent as it is, and
+so is one that belongs to the server (`/who`, `/stats`, `/ns`), even where a
+command of nexchat begins the same way.
+
 Turn the list off with `/set gui_input_cmdhelp off`.
 
 ## Getting help

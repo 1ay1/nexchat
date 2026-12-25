@@ -302,6 +302,9 @@ fe_ctrl_gui (session *sess, fe_gui_action action, int arg)
 	case FE_GUI_COLOR:
 		fe_set_tab_color (sess, arg);
 		break;
+	case FE_GUI_MENU:		/* /GUI MENU TOGGLE (F9): the menu bar, there or not */
+		prefs.hex_gui_hide_menu = !prefs.hex_gui_hide_menu;
+		break;
 	default:
 		break;
 	}
