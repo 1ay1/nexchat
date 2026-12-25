@@ -26,7 +26,7 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
-    <release date="2026-12-25" version="0.4.1">
+    <release date="2026-12-25" version="0.4.2">
       <description>
         <p>A window nexchat draws itself, one program for the window and the terminal, and much more of IRCv3.</p>
         <ul>
@@ -41,6 +41,7 @@
           <li>No "Unknown command" lines when a bouncer offers something the network behind it lacks</li>
           <li>Pasted lines wait in the input box; a tray icon with unread counts on Linux, macOS and Windows</li>
           <li>Linux: notifications over D-Bus and the desktop's file chooser</li>
+          <li>Windows: irc:// links open in the nexchat that is running, and Lua and Python scripts load, with nothing to install</li>
           <li>A manual, and the website built from it</li>
         </ul>
       </description>
