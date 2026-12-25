@@ -26,6 +26,25 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-25" version="0.4.0">
+      <description>
+        <p>A window nexchat draws itself, one program for the window and the terminal, and much more of IRCv3.</p>
+        <ul>
+          <li>The window no longer needs GTK; nexchat is the window and nexchat --tui the terminal</li>
+          <li>Reactions on the message they are for, with who reacted</li>
+          <li>History includes joins, parts, topics and modes, and private messages that came while you were away</li>
+          <li>Display names, pronouns, statuses and avatars people set; /register and /verify make an account</li>
+          <li>A command's answer shows in the tab it was typed in</li>
+          <li>What you type goes out at once: the program's own questions to the server wait behind it</li>
+          <li>A name or a channel in the chat is a link: click a name for its menu, a channel to go there</li>
+          <li>An interface font of its own, the desktop's by default; F9 hides the menu bar</li>
+          <li>No "Unknown command" lines when a bouncer offers something the network behind it lacks</li>
+          <li>Pasted lines wait in the input box; a tray icon with unread counts on Linux, macOS and Windows</li>
+          <li>Linux: notifications over D-Bus and the desktop's file chooser</li>
+          <li>A manual, and the website built from it</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-02" version="0.3.2">
       <description>
         <p>A more polished Mac app, and a one-line install everywhere.</p>
