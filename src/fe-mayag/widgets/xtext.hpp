@@ -104,6 +104,9 @@ struct ChatState {
     int hover_line = -1;      ///< the line under the pointer
     int new_lines = 0;        ///< lines that came in while scrolled up
     bool plain = false;       ///< a server's tab: every line is an event, so none is quiet
+    /// who's here, lowercase and sorted: a word in the chat that is one of
+    /// them is that person (pointed at, it's underlined; clicked, it's theirs)
+    std::vector<std::string> nicks{};
     /// offset.y huge: stuck to the bottom. xtext() moves it when the lines
     /// above the view change height, so what's being read stays where it is
     mutable ScrollState scroll{};
@@ -309,12 +312,24 @@ namespace detail {
 /// Where the links of the lines on screen go: link k is the node id_of(id, k),
 /// and `out` says whose line and which address it is. A link that wraps is
 /// several nodes; they light up together.
+///
+/// Not only addresses: a word that is someone's name is "\001name", a
+/// channel's "\002#name" (link_nick, link_channel). Those are underlined
+/// under the pointer and keep their colour.
 struct LinkSink {
     std::string_view id;
     int line = -1;
     std::vector<std::pair<int, std::string>>* out = nullptr;
     std::string_view hot{};         ///< the address under the pointer, when it's in this line
+    std::string_view whole{};       ///< all of the paragraph is this one (the name beside a message)
+    const std::vector<std::string>* nicks = nullptr;    ///< words that are one of these (lowercase, sorted) are names
+    bool channels = false;          ///< "#words" are channels
 };
+inline constexpr char link_nick = '\001', link_channel = '\002';
+/// What a link of the chat is: an address (0), someone (link_nick), a channel (link_channel).
+[[nodiscard]] inline char link_kind(std::string_view l) noexcept {
+    return !l.empty() && (l[0] == link_nick || l[0] == link_channel) ? l[0] : '\0';
+}
 
 struct ParagraphOpts {
     bool selected = false;                      ///< the whole line is
@@ -337,16 +352,35 @@ struct ParagraphOpts {
     // the links, wherever the colours change inside them
     struct Link { int a, b; std::string url; };
     std::vector<Link> links;
-    if (o.links.out != nullptr && (t.plain.find("://") != std::string::npos || t.plain.find("www.") != std::string::npos)) {
+    const bool names = o.links.nicks != nullptr && !o.links.nicks->empty();
+    const bool urls = t.plain.find("://") != std::string::npos || t.plain.find("www.") != std::string::npos;
+    if (o.links.out != nullptr && !o.links.whole.empty()) links.push_back({0, n, std::string{o.links.whole}});
+    else if (o.links.out != nullptr && (urls || names || (o.links.channels && t.plain.find('#') != std::string::npos))) {
+        const auto one_of = [&](int k, std::string_view set) { const auto c = t.text(k, k + 1); return c.size() == 1 && set.find(c[0]) != std::string_view::npos; };
         for (int i = 0; i < n;) {
             int j = i;
             while (j < n && t.text(j, j + 1) != " ") ++j;
             int a = i;
-            while (a < j && std::string_view{"([{<\"'"}.find(t.text(a, a + 1)) != std::string_view::npos) ++a;
-            if (a < j && detail::is_url(t.text(a, j))) {
+            while (a < j && one_of(a, "([{<\"'")) ++a;
+            if (urls && a < j && detail::is_url(t.text(a, j))) {
                 std::string url = detail::url_of(t.text(a, j));
                 const int len = utf8_len(url);
                 links.push_back({a, a + len, std::move(url)});
+            } else if (names || o.links.channels) {
+                // someone's name or a channel's, without what's around it: "@alice:", "(#chan)."
+                int b = j;
+                while (b > a && one_of(b - 1, ":,.!?;)>]}'\"")) --b;
+                int na = a;
+                while (na < b && one_of(na, "@+%~&")) ++na;
+                const std::string_view chan = t.text(na, b), word = chan;
+                if (o.links.channels && chan.size() > 1 && chan[0] == '#'
+                    && !std::ranges::all_of(chan.substr(1), [](unsigned char c) { return std::isdigit(c) != 0; })      // "#123" is an issue
+                    && chan.find_first_of(",\a") == std::string_view::npos) links.push_back({na, b, std::string(1, link_channel) + std::string{chan}});
+                else if (names && !word.empty()) {
+                    std::string low{word};
+                    for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    if (std::ranges::binary_search(*o.links.nicks, low)) links.push_back({na, b, std::string(1, link_nick) + std::string{word}});
+                }
             }
             i = j + 1;
         }
@@ -383,7 +417,7 @@ struct ParagraphOpts {
         if (r.reverse) { const Rgb f = ink; ink = back.value_or(L.pal.bg()); back = f; }
         if (o.selected || inside(o.sel)) { ink = L.pal.mark_fg(); back.reset(); }
         else if (inside(o.lit)) { ink = L.ui.selected_fg; back.reset(); }
-        else if (in_link && accent_reads && r.fg < 0 && !r.has_fg_rgb && !back) ink = L.ui.accent_ink;
+        else if (in_link && link_kind(links[link].url) != link_nick && accent_reads && r.fg < 0 && !r.has_fg_rgb && !back) ink = L.ui.accent_ink;
         else if (o.strength < 1.0f) ink = ink.fade(r.fg >= 0 || r.has_fg_rgb ? std::min(o.strength + 0.2f, 1.0f) : o.strength);
         std::string piece{t.text(a, b)};
         // the spaces a row ends with hang over its edge: not drawn
@@ -600,7 +634,11 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
                 const float room = std::max(indent - xtext_margin - stamp_w - space, 0.0f);
                 int limit = -1;
                 if (lt.width() > room + 0.5f) for (limit = lt.size(); limit > 0 && lt.at(limit) + space > room + 0.5f;) --limit;
-                Node left = chat_paragraph(u, name, lt, {.selected = selected, .strength = shape.name ? strength : L.faint(0.55f), .limit = limit});
+                // the name is theirs to point at and click
+                const std::string theirs = l.who.empty() || name.empty() ? std::string{} : std::string(1, link_nick) + l.who;
+                Node left = chat_paragraph(u, name, lt, {.selected = selected, .strength = shape.name ? strength : L.faint(0.55f), .limit = limit,
+                                                         .links = theirs.empty() ? LinkSink{}
+                                                                                 : LinkSink{url_id, at, &s.urls, hot.first == at ? std::string_view{hot.second} : std::string_view{}, theirs}});
                 cells.push_back((h(spacer(), node(std::move(left))) | width(room) | rigid).build());
                 cells.push_back(gap_box(space, 1));
             }
@@ -628,7 +666,7 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
             const auto sel = s.selected_cols(at);
             if (sel.first >= 0 && sel.second > sel.first) under(sel.first, sel.second, L.pal.mark_bg(), 0);
             Node right = chat_paragraph(u, body, rt, {.selected = selected, .sel = sel, .lit = lit, .strength = strength,
-                                                      .links = {url_id, at, &s.urls, hot.first == at ? std::string_view{hot.second} : std::string_view{}}});
+                                                      .links = {url_id, at, &s.urls, hot.first == at ? std::string_view{hot.second} : std::string_view{}, {}, &s.nicks, true}});
             layer.push_back(std::move(right));
             right = (z(std::move(layer)) | width(right_w) | rigid).build();
             cells.push_back(std::move(right));

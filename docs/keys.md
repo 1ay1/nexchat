@@ -178,7 +178,10 @@ Each step is 10%, from 50% to 300%. The keys work while the setting
 | Chat text | Drag | Selects. Drag past the top or bottom to scroll while selecting |
 | Chat text | <kbd>Shift</kbd>+click | Extends the selection to there |
 | A link | Click | Opens it |
-| A link, a nick, or other chat text | Right-click | The menu for that thing |
+| A nick: beside a message, or named in one | Point | It is underlined and the pointer becomes a hand |
+| A nick in the chat | Click | Selects that person in the user list and opens the nick menu |
+| A channel name in the chat (`#nexchat`) | Click | Goes to that channel, joining it if you are not in it |
+| A link, a nick, a channel name or other chat text | Right-click | The menu for that thing |
 | The chat | Wheel | Scrolls |
 | A nick in the user list | Click | Selects it |
 | A nick in the user list | Double-click | Runs the command in the setting `gui_ulist_doubleclick` |

@@ -167,6 +167,8 @@ void after_edit();
 void undo_note();                       // after every message: remember what changed
 void undo_step(bool back);
 void cmd_insert(int i);
+/// Someone named in the chat was clicked: they're chosen in the user list, and their menu opens at the pointer.
+void chat_nick_menu(const std::string& nick);
 /// Enter, with the "/" list open, takes the row that is lit (else the line is sent).
 bool cmd_enter_takes();
 void send_line(const std::string& line);

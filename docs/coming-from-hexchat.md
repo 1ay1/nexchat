@@ -70,6 +70,9 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
   are in the window's font. HexChat drew them in the chat's: Preferences >
   User list > Use the chat font brings that back. See
   [fonts](settings.md#fonts).
+- **Names and channels in the chat** are links: a nick under the pointer is
+  underlined, a click opens that person's menu and selects them in the user
+  list, and a click on a channel name goes there.
 - **Where answers go**: on servers that can tell which answer is whose, what
   comes back from `/whois`, `/who` or a failed command is shown in the tab you
   typed it in, not in the server's tab. Preferences > Chatting > Advanced has

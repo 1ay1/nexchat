@@ -27,6 +27,7 @@ typedef struct
 {
 	int max_keys;		/* the capability's max-keys (-1: it doesn't say) */
 	int sub_quiet;		/* keys of our SUB the server hasn't answered for yet */
+	int subs;			/* keys the server said it will tell us about (RPL_METADATASUBOK) */
 	GPtrArray *asked;	/* whose /metadata was typed and isn't answered yet */
 	gint64 sync_from;	/* people who joined, asked about (metadata_joined): since when... */
 	int syncs;			/* ...and how many */
@@ -108,8 +109,40 @@ void
 metadata_subscribed (server *serv, int keys)
 {
 	meta_conn *c = conn (serv);
+	gboolean first = c->subs == 0 && keys > 0;
 
 	c->sub_quiet = MAX (c->sub_quiet - keys, 0);
+	c->subs += keys;
+	/* it keeps these keys: ours are set, on every network that does. A
+	   server that lets us set none of our own (max-keys=0) isn't asked */
+	if (!first || c->max_keys == 0)
+		return;
+	if (prefs.hex_irc_display_name[0])
+	{
+		serv->metadata_quiet++;
+		tcp_sendf (serv, "METADATA * SET display-name :%s\r\n", prefs.hex_irc_display_name);
+	}
+	if (prefs.hex_irc_avatar[0])
+	{
+		serv->metadata_quiet++;
+		tcp_sendf (serv, "METADATA * SET avatar :%s\r\n", prefs.hex_irc_avatar);
+	}
+}
+
+void
+metadata_unknown (server *serv, session *say_in)
+{
+	meta_conn *c = conn (serv);
+
+	/* the capability said yes; the server that gets the command says no.
+	   Nothing more is sent, and /metadata says why */
+	serv->have_metadata = FALSE;
+	c->subs = c->sub_quiet = 0;
+	g_ptr_array_set_size (c->asked, 0);
+	serv->metadata_asked = 0;
+	serv->metadata_quiet = 0;
+	if (say_in && is_session (say_in))
+		PrintText (say_in, _("This server doesn't keep display names, avatars and the like.\n"));
 }
 
 gboolean
@@ -273,6 +306,10 @@ metadata_joined (server *serv, const char *nick)
 
 	if (!serv->have_metadata || !serv->metadata_subbed || !serv->end_of_motd || serv->line_is_history)
 		return;
+	/* only where the server said it will tell us about these keys: one that
+	   knows none of them has nothing to say about who joins either */
+	if (conn (serv)->subs <= 0)
+		return;
 	fold = g_utf8_casefold (nick, -1);
 	known = serv->metadata && g_hash_table_contains (serv->metadata, fold);
 	g_free (fold);
@@ -321,21 +358,9 @@ metadata_subscribe (server *serv)
 	/* a server may know only keys of its own (soju: pinned and muted
 	   channels): its "no such key" to each of ours isn't news */
 	conn (serv)->sub_quiet = METADATA_NKEYS;
+	/* what we have to say about ourselves is set once it answers that it
+	   keeps these (metadata_subscribed): a capability alone is no promise */
 	tcp_sendf (serv, "METADATA * SUB " METADATA_KEYS "\r\n");
-	/* a server that lets us set none of our own */
-	if (conn (serv)->max_keys == 0)
-		return;
-	/* ours, on every network that keeps them; the server's "it's set" isn't news */
-	if (prefs.hex_irc_display_name[0])
-	{
-		serv->metadata_quiet++;
-		tcp_sendf (serv, "METADATA * SET display-name :%s\r\n", prefs.hex_irc_display_name);
-	}
-	if (prefs.hex_irc_avatar[0])
-	{
-		serv->metadata_quiet++;
-		tcp_sendf (serv, "METADATA * SET avatar :%s\r\n", prefs.hex_irc_avatar);
-	}
 }
 
 void

@@ -42,6 +42,9 @@ p.add_argument("--after-inclusive", action="store_true",
                     " that keeps milliseconds, asked in whole seconds)")
 p.add_argument("--no-msgid", action="store_true",
                help="the missed lines carry no msgid")
+p.add_argument("--metadata-unknown", action="store_true",
+               help="draft/metadata-2 is offered, and METADATA is an unknown command: a bouncer"
+                    " that passes it on to a network without it")
 p.add_argument("--metadata-own-keys", action="store_true",
                help="draft/metadata-2 with keys of the server's own only (soju): a METADATA SUB"
                     " of any other key is refused, one FAIL a key")
@@ -257,6 +260,8 @@ try:
                     for k, v in metadata.get(who, {}).items():
                         send(f":fake 760 {nick} {who} {k} * :{v}")
                     send(f":fake 318 {nick} {who} :End of /WHOIS list.")
+            elif cmd == "METADATA" and a.metadata_unknown:
+                send(f":fake 421 {nick} METADATA :Unknown command")
             elif cmd == "METADATA" and len(parts) >= 3:
                 target = nick if parts[1] == "*" else parts[1]
                 sub = parts[2].upper()

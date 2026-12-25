@@ -47,6 +47,7 @@
 #include "servlist.h"
 #include "batch.h"
 #include "label.h"
+#include "sendq.h"
 #include "replay.h"
 #include "metadata.h"
 #include "chanopt.h"
@@ -994,6 +995,22 @@ process_numeric (session * sess, int n,
 	case 908:	/* Supported SASL Mechs */
 		/* ignored for now, SASL 3.2 is a better solution and we only do PLAIN atm */
 		break;
+
+	case 421:	/* ERR_UNKNOWNCOMMAND <command> :Unknown command */
+		{
+			/* something the program sent by itself: not news, and not sent again */
+			gboolean ours = sendq_refused (serv, word[4]);
+
+			/* offered (by a bouncer) and not there (on the network behind it) */
+			if (!g_ascii_strcasecmp (word[4], "METADATA"))
+			{
+				metadata_unknown (serv, ours ? NULL : serv->label_sess ? serv->label_sess : serv->front_session);
+				break;
+			}
+			if (ours)
+				break;
+		}
+		goto def;
 
 	/* draft/metadata-2: <target> <key> <visibility> :<value> */
 	case 760:	/* RPL_WHOISKEYVALUE: in a /whois */

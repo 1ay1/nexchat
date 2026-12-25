@@ -40,6 +40,12 @@
    older "read up to" for the same tab, an older typing notice. A typing
    notice still queued when the message itself goes is dropped.
 
+   A command the server doesn't know. A capability can promise more than the
+   connection keeps: a bouncer offers one and passes the command on to a
+   network that never heard of it, which answers "Unknown command" every
+   time. What the program sent by itself and got that answer for is not sent
+   again on this connection, and the answer isn't shown: nobody asked.
+
    The clock is the monotonic one, in milliseconds, and the timer is set for
    the moment the next line may go (HexChat looked every half second, by a
    clock in whole seconds). */
@@ -69,10 +75,58 @@ sendq_typing (gboolean now)
 	return was;
 }
 
+/* ---- commands the server doesn't know ---- */
+
+typedef struct
+{
+	gboolean automatic;	/* the program sent it by itself on this connection */
+	gboolean dead;			/* ...and was told the server doesn't know it */
+	gint64 typed_at;		/* when it was last typed (ms; 0: never) */
+} verb_state;
+
+static GHashTable *verbs;	/* server -> (VERB -> verb_state) */
+
+static verb_state *
+verb_get (server *serv, const char *verb, int len, gboolean make)
+{
+	GHashTable *of;
+	verb_state *st;
+	char *key;
+
+	if (len <= 0)
+		return NULL;
+	if (!verbs)
+	{
+		if (!make)
+			return NULL;
+		verbs = g_hash_table_new_full (NULL, NULL, NULL, (GDestroyNotify) g_hash_table_destroy);
+	}
+	of = g_hash_table_lookup (verbs, serv);
+	if (!of)
+	{
+		if (!make)
+			return NULL;
+		of = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+		g_hash_table_insert (verbs, serv, of);
+	}
+	key = g_ascii_strup (verb, len);
+	st = g_hash_table_lookup (of, key);
+	if (!st && make)
+	{
+		st = g_new0 (verb_state, 1);
+		g_hash_table_insert (of, key, st);
+		return st;
+	}
+	g_free (key);
+	return st;
+}
+
 void
 sendq_reset (server *serv)
 {
 	serv->sendq_next = 0;
+	if (verbs)
+		g_hash_table_remove (verbs, serv);
 }
 
 /* the line's command (after any tags) and how long it is */
@@ -102,6 +156,49 @@ static gboolean
 verb_is (const char *v, int len, const char *name)
 {
 	return (int) strlen (name) == len && !g_ascii_strncasecmp (v, name, len);
+}
+
+gboolean
+sendq_wanted (server *serv, const char *line)
+{
+	int len;
+	const char *v = verb_of (line, &len);
+	verb_state *st = verb_get (serv, v, len, TRUE);
+
+	if (!st)
+		return TRUE;
+	if (typing)
+	{
+		st->typed_at = g_get_monotonic_time () / 1000;
+		return TRUE;
+	}
+	if (st->dead)
+		return FALSE;
+	st->automatic = TRUE;
+	return TRUE;
+}
+
+gboolean
+sendq_refused (server *serv, const char *verb)
+{
+	/* what a connection can't do without: an "unknown" to one of these is
+	   news, and it's tried again */
+	static const char * const core[] = {
+		"PING", "PONG", "NICK", "USER", "PASS", "CAP", "AUTHENTICATE", "JOIN", "PART", "PRIVMSG",
+		"NOTICE", "QUIT", "MODE", "AWAY", "TOPIC", "KICK", "INVITE", "WHOIS", "NAMES", "LIST",
+	};
+	int len = verb ? (int) strlen (verb) : 0;
+	verb_state *st = verb ? verb_get (serv, verb, len, FALSE) : NULL;
+	gsize i;
+
+	if (!st || !st->automatic)
+		return FALSE;
+	for (i = 0; i < G_N_ELEMENTS (core); i++)
+		if (verb_is (verb, len, core[i]))
+			return FALSE;
+	st->dead = TRUE;
+	/* typed a moment ago: the answer may be to that, and is theirs to see */
+	return !st->typed_at || g_get_monotonic_time () / 1000 - st->typed_at > 15000;
 }
 
 /* its first parameter (the channel or nick it's about) and how long that is */

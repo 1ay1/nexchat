@@ -499,6 +499,45 @@ int self_test(mayag::AppConfig cfg) {
             app.tick();
             ok(s.win.popup_at && w().popup_for == Windows::nick && w().popup_text == "alice", "a right click on a name in the chat opens that person's menu");
             app.press_key(Key::escape);
+            // a name in the chat is someone: it's a link, pointed at and clicked like one
+            {
+                using ircpp::ui::link_nick;
+                using ircpp::ui::link_channel;
+                const auto has = [&](int line, std::string what) {
+                    return std::ranges::any_of(s.win.sess.chat.urls, [&](const auto& x) { return x.first == line && x.second == what; });
+                };
+                app.tick();
+                ok(has(alice, std::string(1, link_nick) + "alice"), "the name beside a message is that person's");
+                const Vec2 name = spot(alice, s.win.sess.chat.text_x - 20);
+                app.window().move_to(name);
+                app.tick();
+                app.tick();
+                ok(which(app.input().hovered(), "chat-url", s.win.sess.chat.urls.size()) >= 0, "the pointer on it is on a link (a hand, and it's underlined)");
+                app.window().click(name, MouseButton::left);
+                app.tick();
+                const auto& sel = s.win.sess.user_sel;
+                ok(s.win.popup_at && w().popup_for == Windows::nick && w().popup_text == "alice" && sel.size() == 1
+                   && s.win.sess.users[static_cast<std::size_t>(sel[0])].nick == "alice", "a click opens their menu and picks them in the user list");
+                app.press_key(Key::escape);
+                const std::size_t had_ = s.win.sess.chat.lines.size();
+                // (the view is where the lines above are: down to the new line and back, so they stay where they were)
+                const float view_was = s.win.sess.chat.scroll.offset.y;
+                nx_core_command(s.cur, "recv :bob!b@h PRIVMSG #nexchat :Carol: see #nexchat-dev, fixes #42 (ask @alice)");
+                (void)until([&] { return at_line("fixes #42") >= 0; });
+                s.win.sess.chat.scroll.offset.y = 1.0e9f;
+                app.tick();
+                app.tick();
+                const int said = at_line("fixes #42");
+                ok(said >= 0 && has(said, std::string(1, link_nick) + "Carol") && has(said, std::string(1, link_nick) + "alice"),
+                   "someone named in what's said is too, whatever is around the name");
+                ok(said >= 0 && has(said, std::string(1, link_channel) + "#nexchat-dev") && !has(said, std::string(1, link_channel) + "#42"),
+                   "a channel named is a link to it; \"#42\" is a number");
+                if (s.win.sess.chat.lines.size() > had_) nx_ui_clear(s.cur, -static_cast<int>(s.win.sess.chat.lines.size() - had_));
+                app.tick();
+                s.win.sess.chat.scroll.offset.y = view_was;
+                app.tick();
+                app.tick();
+            }
             app.window().click(spot(alice, s.win.sess.chat.text_x + 20), MouseButton::right);
             app.tick();
             ok(s.win.popup_at && w().popup_for == Windows::chat && w().popup_text.ends_with("alice morning everyone"), "and one on a message can copy that line");

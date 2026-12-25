@@ -135,6 +135,10 @@ After you join twenty channels, a line you type still goes out at once, the
 missed messages of each channel come before the member lists, and the tab you
 are looking at is served first.
 
+A command nexchat sends by itself that the server answers with "Unknown
+command" is not sent again on that connection, and the answer is not shown.
+What you type is always sent, and its answer always shown.
+
 Nothing is held back while you log in, or when you are connected through a
 soju or ZNC bouncer: the bouncer does this itself. `/flushq` empties the
 queue. `/set net_throttle off` sends everything at once.

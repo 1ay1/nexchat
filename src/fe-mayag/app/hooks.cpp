@@ -347,7 +347,17 @@ void State::sync() {
     v.topic = pref("text_stripcolor_topic") != 0 ? strip_irc(b->topic) : b->topic;
     v.modes = b->modes;
     // thousands of names: copied when they changed, not for every line that comes
-    if (std::exchange(users_shown, b->users_rev) != b->users_rev) v.users = b->users;
+    if (std::exchange(users_shown, b->users_rev) != b->users_rev) {
+        v.users = b->users;
+        // ...and their names as the chat looks them up
+        v.chat.nicks.clear();
+        for (const User& u : v.users) {
+            std::string low = u.nick;
+            for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            v.chat.nicks.push_back(std::move(low));
+        }
+        std::ranges::sort(v.chat.nicks);
+    }
     std::erase_if(v.user_sel, [&](int i) { return i >= static_cast<int>(v.users.size()); });
     v.chat.plain = v.type == SessionView::server;
     v.chat.loading_older = b->older_asked;

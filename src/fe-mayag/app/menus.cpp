@@ -50,14 +50,35 @@ std::string line_msgid(int line) {
     return l.kind == ChatLine::message && !l.who.empty() ? msgid_of(l.who, strip_irc(split_tab(l.said()).right)) : std::string{};
 }
 
+void chat_nick_menu(const std::string& nick) {
+    State& s = state();
+    MainWindowState& m = s.win;
+    if (nick.empty()) return;
+    // who it is, in the list too
+    for (std::size_t i = 0; i < m.sess.users.size(); ++i)
+        if (strcasecmp(m.sess.users[i].nick.c_str(), nick.c_str()) == 0) { m.sess.user_sel = {static_cast<int>(i)}; break; }
+    w().popup_for = Windows::nick;
+    w().popup_text = nick;
+    nav::open_popup(m, App::nick_popup(), w().pointer);
+}
+
 Cmd App::right_click(const msg::Click& c) {
     State& s = state();
     MainWindowState& m = s.win;
     const Vec2 at = w().pointer;
     const auto open = [&](std::vector<MenuEntry> items) { nav::open_popup(m, std::move(items), at); };
     if (const int k = which(c.node, "chat-url", m.sess.chat.urls.size()); k >= 0) {
+        const std::string& what = m.sess.chat.urls[static_cast<std::size_t>(k)].second;
+        if (link_kind(what) == link_nick) { chat_nick_menu(what.substr(1)); return {}; }
+        if (link_kind(what) == link_channel) {
+            w().popup_for = Windows::link;
+            w().popup_text = what.substr(1);
+            using E = MenuEntry;
+            open({E{E::item, "Join " + what.substr(1)}, E{E::item, "Copy Channel Name"}});
+            return {};
+        }
         w().popup_for = Windows::link;
-        w().popup_text = m.sess.chat.urls[static_cast<std::size_t>(k)].second;
+        w().popup_text = what;
         open(url_menu(w().popup_text, {}));
     } else if (c.node == node_id("input")) {
         w().popup_for = Windows::input;
@@ -233,7 +254,9 @@ Cmd App::popup_action(const MenuEntry& e) {
             else if (l == "Open Avatar") nx_core_open_url(nx_core_user_meta(s.cur, w().popup_text.c_str(), "avatar"));
             return {};
         case Windows::link:
-            if (l == "Copy Selected Link") return Cmd{WriteClipboard{w().popup_text}};
+            if (l == "Copy Selected Link" || l == "Copy Channel Name") return Cmd{WriteClipboard{w().popup_text}};
+            // a channel named in the chat: gone to (joined, if we aren't in it)
+            if (l.starts_with("Join ")) { nx_core_command(s.cur, ("join " + w().popup_text).c_str()); return {}; }
             nx_core_open_url(w().popup_text.c_str());
             return {};
         case Windows::tab:

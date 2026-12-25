@@ -195,6 +195,9 @@ server_send_real (server *serv, char *buf, int len)
 static int
 tcp_send_plain (server *serv, char *buf, int len)
 {
+	/* what the server said it doesn't know isn't asked again */
+	if (!sendq_wanted (serv, buf))
+		return 1;
 	if (!prefs.hex_net_throttle)
 		return server_send_real (serv, buf, len);
 
@@ -2089,6 +2092,7 @@ server_free (server *serv)
 	batch_reset (serv);
 	label_reset (serv);
 	metadata_reset (serv);
+	sendq_reset (serv);
 	bouncer_reset (serv);
 
 	g_free (serv->nick_modes);

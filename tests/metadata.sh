@@ -84,6 +84,18 @@ no_server '^METADATA \* SET display-name :Rep Orter' "max-keys=0: our display na
 server '^METADATA \* SET display-name :typed' "what is typed still is"
 [ $fail -eq 0 ] || { dump; exit 1; }
 
+# ---- offered, and not there: a bouncer in front of a network without it ----
+printf ':carol!c@h JOIN #t\n:dave!d@h JOIN #t\n:carol!c@h PRIVMSG #t :after-the-joins\n' > "$tmp/script"
+start 'irc_display_name = Rep Orter' --metadata-unknown --script "$tmp/script"
+{ sleep 1; echo "/join #t"; sleep 1.5; echo "/metadata bob"; sleep 0.5; echo "/displayname Typed"; sleep 0.5; echo "/quit bye"; sleep 1; } | run
+client 'after-the-joins' "a server that offers it and doesn't know the command: people join"
+n=$(grep -c '^METADATA' "$tmp/server.log" || true)
+[ "$n" = 1 ] && ok "METADATA is sent once, and never again (not for who joins, not our name, not what's typed)" \
+	|| bad "METADATA sent $n times to a server that doesn't know it, want 1"
+no_client 'Unknown command' "its \"Unknown command\" isn't shown"
+client "doesn't keep display names" "and /metadata says the server has none"
+[ $fail -eq 0 ] || { dump; exit 1; }
+
 # ---- not wanted ----
 start 'irc_metadata = 0'
 { sleep 1; echo "/metadata bob"; sleep 0.5; echo "/quit bye"; sleep 1; } | run

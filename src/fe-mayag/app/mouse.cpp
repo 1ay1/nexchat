@@ -171,8 +171,14 @@ std::optional<std::pair<nav::Area, int>> App::menu_area(std::uint64_t node) {
 Cmd App::handle(msg::Over o) {
     MainWindowState& m = state().win;
     if (const auto a = menu_area(o.node); a && o.in) (void)nav::hover(m, a->first, a->second);
+    // names and links are nodes of their own inside the chat: going from one
+    // to the text beside it is leaving the one and entering the other, in
+    // either order. The chat is left when the node last entered is
+    static std::uint64_t in_chat = 0;
     const int k = which(o.node, "chat-url", m.sess.chat.urls.size());
-    if (k >= 0 || o.node == node_id("chat") || o.node == node_id("chat", 3) || o.node == node_id("chat", 4)) w().over_chat = o.in;
+    const bool chat = k >= 0 || o.node == node_id("chat") || o.node == node_id("chat", 3) || o.node == node_id("chat", 4);
+    if (o.in) { in_chat = chat ? o.node : 0; w().over_chat = chat; }
+    else if (o.node == in_chat || (chat && in_chat == 0)) { in_chat = 0; w().over_chat = false; }
     return {};
 }
 
@@ -239,7 +245,14 @@ Cmd App::handle(msg::Click c) {
         else if (i == 6) f.regex = !f.regex;
     }
     // a link that text was selected from isn't being opened
-    else if (const int k = which(c.node, "chat-url", m.sess.chat.urls.size()); k >= 0) { if (!m.sess.chat.has_selection()) nx_core_open_url(m.sess.chat.urls[static_cast<std::size_t>(k)].second.c_str()); }
+    else if (const int k = which(c.node, "chat-url", m.sess.chat.urls.size()); k >= 0) {
+        // a click on a name is that person's menu; on a channel, going there; on an address, opening it
+        const std::string what = m.sess.chat.urls[static_cast<std::size_t>(k)].second;
+        if (m.sess.chat.has_selection()) ;
+        else if (link_kind(what) == link_nick) chat_nick_menu(what.substr(1));
+        else if (link_kind(what) == link_channel) nx_core_command(s.cur, ("join " + what.substr(1)).c_str());
+        else nx_core_open_url(what.c_str());
+    }
     else if (const int i = which(c.node, "cmd", m.sess.cmd.items.size()); i >= 0) cmd_insert(i);
     else if (const int i = which(c.node, "q", 2); i >= 0) answer(i == 1 || (!s.questions.empty() && s.questions.front().kind == Question::message));
     else netlist_click(c);

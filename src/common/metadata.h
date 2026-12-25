@@ -11,6 +11,10 @@
 void metadata_subscribe (server *serv);
 /* the capability's value in CAP LS ("before-connect,max-subs=50,max-keys=25") */
 void metadata_cap_value (server *serv, const char *value);
+/* "METADATA: Unknown command": the capability was offered and the command
+   isn't there (a bouncer in front of a network without it). Nothing more is
+   sent on this connection. say_in: where to say so (someone typed it), or NULL */
+void metadata_unknown (server *serv, session *say_in);
 /* RPL_METADATASUBOK for this many keys */
 void metadata_subscribed (server *serv, int keys);
 /* FAIL METADATA <code> <key>: TRUE if it's the server turning down a key of

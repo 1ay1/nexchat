@@ -270,6 +270,10 @@ Advanced > Show the names and statuses people set** (`irc_metadata`). It takes
 effect on the next connect. On a server without it, `/metadata` answers "This
 server doesn't keep display names, avatars and the like."
 
+A bouncer can offer this while the network behind it has no such thing. Then
+the network answers "Unknown command" once, nexchat stops asking for the rest
+of the connection, and you are not shown the error.
+
 ## Typing notices
 
 All three are off until you turn them on, in **Preferences > Interface >
