@@ -63,7 +63,7 @@ if host_machine.system() == 'windows'
     cc.find_library('wbemuuid'), # sysinfo
   ]
 
-  common_sources += 'sysinfo/win32/backend.c'
+  common_sources += ['sysinfo/win32/backend.c', 'remote-win32.c']
   common_includes += include_directories('sysinfo')
 endif
 

@@ -59,6 +59,49 @@ static hexchat_plugin *ph;
 CFFI_DLLEXPORT int _on_plugin_init(char **, char **, char **, char *, char *);
 CFFI_DLLEXPORT int _on_plugin_deinit(void);
 
+#ifdef WIN32
+#include <windows.h>
+#include <wchar.h>
+
+/* Python starts at the first call into it, and without its standard library
+   it ends the program. The package has that library: libdir is
+   <top>/lib/nexchat/plugins, <top> is Python's home. Only while it starts:
+   a Python run from here (/exec) has its own. */
+static int init_with_home(char **name_out, char **description_out,
+                          char **version_out, char *arg)
+{
+    const char *libdir = hexchat_get_info(ph, "libdirfs");
+    wchar_t dir[MAX_PATH * 2], home[MAX_PATH * 2], os_py[MAX_PATH * 2 + 40];
+    wchar_t *was = NULL;
+    int ret, ours = 0;
+
+    if (MultiByteToWideChar(CP_UTF8, 0, libdir, -1, dir, MAX_PATH * 2 - 10) > 0)
+    {
+        DWORD len;
+        wcscat(dir, L"\\\\..\\\\..\\\\..");
+        len = GetFullPathNameW(dir, MAX_PATH * 2, home, NULL);
+        if (len > 0 && len < MAX_PATH * 2)
+        {
+            _snwprintf(os_py, MAX_PATH * 2 + 40, L"%ls\\\\lib\\\\python%d.%d\\\\os.py",
+                       home, PY_MAJOR_VERSION, PY_MINOR_VERSION);
+            os_py[MAX_PATH * 2 + 39] = 0;
+            ours = GetFileAttributesW(os_py) != INVALID_FILE_ATTRIBUTES;
+        }
+    }
+    if (ours)
+    {
+        const wchar_t *v = _wgetenv(L"PYTHONHOME");
+        was = v ? _wcsdup(v) : NULL;
+        _wputenv_s(L"PYTHONHOME", home);
+    }
+    ret = _on_plugin_init(name_out, description_out, version_out, arg, (char *)libdir);
+    if (ours)
+        _wputenv_s(L"PYTHONHOME", was ? was : L"");
+    free(was);
+    return ret;
+}
+#endif
+
 int hexchat_plugin_init(hexchat_plugin *plugin_handle,
                         char **name_out, char **description_out,
                         char **version_out, char *arg)
@@ -70,7 +113,11 @@ int hexchat_plugin_init(hexchat_plugin *plugin_handle,
     }
 
     ph = plugin_handle;
+#ifdef WIN32
+    return init_with_home(name_out, description_out, version_out, arg);
+#else
     return _on_plugin_init(name_out, description_out, version_out, arg, HEXCHATLIBDIR);
+#endif
 }
 
 int hexchat_plugin_deinit(void)

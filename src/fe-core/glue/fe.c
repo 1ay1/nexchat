@@ -60,7 +60,7 @@ static const GOptionEntry gopt_entries[] =
  {"tui",	 0,  0, G_OPTION_ARG_NONE,	&arg_tui, N_("Run in the terminal"), NULL},
  {"url",	 0,  G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_STRING,	&arg_url, N_("Open an irc://server:port/channel URL"), "URL"},
  {"command",	'c', 0, G_OPTION_ARG_STRING,	&arg_command, N_("Execute command:"), "COMMAND"},
-#ifdef USE_DBUS
+#if defined(USE_DBUS) || defined(WIN32)
  {"existing",	'e', 0, G_OPTION_ARG_NONE,	&arg_existing, N_("Open URL or execute command in an existing nexchat"), NULL},
 #endif
  /* HexChat's, so an old autostart entry still starts */
@@ -104,7 +104,7 @@ fe_args (int argc, char *argv[])
 	if (arg_show_autoload)
 	{
 #ifdef USE_PLUGIN
-		printf ("%s\n", HEXCHATLIBDIR);
+		printf ("%s\n", plugin_get_libdir ());
 		return 0;
 #else
 		printf (PACKAGE_NAME " was built without plugin support\n");

@@ -58,7 +58,7 @@ nexchat follows Windows' light or dark setting for apps. To fix it, set "Light o
 
 ## Links
 
-The installer offers to make nexchat the program for `irc://` and `ircs://` links. The install script sets this up. Such a link then opens in nexchat.
+The installer offers to make nexchat the program for `irc://` and `ircs://` links. The install script sets this up. Such a link then opens in the nexchat that is running, or starts one.
 
 ## The tray icon
 
@@ -91,7 +91,7 @@ nexchat uses the spell checker built into Windows, so there is nothing to instal
 
 ## Scripts
 
-The Windows build comes with the Lua and Python script plugins. It has no Perl plugin. Put scripts in the `addons` folder inside your settings folder to load them at startup. See [scripts](scripts.md).
+The Windows build comes with the Lua and Python script plugins, and with Python itself, so there is nothing to install. It has no Perl plugin. Put scripts in the `addons` folder inside your settings folder to load them at startup. See [scripts](scripts.md).
 
 ## Where things are
 
@@ -113,7 +113,6 @@ Uninstall nexchat in Settings > Apps. Your settings and logs stay in `%APPDATA%\
 | The system's file chooser | When nexchat asks for a file, type its path. |
 | Desktop notifications | Use the tray icon and the beep. |
 | The terminal client (`nexchat --tui`) | Not on Windows yet. |
-| `--existing` | It needs D-Bus, which the Windows build doesn't have. |
 | Perl scripts | Use Lua or Python. |
 | A signed installer | SmartScreen may warn. |
 | Screen readers | They can't read the window yet. |

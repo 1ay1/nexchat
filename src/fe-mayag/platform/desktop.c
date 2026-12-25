@@ -408,7 +408,8 @@ nx_about (void)
 	return text;
 }
 
-/* bundle_setup: everything nexchat.app carries is found in the app itself */
+/* bundle_setup: everything nexchat.app carries is found in the app itself,
+   and on Windows in the folder it was installed or unzipped to */
 char *
 nx_fe_setup (void)
 {
@@ -422,6 +423,21 @@ nx_fe_setup (void)
 	system_roots ();
 	locale = g_build_filename (res, "share", "locale", NULL);
 	g_free (res);
+	return locale;
+#elif defined(WIN32)
+	/* what was compiled in is where it was built */
+	char *top = g_win32_get_package_installation_directory_of_module (NULL), *plugins, *locale;
+
+	if (!top)
+		return NULL;
+	plugins = g_build_filename (top, "lib", "nexchat", "plugins", NULL);
+	if (g_file_test (plugins, G_FILE_TEST_IS_DIR))
+		g_setenv ("NEXCHAT_LIBDIR", plugins, FALSE);
+	g_free (plugins);
+	locale = g_build_filename (top, "share", "locale", NULL);
+	g_free (top);
+	if (!g_file_test (locale, G_FILE_TEST_IS_DIR))
+		g_clear_pointer (&locale, g_free);
 	return locale;
 #else
 	return NULL;

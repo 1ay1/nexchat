@@ -221,7 +221,7 @@ nexchat [options] [irc://server:port/channel ...]
 | `-p`, `--plugindir` | Prints the folder plugins are loaded from and exits. |
 | `-c COMMAND`, `--command COMMAND` | Runs a nexchat command after starting, such as `-c "join #nexchat"`. |
 | `--url URL` | Opens an `irc://` or `ircs://` address. A bare address after the options does the same, and you can give several. |
-| `-e`, `--existing` | Sends the URL or command to a nexchat that is already running. Only in builds with D-Bus (Linux, BSD). |
+| `-e`, `--existing` | Sends the URL or command to a nexchat that is already running. On Windows, and in builds with D-Bus (Linux, BSD). |
 | `-v`, `--version` | Prints the version and exits. |
 | `-h`, `--help` | Lists the options. |
 

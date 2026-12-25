@@ -101,6 +101,9 @@ gint arg_existing = FALSE;
 #include "dbus/dbus-client.h"
 #include "dbus/dbus-plugin.h"
 #endif /* USE_DBUS */
+#ifdef WIN32
+#include "remote-win32.h"
+#endif
 
 struct session *current_tab;
 struct session *current_sess = 0;
@@ -1160,9 +1163,9 @@ main (int argc, char *argv[])
 		return ret;
 	nx_mark ("fe_args");
 	
-#ifdef USE_DBUS
+#if defined(USE_DBUS) || defined(WIN32)
 	hexchat_remote ();
-	nx_mark ("dbus remote check");
+	nx_mark ("remote check");
 #endif
 
 #ifdef WIN32
@@ -1199,6 +1202,10 @@ main (int argc, char *argv[])
 
 	xchat_init ();
 	nx_mark ("xchat_init (lists, plugins, windows)");
+
+#ifdef WIN32
+	hexchat_remote_listen ();
+#endif
 
 	fe_main ();
 

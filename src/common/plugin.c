@@ -468,7 +468,7 @@ plugin_auto_load_cb (char *filename)
 	}
 }
 
-static const char *
+const char *
 plugin_get_libdir (void)
 {
 	const char *libdir;
@@ -492,22 +492,7 @@ plugin_auto_load (session *sess)
 	lib_dir = plugin_get_libdir ();
 	sub_dir = g_build_filename (get_xdir (), "addons", NULL);
 
-#ifdef WIN32
-	/* a long list of bundled plugins that should be loaded automatically,
-	 * user plugins should go to <config>, leave Program Files alone! */
-	for_files (lib_dir, "hcchecksum.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcexec.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcfishlim.dll", plugin_auto_load_cb);
-	for_files(lib_dir, "hclua.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcperl.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcpython3.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcupd.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcwinamp.dll", plugin_auto_load_cb);
-	for_files (lib_dir, "hcsysinfo.dll", plugin_auto_load_cb);
-#else
 	for_files (lib_dir, "*."PLUGIN_SUFFIX, plugin_auto_load_cb);
-#endif
-
 	for_files (sub_dir, "*."PLUGIN_SUFFIX, plugin_auto_load_cb);
 
 	g_free (sub_dir);

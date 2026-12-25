@@ -53,6 +53,7 @@ Source: "*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignorevers
 [InstallDelete]
 ; what an old install had and this one doesn't (gdk-pixbuf: GTK's, up to 0.3)
 Type: filesandordirs; Name: "{app}\lib\nexchat\plugins"
+Type: filesandordirs; Name: "{app}\lib\python3.*"
 Type: filesandordirs; Name: "{app}\lib\gdk-pixbuf-2.0"
 
 [Icons]

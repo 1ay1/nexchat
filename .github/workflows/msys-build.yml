@@ -33,6 +33,8 @@ jobs:
         with:
           msystem: UCRT64
           install: >-
+            p7zip
+            mingw-w64-ucrt-x86_64-ntldd
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkg-config
             mingw-w64-ucrt-x86_64-python-cffi
@@ -60,3 +62,10 @@ jobs:
 
       - name: Install
         run: ninja -C build install
+
+      # what a release ships (but the installer), run without MSYS2
+      - name: Package
+        run: |
+          v=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" meson.build)
+          sh win32/package.sh build "$v"
+          sh win32/check-package.sh "$v"

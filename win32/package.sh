@@ -29,12 +29,28 @@ root=$(dirname "$(dirname "$exe")")
 cp -R "$root"/. "$stage"/
 rm -rf "$here/dist/stage/root"
 
+# Python's standard library, which its plugin can't start without, less what
+# no script needs; and cffi's module, which the plugin is made with. Compiled
+# here, so that nothing is written (and left behind) where it's installed
+if [ -f "$stage/lib/nexchat/plugins/python.dll" ]; then
+	py=$(python -c 'import sys; print("python%d.%d" % sys.version_info[:2])' | tr -d '\r')
+	mkdir -p "$stage/lib/$py/site-packages"
+	( cd "$prefix/lib/$py" && tar cf - --exclude=./site-packages --exclude=./test --exclude=./idlelib \
+		--exclude=./tkinter --exclude=./turtledemo --exclude=./turtle.py --exclude=./ensurepip \
+		--exclude=./Tools --exclude='./config-*' --exclude=__pycache__ --exclude='_test*.pyd' \
+		--exclude='_ctypes_test*' --exclude='_tkinter*' --exclude='*xxlimited*' --exclude='*xxsubtype*' \
+		--exclude='_xxtest*' . ) | ( cd "$stage/lib/$py" && tar xf - )
+	cp "$prefix/lib/$py"/site-packages/_cffi_backend*.pyd "$stage/lib/$py/site-packages/"
+	python -m compileall -q --invalidation-mode unchecked-hash \
+		"$(cygpath -m "$stage/lib/$py")" "$(cygpath -m "$stage/lib/nexchat/python")"
+fi
+
 # every DLL the program and its plugins load, from the MSYS2 prefix
 deps () {
 	ntldd -R "$@" 2>/dev/null | sed -n 's/.*=> \(.*\.dll\).*/\1/ip' |
 		tr '\\' '/' | grep -i "$(cygpath -m "$prefix")" | sort -u
 }
-for f in $(deps "$stage"/bin/*.exe "$stage"/lib/nexchat/plugins/*.dll); do
+for f in $(deps "$stage"/bin/*.exe "$stage"/lib/nexchat/plugins/*.dll $(find "$stage/lib" -name '*.pyd')); do
 	cp -n "$(cygpath -u "$f")" "$stage/bin/" 2>/dev/null || true
 done
 # GLib's own translations, next to nexchat's
