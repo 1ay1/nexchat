@@ -92,7 +92,8 @@ alone 20 --existing "--url=$link" || fail "--existing --url: exit code $?"
 arrives link.txt
 grep -qF "$link" "$cfg/link.txt" || fail "not the link that was sent"
 
-alone 20 --existing --command=quit || fail "--existing --command=quit: exit code $?"
+# what Quit in the menu does (/quit only leaves the server)
+alone 20 --existing --command=killall || fail "--existing --command=killall: exit code $?"
 i=0
 while kill -0 $pid 2>/dev/null; do
 	[ $i -lt 300 ] || fail "it didn't quit"
