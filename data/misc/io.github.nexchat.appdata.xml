@@ -25,6 +25,11 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-29" version="0.5.1">
+      <description>
+        <p>The program is half as big, and builds on macOS again.</p>
+      </description>
+    </release>
     <release date="2026-12-29" version="0.5.0">
       <description>
         <p>New from the inside: nexchat's own code all through, under the MIT license.</p>
