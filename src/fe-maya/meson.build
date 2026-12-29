@@ -28,6 +28,7 @@ maya_opts.add_cmake_defines({
   'MAYA_CCACHE': false,
   'MAYA_HEAVY_OPT': false,
   'CMAKE_BUILD_TYPE': 'Release',
+  'CMAKE_CXX_FLAGS_RELEASE': '-O2 -DNDEBUG',
   'CMAKE_POSITION_INDEPENDENT_CODE': true,
 })
 # the same language and C++ library as the rest; its warnings are its own
@@ -107,6 +108,6 @@ nexchat_tui_lib = static_library('nexchat_tui',
   dependencies: [ui_dep, tui_widgets_dep],
   cpp_args: tui_cpp_args + ['-DNX_UI_TUI', '-DNX_VERSION="' + meson.project_version() + '"'],
   # as the window is: both have jaal's inline functions, and one copy is kept
-  override_options: ['cpp_std=none', 'optimization=2', 'b_ndebug=true'],
+  override_options: ['cpp_std=none', 'optimization=' + ui_opt, 'b_ndebug=true'],
 )
 have_tui = true

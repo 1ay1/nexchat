@@ -25,7 +25,7 @@ mkdir -p "$stage"
 # nexchat itself, laid out as installed (bin/, share/, lib/): DESTDIR
 # joins the prefix as Windows spells it (D:/.../ucrt64), so find where
 # the binary landed instead of guessing the path
-DESTDIR="$here/dist/stage/root" meson install -C "$build" --no-rebuild >/dev/null
+DESTDIR="$here/dist/stage/root" meson install -C "$build" --no-rebuild --strip >/dev/null
 exe=$(find "$here/dist/stage/root" -path '*/bin/nexchat.exe' | head -1)
 [ -n "$exe" ] || { echo "nexchat.exe wasn't installed" >&2; exit 1; }
 root=$(dirname "$(dirname "$exe")")
@@ -40,7 +40,8 @@ if [ -f "$stage/lib/nexchat/plugins/python.dll" ]; then
 	mkdir -p "$stage/lib/$py"
 	( cd "$prefix/lib/$py" && tar cf - --exclude=./site-packages --exclude=./test --exclude=./idlelib \
 		--exclude=./tkinter --exclude=./turtledemo --exclude=./turtle.py --exclude=./ensurepip \
-		--exclude=./Tools --exclude='./config-*' --exclude=__pycache__ --exclude='_test*.pyd' \
+		--exclude=./Tools --exclude=./pydoc_data --exclude=./venv \
+		--exclude='./config-*' --exclude=__pycache__ --exclude='_test*.pyd' \
 		--exclude='_ctypes_test*' --exclude='_tkinter*' --exclude='*xxlimited*' --exclude='*xxsubtype*' \
 		--exclude='_xxtest*' . ) | ( cd "$stage/lib/$py" && tar xf - )
 	python -m compileall -q --invalidation-mode unchecked-hash \

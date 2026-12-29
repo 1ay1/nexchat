@@ -77,7 +77,7 @@ jobs:
         run: brew install meson ninja pkg-config cmake openssl@3 llvm
       - name: Build
         run: |
-          CXX=$(brew --prefix llvm)/bin/clang++ meson setup build --buildtype=release -Ddbus=disabled \
+          CXX=$(brew --prefix llvm)/bin/clang++ meson setup build --buildtype=release -Doptimization=s -Ddbus=disabled \
             -Dwith-perl=false -Dwith-python=false -Dwith-lua=false -Dtui=enabled -Dgui=enabled
           ninja -C build
           ninja -C build app
@@ -121,7 +121,7 @@ jobs:
             ${{ matrix.packages }}-ntldd
       - name: Build
         run: |
-          meson setup build --prefix="$MINGW_PREFIX" --buildtype=release \
+          meson setup build --prefix="$MINGW_PREFIX" --buildtype=release -Doptimization=s \
             -Ddbus=disabled -Dwith-perl=false -Dgui=enabled
           ninja -C build
       - name: Inno Setup

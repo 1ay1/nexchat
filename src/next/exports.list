@@ -1,0 +1,2 @@
+/* What plugins find in the program: ../plugin/api.cpp */
+{ hexchat_*; };

@@ -56,6 +56,7 @@
       "buildsystem": "meson",
       "config-opts": [
         "--buildtype=release",
+        "-Doptimization=s",
         "-Dwith-perl=false",
         "-Dwith-lua=luajit",
         "-Dgui=enabled",

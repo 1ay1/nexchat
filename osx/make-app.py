@@ -100,6 +100,7 @@ def fix(path, to_fw):
     """point path's library references into Frameworks; to_fw is the
     relative path from path's directory to Contents/Frameworks"""
     os.chmod(path, 0o755)
+    run("strip", "-S", "-x", path)     # all but the names others look up
     for r in rpaths(path):
         run("install_name_tool", "-delete_rpath", r, path, check=False)
     run("install_name_tool", "-add_rpath", "@loader_path/" + to_fw, path)

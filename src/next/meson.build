@@ -31,7 +31,7 @@ if have_gui
     dependencies: next_deps + mayag_deps,
     cpp_args: window_args,
     objc_args: ['-fobjc-arc', '-DNX_UI_GUI'],
-    override_options: ['cpp_std=none'],
+    override_options: ['cpp_std=none', 'optimization=' + draw_opt],
   )
   # the window driven by its tests
   next_libs += static_library('next_window_test', 'window-test.cpp', desktop_test, ui_names_h, logo_h,
@@ -74,10 +74,14 @@ shell_sources = files(
 )
 next_sources = [files('main.cpp'), shell_sources] + (use_dbus ? files('remote.cpp') : [])
 
+bundle = []
+bundle_deps = []
 if system == 'darwin'
-  next_sources += files('bundle-mac.cpp')
-  next_deps += dependency('appleframeworks', modules: ['CoreFoundation', 'Security'])
+  bundle = files('bundle-mac.cpp')
+  bundle_deps = [dependency('appleframeworks', modules: ['CoreFoundation', 'Security'])]
 endif
+next_sources += bundle
+next_deps += bundle_deps
 
 next_link_args = []
 if system == 'windows'
@@ -97,6 +101,16 @@ if system == 'windows'
   next_sources += import('windows').compile_resources(rc)
 endif
 
+# plugins call hexchat_* in the program (on Windows, through their handle); with
+# every other name it has in the table too, that's 2 MB
+if system == 'darwin'
+  exports = ['-Wl,-exported_symbol,_hexchat_*']
+elif system != 'windows'
+  exports = ['-Wl,--dynamic-list=' + meson.current_source_dir() / 'exports.list']
+else
+  exports = []
+endif
+
 nexchat = executable('nexchat', next_sources, ui_calls_c,
   include_directories: include_directories('../app/shell', '../fe-core'),
   link_with: next_libs,
@@ -104,8 +118,8 @@ nexchat = executable('nexchat', next_sources, ui_calls_c,
   c_args: next_defs,
   cpp_args: fe_cpp_args + next_bus_args + next_defs + [next_version,
     '-DNX_PLUGIN_DIR="' + join_paths(get_option('prefix'), plugindir) + '"'],
-  link_args: next_link_args,
-  export_dynamic: system != 'windows',   # plugins call its functions (there, through their handle)
+  link_args: next_link_args + exports,
+  link_depends: files('exports.list'),
   override_options: ['cpp_std=none'],
   install: true,
   win_subsystem: 'windows',     # no console window (there's no terminal UI there yet)
@@ -114,12 +128,13 @@ nexchat = executable('nexchat', next_sources, ui_calls_c,
 # ── tests ────────────────────────────────────────────────────────────────
 
 if system != 'windows'
-  nexchat_text = executable('nexchat-text', 'text.cpp', shell_sources,
+  nexchat_text = executable('nexchat-text', 'text.cpp', shell_sources, bundle,
     include_directories: include_directories('../app/shell', '../fe-core'),
     link_with: fe_image_lib,
-    dependencies: [nx_app_dep, nx_bouncer_dep] + (system == 'linux' ? [cc.find_library('dl', required: false)] : []),
+    dependencies: [nx_app_dep, nx_bouncer_dep] + bundle_deps + (system == 'linux' ? [cc.find_library('dl', required: false)] : []),
     cpp_args: fe_cpp_args + [next_version, '-DNX_PLUGIN_DIR="' + join_paths(get_option('prefix'), plugindir) + '"'],
-    export_dynamic: true,
+    link_args: exports,
+    link_depends: files('exports.list'),
     override_options: ['cpp_std=none'],
   )
   # tests/fake_ircd.py on the other end, or servers of their own

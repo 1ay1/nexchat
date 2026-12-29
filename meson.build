@@ -12,6 +12,10 @@ cxx = meson.get_compiler('cpp')
 system = host_machine.system()
 plugindir = get_option('libdir') / 'nexchat/plugins'
 
+# -Doptimization=s, as the packages have it: half the code. What draws stays fast
+draw_opt = get_option('optimization') == 's' ? '2' : get_option('optimization')
+ui_opt = get_option('optimization') == 's' ? 's' : '2'
+
 libssl_dep = dependency('openssl', version: '>= 3.0.0')
 
 # D-Bus for the tray, notifications, --existing and remote scripts; nexchat
@@ -41,6 +45,18 @@ if get_option('buildtype') != 'plain'
   add_global_arguments(harden_cpp, language: 'cpp')
 endif
 foreach arg : system == 'windows' ? ['-Wl,--nxcompat', '-Wl,--dynamicbase', '-Wl,--high-entropy-va'] : ['-Wl,-z,relro', '-Wl,-z,now', '-Wl,-z,noexecstack']
+  if cc.has_link_argument(arg)
+    add_project_link_arguments(arg, language: ['c', 'cpp'])
+  endif
+endforeach
+
+# what nothing calls isn't in the program
+foreach arg : ['-ffunction-sections', '-fdata-sections']
+  if cc.has_argument(arg)
+    add_global_arguments(arg, language: ['c', 'cpp'])
+  endif
+endforeach
+foreach arg : system == 'darwin' ? ['-Wl,-dead_strip'] : ['-Wl,--gc-sections']
   if cc.has_link_argument(arg)
     add_project_link_arguments(arg, language: ['c', 'cpp'])
   endif

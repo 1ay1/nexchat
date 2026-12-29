@@ -62,6 +62,7 @@ jaal_opts.add_cmake_defines({
   'JAAL_BUILD_EXAMPLES': false,
   'JAAL_INSTALL': false,
   'CMAKE_BUILD_TYPE': 'Release',
+  'CMAKE_CXX_FLAGS_RELEASE': '-O2 -DNDEBUG',
   'CMAKE_POSITION_INDEPENDENT_CODE': true,
 })
 # the same language and C++ library as the rest; its warnings are its own

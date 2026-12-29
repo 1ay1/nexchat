@@ -58,6 +58,6 @@ nexchat_gui_lib = static_library('nexchat_gui',
   dependencies: [ui_dep] + mayag_deps,
   cpp_pch: 'pch/gui_pch.hpp',
   cpp_args: mayag_args + ['-DNX_UI_GUI', '-DNX_VERSION="' + meson.project_version() + '"'],
-  override_options: ['cpp_std=none', 'optimization=2', 'b_ndebug=true'],
+  override_options: ['cpp_std=none', 'optimization=' + ui_opt, 'b_ndebug=true'],
 )
 have_gui = true
