@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui bars — the one-row strips around the chat.
 //
@@ -5,7 +6,7 @@
 //   StatusBar  [alice(+i)] Libera · lag 0.2s · away       alice is typing…
 //
 // Both are plain data in, one Rich row out; the glue fills the fields from
-// the session (fe_set_topic, fe_set_lag, fe_set_away, fe_typing_changed).
+// what the core says of the session.
 
 #include <string>
 #include <vector>

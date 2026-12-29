@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::ChanTree — the channel switcher down the left side.
 //
@@ -7,7 +8,7 @@
 //     alice             ← a query
 //   ▸ OFTC          (2) ← collapsed: unread summed on the header
 //
-// The activity levels are the core's (fe_set_tab_color): new data, new
+// The activity levels are the core's: new data, new
 // message, highlight; their colours are theme roles (theme.hpp). The
 // widget knows nothing about sessions: the glue
 // builds a vector<ChanEntry> (with an opaque `key` it can map back) and

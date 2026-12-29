@@ -20,8 +20,8 @@ Messages**. Separate words with commas. Wildcards are accepted.
 | Preference | Setting |
 |---|---|
 | Extra words to highlight | `irc_extra_hilight` |
-| Nick names not to highlight | `irc_no_hilight` |
-| Nick names to always highlight | `irc_nick_hilight` |
+| Never highlight these people | `irc_no_hilight` |
+| Always highlight these people | `irc_nick_hilight` |
 
 ```irc
 /set irc_extra_hilight nexchat,release*
@@ -51,9 +51,9 @@ Three more switches on that page quiet things down:
 
 | Preference | Setting |
 |---|---|
-| Omit alerts when marked as being away | `away_omit_alerts` |
-| Omit alerts while the window is focused | `gui_focus_omitalerts` |
-| Only show notifications when hidden or iconified | `gui_tray_quiet` |
+| No alerts while you're away | `away_omit_alerts` |
+| No alerts while you're looking at the window | `gui_focus_omitalerts` |
+| Notifications only while the window is hidden | `gui_tray_quiet` |
 
 One channel can differ from the rest with `/chanopt` and the variables
 `alert_beep`, `alert_taskbar` and `alert_tray`.
@@ -109,7 +109,7 @@ its full path. To try a file:
 ```
 
 On Linux and macOS nexchat plays sounds with the first of `afplay`, `pw-play`,
-`paplay`, `play` and `aplay` it finds. With **Omit alerts when marked as being
+`paplay`, `play` and `aplay` it finds. With **No alerts while you're
 away** on, event sounds are not played while you are away.
 
 A sound set for the `Beep` event replaces the system beep.
@@ -143,8 +143,8 @@ busy"). On the same page:
 
 | Preference | Setting | Default |
 |---|---|---|
-| Show away once | `away_show_once` | on |
-| Automatically unmark away | `away_auto_unmark` | off |
+| Say once that someone is away | `away_show_once` | on |
+| Come back by speaking | `away_auto_unmark` | off |
 | Away while the screen is locked (macOS) | `away_on_lock` | on |
 
 ## In the terminal UI

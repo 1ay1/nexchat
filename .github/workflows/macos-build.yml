@@ -28,7 +28,7 @@ jobs:
         # coreutils: the tests' `timeout` (not on macOS). llvm: mayag (the GUI)
         # is C++26. cmake: maya (the TUI); pyte: the TUI's pty tests
         run: |
-          brew install meson ninja pkg-config openssl@3 gettext coreutils cmake glib llvm
+          brew install meson ninja pkg-config openssl@3 coreutils cmake llvm
           python3 -m pip install --break-system-packages pyte
 
       # compiled objects kept between runs: meson uses ccache when it finds it
@@ -41,13 +41,11 @@ jobs:
         run: >-
           CXX=$(brew --prefix llvm)/bin/clang++ meson setup build
           -Dgui=enabled
-          -Dtext-frontend=true
           -Dtui=enabled
           -Ddbus=disabled
           -Dwith-perl=false
           -Dwith-python=false
           -Dwith-lua=false
-          -Dplugin=false
 
       - name: Build
         run: ninja -C build

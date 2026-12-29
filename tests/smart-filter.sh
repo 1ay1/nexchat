@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # irc_smart_filter: joins/parts/quits only of people who spoke recently.
 # usage: tests/smart-filter.sh path/to/nexchat-text
 set -eu

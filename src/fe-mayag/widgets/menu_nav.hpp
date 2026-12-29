@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/ui/menu_nav.hpp — the main window's menus, driven by keys and clicks
+// menu_nav.hpp — the main window's menus, driven by keys and clicks
 //
 // The menu bar's menus and the right-click popups are values in
 // MainWindowState (which one is open, which row is lit). These functions move
@@ -14,7 +15,7 @@
 #include <tuple>
 #include <vector>
 
-namespace ircpp::ui::nav {
+namespace nx::kit::ui::nav {
 
 /// The next row keyboard focus can land on, from `from`, going `dir`.
 [[nodiscard]] inline int step(const std::vector<MenuEntry>& items, int from, int dir) {
@@ -251,4 +252,4 @@ inline bool hover(MainWindowState& w, Area area, int i) {
                                 w.popup_hover, w.popup_sub, w.popup_sub_hover, w.popup_sub2};
 }
 
-}  // namespace ircpp::ui::nav
+}  // namespace nx::kit::ui::nav

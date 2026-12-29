@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // input.cpp: the input box, the other lines of text, and questions
 
 #include "app.hpp"
@@ -119,7 +120,7 @@ void check_spelling() {
     if (in.text.empty() || pref("gui_input_spell") == 0 || !w().spell->available()) return;
     std::vector<std::string> known = w().spell_ignored;
     for (const User& u : state().win.sess.users) known.push_back(u.nick);
-    in.misspelled = ircpp::spell::check_line(*w().spell, in.text, known, in.caret_at());
+    in.misspelled = nx::kit::spell::check_line(*w().spell, in.text, known, in.caret_at());
 }
 
 /// The "/" list offers values for an argument, not commands.
@@ -258,7 +259,7 @@ void submit() {
     for (std::size_t i = 0; i < text.size(); ++i) lines += text[i] != '\n' && (i == 0 || text[i - 1] == '\n');
     if (lines == 0) return;
     const int max = pref("gui_input_paste_max");
-    if (max <= 0 || lines <= max || text[0] == nx_core_cmd_char()) { send_input(); return; }
+    if (max <= 0 || lines <= max) { send_input(); return; }
     const Buffer* b = s.front();
     s.questions.push_back({.kind = Question::yes_no, .text = "Send these " + std::to_string(lines) + " lines to " + (b ? b->name : "") + "?",
                            .then = [to = s.cur](bool ok, const std::string&) { if (ok && state().cur == to) send_input(); }});

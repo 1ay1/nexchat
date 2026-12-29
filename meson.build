@@ -1,176 +1,85 @@
-project('nexchat', 'c',
-  version: '0.4.4',
-  meson_version: '>= 0.61.0',
+project('nexchat', 'c', 'cpp',
+  version: '0.5.0',
+  license: 'MIT',
+  license_files: ['LICENSE', 'THIRD_PARTY_NOTICES.md'],
+  meson_version: '>= 1.1.0',
   subproject_dir: 'third_party',
-  default_options: [
-    'c_std=gnu11',
-    'buildtype=debugoptimized',
-    'warning_level=1',
-  ]
+  default_options: ['buildtype=debugoptimized', 'warning_level=1', 'c_std=gnu11', 'b_pie=true'],
 )
 
-i18n = import('i18n')
 cc = meson.get_compiler('c')
+cxx = meson.get_compiler('cpp')
+system = host_machine.system()
+plugindir = get_option('libdir') / 'nexchat/plugins'
 
+libssl_dep = dependency('openssl', version: '>= 3.0.0')
 
-libgio_dep = dependency('gio-2.0', version: '>= 2.76.0')
-libgmodule_dep = dependency('gmodule-2.0')
-
-# the remote API and --existing are GDBus (gio); off on Windows
-# macOS has no session bus: only when asked for
-use_dbus = get_option('dbus').disable_auto_if(host_machine.system() == 'darwin').allowed() and host_machine.system() != 'windows'
+# D-Bus for the tray, notifications, --existing and remote scripts; nexchat
+# speaks it itself. macOS and Windows have no session bus
+use_dbus = get_option('dbus').allowed() and system not in ['windows', 'darwin']
 if get_option('dbus').enabled() and not use_dbus
-  error('dbus: not supported on Windows')
+  error('dbus: this system has no session bus')
 endif
 
-global_deps = []
-if cc.get_id() == 'msvc'
-  libssl_dep = cc.find_library('libssl')
-else
-  libssl_dep = dependency('openssl', version: '>= 3.0.0',
-                          required: get_option('tls'))
-endif
-
-config_h = configuration_data()
-config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
-config_h.set_quoted('PACKAGE_NAME', meson.project_name())
-config_h.set_quoted('GETTEXT_PACKAGE', 'nexchat')
-config_h.set_quoted('LOCALEDIR', join_paths(get_option('prefix'),
-                                 get_option('datadir'), 'locale'))
-config_h.set_quoted('G_LOG_DOMAIN', 'nexchat')
-config_h.set10('ENABLE_NLS', true)
-
-# Optional features
-config_h.set('USE_OPENSSL', libssl_dep.found())
-config_h.set('USE_DBUS', use_dbus)
-config_h.set('USE_PLUGIN', get_option('plugin'))
-
-config_h.set('G_DISABLE_SINGLE_INCLUDES', true)
-# No deprecated GLib API: hidden, so reintroducing one is a compile error,
-# not a warning.
-config_h.set('GLIB_VERSION_MAX_ALLOWED', 'GLIB_VERSION_2_76')
-config_h.set('GLIB_VERSION_MIN_REQUIRED', 'GLIB_VERSION_2_76')
-
-# Detected features
-config_h.set('HAVE_MEMRCHR', cc.has_function('memrchr'))
-config_h.set('HAVE_STRINGS_H', cc.has_header('strings.h'))
-
-config_h.set_quoted('HEXCHATLIBDIR',
-  join_paths(get_option('prefix'), get_option('libdir'), 'nexchat/plugins')
-)
-
-configure_file(output: 'config.h', configuration: config_h)
-config_h_include = include_directories('.')
-
-if host_machine.system() == 'windows'
-  add_project_arguments(
-    '-DWIN32',
-    '-DNTDDI_VERSION=NTDDI_WIN7',
-    '-D_WIN32_WINNT=_WIN32_WINNT_WIN7',
-     language: 'c')
-endif
-
-
-global_cflags = []
-test_cflags = [
-  '-funsigned-char',
-  '-Wno-conversion',
-  '-Wno-pointer-sign',
-  '-Wno-padded',
-  '-Wno-unused-parameter',
-  '-Wno-missing-prototypes',
-  '-Wstrict-prototypes',
-  '-Werror=implicit-function-declaration',
-  '-Werror=pointer-arith',
-  '-Werror=init-self',
-  ['-Werror=format-security', '-Werror=format=1'],
-  '-Werror=missing-include-dirs',
-  '-Werror=date-time',
-]
-foreach cflag : test_cflags
-  if cc.has_multi_arguments(cflag)
-    global_cflags += cflag
-  endif
-endforeach
+# Strangers send us text all day. What gets past the code meets a checked
+# library, a checked stack and memory that starts as zeros: in our code, the
+# libraries built with it, and the plugins. ('plain': the packager decides)
 if get_option('buildtype') != 'plain'
-  if cc.has_argument('-fstack-protector-strong') and cc.links('''
-     int main (void) {
-       char buffer[16];
-       strcpy(buffer, "foo");
-       return 0;
-     }
-     ''', args: '-fstack-protector-all')
-    global_cflags += '-fstack-protector-strong'
-
-    if host_machine.system() == 'windows'
-      global_deps += cc.find_library('ssp')
+  harden = ['-fstack-protector-strong', '-ftrivial-auto-var-init=zero']
+  harden_cpp = ['-D_GLIBCXX_ASSERTIONS=1', '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST']
+  if system != 'windows'
+    harden += ['-fstack-clash-protection', '-fcf-protection=full', '-mbranch-protection=standard']
+    if get_option('optimization') not in ['0', 'plain', 'g'] and get_option('b_sanitize') in ['none', []]
+      harden += [['-U_FORTIFY_SOURCE', '-D_FORTIFY_SOURCE=3']]
     endif
   endif
+  foreach arg : harden
+    if cc.has_multi_arguments(arg)
+      add_global_arguments(arg, language: ['c', 'cpp'])
+    endif
+  endforeach
+  add_global_arguments(harden_cpp, language: 'cpp')
 endif
-add_project_arguments(global_cflags, language: 'c')
-
-
-global_ldflags = []
-test_ldflags = [
-  '-Wl,-z,relro',
-  '-Wl,-z,now',
-  # mingw
-  '-Wl,--nxcompat',
-]
-if not (host_machine.system() == 'windows' and get_option('debug'))
- test_ldflags += '-Wl,--dynamicbase'
-endif
-foreach ldflag : test_ldflags
-  has_arg = cc.has_link_argument(ldflag)
-
-  if has_arg and cc.links('int main (void) { return 0; }', args: ldflag)
-    global_ldflags += ldflag
+foreach arg : system == 'windows' ? ['-Wl,--nxcompat', '-Wl,--dynamicbase', '-Wl,--high-entropy-va'] : ['-Wl,-z,relro', '-Wl,-z,now', '-Wl,-z,noexecstack']
+  if cc.has_link_argument(arg)
+    add_project_link_arguments(arg, language: ['c', 'cpp'])
   endif
 endforeach
-add_project_link_arguments(global_ldflags, language: 'c')
+
+if system == 'windows'
+  # Windows 10
+  add_project_arguments('-D_WIN32_WINNT=0x0A00', '-DNTDDI_VERSION=NTDDI_WIN10', '-DWIN32_LEAN_AND_MEAN', '-DNOMINMAX',
+    language: ['c', 'cpp'])
+endif
+
+# the plugins, in C: what is a mistake in every C program is an error here
+add_project_arguments(cc.get_supported_arguments('-funsigned-char', '-Wno-unused-parameter',
+    '-Werror=implicit-function-declaration', '-Werror=incompatible-pointer-types', '-Werror=int-conversion',
+    '-Werror=return-type', '-Werror=format-security'),
+  language: 'c')
+# {.name = x} says which members are set: the rest are meant to be empty
+add_project_arguments(cxx.get_supported_arguments('-Wno-missing-field-initializers', '-Werror=return-type', '-Werror=format-security'),
+  language: 'cpp')
 
 subdir('src')
 if get_option('plugin')
   subdir('plugins')
 endif
-if cc.get_id() != 'msvc'
-  subdir('data')
-  subdir('po')
+subdir('data')
+meson.add_install_script('meson_post_install.py')
 
-  meson.add_install_script('meson_post_install.py')
-endif
-
-# macOS: `ninja -C build app` makes a self-contained build/nexchat.app
-# (osx/make-app.py); osx/check-app.sh checks it runs on its own
-if host_machine.system() == 'darwin' and is_variable('nexchat_gui')
-  app_deps = [nexchat_gui]
-  run_target('app',
-    command: [find_program('python3'), files('osx/make-app.py'), meson.current_build_dir()],
-    depends: app_deps,
-  )
+# macOS: `ninja -C build app` makes build/nexchat.app, with all it needs in it
+if system == 'darwin' and have_gui
+  run_target('app', depends: nexchat,
+    command: [find_program('python3'), files('osx/make-app.py'), meson.current_build_dir()])
 endif
 
 summary({
-  'prefix': get_option('prefix'),
-  'bindir': get_option('bindir'),
-  'libdir': get_option('libdir'),
-  'datadir': get_option('datadir'),
-}, section: 'Directories')
-
-summary({
-  'GUI (mayag)': is_variable('nexchat_gui'),
-  'Terminal UI (maya)': is_variable('nexchat_tui'),
-  'TLS (openssl)': libssl_dep.found(),
-  'Plugin Support': get_option('plugin'),
-  'DBus Support': use_dbus,
-}, section: 'Features')
-
-summary({
+  'The window (mayag)': have_gui,
+  'The terminal (maya)': have_tui,
+  'D-Bus': use_dbus,
+  'Plugins': get_option('plugin'),
   'Lua': get_option('with-lua'),
-  'Python': get_option('with-python'),
   'Perl': get_option('with-perl'),
-  'Perl Legacy API': get_option('with-perl-legacy-api'),
-  'FiSH': get_option('with-fishlim'),
-  'Sysinfo': get_option('with-sysinfo'),
-  'DCC Checksum': get_option('with-checksum'),
-}, section: 'Plugins')
+  'Python': get_option('with-python'),
+}, bool_yn: true)

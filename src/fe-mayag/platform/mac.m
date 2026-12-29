@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* mac.m: what the system tells a Mac app, beyond its windows: links
    opened with it, the Dock icon, sleep, the network, the screen's lock; and
    what it does for one: the menu bar and the file panels.

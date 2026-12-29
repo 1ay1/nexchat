@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/chat_text.hpp — a line of chat as rows of text
+// chat_text.hpp — a line of chat as rows of text
 //
 // Where each row of a message begins, and where each character of it is.
 // Drawing, a line's height, the selection and the pointer all read the same
@@ -20,7 +21,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 namespace detail {
 
@@ -200,4 +201,4 @@ struct TextRows {
     return t;
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI and the GUI's keybindings.conf (HexChat's fkeys.c), against
 fake_ircd --demo:
 

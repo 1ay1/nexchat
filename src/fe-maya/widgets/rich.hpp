@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Rich — a run of styled text, the unit every nexchat widget draws.
 //

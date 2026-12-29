@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The core hooks the TUI used to stub out, against fake_ircd --demo:
 
   * joins/parts in a row fold into one line (irc_group_joinpart)

@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: MIT
 // menus.cpp: the menu bar, the right-click menus, and what an item does
 
+#include "lists.h"
 #include "ui.hpp"
 
 namespace nx::tui {
@@ -210,8 +212,7 @@ void Ui::open_nick_menu(nx_key b, const std::string& nick, int x, int y) {
             continue;   // a pref toggle; not in a TUI nick menu
         } else if (!std::strcmp(cmd, "ignore %s!*@* ALL")
                    && nx_core_ignored((nick + "!*@*").c_str())) {
-            // the default Ignore item (hexchat.c), already ignored: undo it,
-            // as the GUI's menu.c does
+            // the default Ignore item, already ignored: undo it
             stack.back()->push_back({"Unignore", "", A_NickUnignore});
         } else {
             stack.back()->push_back({popup_label(nm), "", A_NickPopupBase + i});
@@ -241,6 +242,12 @@ void Ui::open_url_menu(const std::string& url, int x, int y) {
     // an image link: look at it here (fetched only now, as the GUI's hover)
     if (nx_core_pref_int("gui_url_preview") && nx_core_url_is_image(url.c_str()))
         items.push_back({"Preview Image", "", A_UrlPreview});
+    // urlhandlers.conf
+    for (int i = 0; i < nx_list_count(NX_LIST_URLHANDLERS); ++i) {
+        const char *name, *cmd;
+        nx_list_get(NX_LIST_URLHANDLERS, i, &name, &cmd);
+        if (*name && *cmd) items.push_back({popup_label(name), "", A_UrlHandlerBase + i});
+    }
     ctx.open(std::move(items), x, y);
 }
 
@@ -302,6 +309,12 @@ void Ui::act(int a) {
         build_menubar();   // a toggle's check moved
         return;
     }
+    if (a >= A_UrlHandlerBase) {
+        const char *name, *cmd;
+        nx_list_get(NX_LIST_URLHANDLERS, a - A_UrlHandlerBase, &name, &cmd);
+        nx_core_open_url_with(cmd, ctx_word.c_str());
+        return;
+    }
     if (a >= A_NickPopupBase) {
         const char *name, *cmd;
         nx_core_popup_get(a - A_NickPopupBase, &name, &cmd);
@@ -328,7 +341,7 @@ void Ui::act(int a) {
     case A_UrlGrabber: tools.open(Tools::Kind::Urls); break;
     case A_BanList:
         if (b && b->kind == ChanKind::Channel && !is_own(cur)) tools.open(Tools::Kind::Bans, core_key(cur), b->name);
-        else queue_dialog({0, "Ban List", "You can only open the Ban List window while in a channel tab.", "", nullptr, nullptr, nullptr, true});
+        else queue_dialog({0, "Ban List", "Bans belong to a channel: go to a channel's tab first.", "", nullptr, nullptr, nullptr, true});
         break;
     case A_Bouncer: bouncer.open(cur_net_index()); break;
     case A_RawLog: if (b) open_rawlog(b->net); break;

@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/icons.hpp — the little pictures, drawn as shapes
+// icons.hpp — the little pictures, drawn as shapes
 //
 // Classic clients ship PNGs for these. mayag draws everything as signed
 // distance fields, so these are the same pictures built from its shapes:
@@ -15,7 +16,7 @@
 #include <array>
 #include <memory>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 /// The user-mode prefix a user list row shows an icon for.
 enum class Prefix { none, voice, halfop, op, owner, founder, netop };
@@ -190,4 +191,4 @@ struct Mark {
             | center | size(px, px) | pill | bg(hex(0xcc0000))).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

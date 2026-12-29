@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Dialog — see dialog.hpp.
 
 #include "dialog.hpp"

@@ -6,7 +6,7 @@ What nexchat needs on Windows and how it behaves there: the installer, the porta
 
 | | |
 |---|---|
-| Windows | 64-bit. The packages are built for x64. |
+| Windows | Windows 10 or later, 64-bit. There are packages for x64 and, from 0.5.0 on, for Windows on Arm. |
 | Admin rights | Not needed. The installer installs for your user by default. |
 
 > [!NOTE]
@@ -73,15 +73,13 @@ These are in Preferences > Alerts, under Tray Behavior:
 |---|---|
 | Enable system tray icon | Shows the icon. |
 | Close to tray | Closing the window hides it. The tray icon brings it back. |
-| Automatically mark away/back | Sets you away when the window hides to the tray, and back when it shows. |
+| Away while in the tray | Sets you away when the window hides to the tray, and back when it shows. |
 | Blink tray icon | Lets the icon blink while something waits. |
 | Blink tray on channel, private or highlighted messages | Which messages change the icon. |
 
 ## Alerts
 
-On Windows, nexchat tells you about messages with the tray icon and with a beep.
-
-Desktop notifications are not shown on Windows yet. The "Show notifications on" switches in Preferences > Alerts have no effect there.
+On Windows, nexchat tells you about messages with a notification, the tray icon and a beep. A click on a notification opens its chat. Notifications belong to the tray icon: if you turned the icon off, it appears for as long as a notification is shown.
 
 See [notifications](notifications.md) for what the alert settings mean.
 
@@ -110,8 +108,7 @@ Uninstall nexchat in Settings > Apps. Your settings and logs stay in `%APPDATA%\
 
 | Missing | What to do |
 |---|---|
-| The system's file chooser | When nexchat asks for a file, type its path. |
-| Desktop notifications | Use the tray icon and the beep. |
+| Answering in a notification | Click it and answer in the window. |
 | The terminal client (`nexchat --tui`) | Not on Windows yet. |
 | Perl scripts | Use Lua or Python. |
 | A signed installer | SmartScreen may warn. |

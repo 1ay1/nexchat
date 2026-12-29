@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's command popup (HexChat's cmdpopup.c), against fake_ircd --demo:
 
   * "/" opens it: the everyday commands under "Most used", each with what

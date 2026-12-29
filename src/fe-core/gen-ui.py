@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""One program, two UIs. Both implement the same C functions (nx_ui_*, nx_fe_*:
-what the core tells a UI), so in one binary each needs names of its own:
+# SPDX-License-Identifier: MIT
+"""One program, two UIs. Both implement the same C functions (nx_ui_*: what
+the core tells a UI), so in one binary each needs names of its own:
 
   names   ui-names.h: while a UI is compiled (NX_UI_GUI or NX_UI_TUI defined),
           nx_ui_print is really nx_gui_print or nx_tui_print
@@ -15,8 +16,8 @@ what, out, headers = sys.argv[1], sys.argv[2], sys.argv[3:]
 funcs, seen = [], set()
 for h in headers:
     text = re.sub(r"/\*.*?\*/", "", open(h, encoding="utf-8").read(), flags=re.S)
-    for ret, name, args in re.findall(r"^((?:const )?\w+ +\*?)((?:nx_ui_|nx_fe_|ui_)\w+) \(([^;{]*)\);", text, flags=re.M | re.S):
-        if name not in seen and name != "nx_fe_args_done":      # that one chooses the UI
+    for ret, name, args in re.findall(r"^((?:const )?\w+ +\*?)(nx_ui_\w+) \(([^;{]*)\);", text, flags=re.M | re.S):
+        if name not in seen:
             seen.add(name)
             funcs.append((" ".join(ret.split()) + ("" if "*" in ret else " "), name, " ".join(args.split())))
 
@@ -39,7 +40,7 @@ with open(out, "w", encoding="utf-8") as f:
             f.writelines(f"#define {n} {ours(n, ui)}\n" for _, n, _ in funcs)
             f.write("#endif\n")
     else:
-        f.write('#include "config.h"\n#include "bridge.h"\n#include "bridge-bnc.h"\n#include "glue.h"\n\nint nx_ui_is_tui;\n')
+        f.write('#include "bridge.h"\n#include "bridge-bnc.h"\n\nint nx_ui_is_tui;\n')
         for ret, name, args in funcs:
             back = "" if ret.strip() == "void" else "return "
             f.write("\n#ifdef HAVE_GUI\n" + f"{ret}{ours(name, 'gui')} ({args});\n#endif\n"

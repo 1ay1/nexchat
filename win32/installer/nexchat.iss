@@ -1,10 +1,13 @@
 ; nexchat's Windows installer (Inno Setup 6). Built by win32/package.sh:
-;   iscc /DAPPVER=0.1.0 /DSTAGE=...\dist\stage\nexchat /DOUTDIR=...\dist
+;   iscc /DAPPVER=0.1.0 /DARCH=x64 /DSTAGE=...\dist\stage\nexchat /DOUTDIR=...\dist
 ;        /DSRCDIR=...\  win32\installer\nexchat.iss
 ; Installs per user by default (no admin prompt); can install for everyone.
 
 #ifndef APPVER
   #define APPVER "0.0.0"
+#endif
+#ifndef ARCH
+  #define ARCH "x64"
 #endif
 
 [Setup]
@@ -18,8 +21,8 @@ AppPublisher=nexchat
 AppPublisherURL=https://1ay1.github.io/nexchat/
 AppSupportURL=https://github.com/1ay1/nexchat/issues
 AppUpdatesURL=https://github.com/1ay1/nexchat/releases
-AppCopyright=GPL-2.0-or-later. Based on HexChat and X-Chat.
-LicenseFile={#SRCDIR}\COPYING
+AppCopyright=MIT license
+LicenseFile={#SRCDIR}\LICENSE
 SetupIconFile={#SRCDIR}\data\icons\nexchat.ico
 UninstallDisplayIcon={app}\bin\nexchat.exe
 UninstallDisplayName=nexchat
@@ -29,11 +32,17 @@ DefaultGroupName=nexchat
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+; Windows on Arm runs the x64 build too, only slower
+#if ARCH == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 SourceDir={#STAGE}
 OutputDir={#OUTDIR}
-OutputBaseFilename=nexchat-{#APPVER}-windows-x64-setup
+OutputBaseFilename=nexchat-{#APPVER}-windows-{#ARCH}-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 ChangesAssociations=yes
@@ -55,6 +64,12 @@ Source: "*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignorevers
 Type: filesandordirs; Name: "{app}\lib\nexchat\plugins"
 Type: filesandordirs; Name: "{app}\lib\python3.*"
 Type: filesandordirs; Name: "{app}\lib\gdk-pixbuf-2.0"
+; the DLLs: GLib's and what came with it, up to 0.4, or the x64 build's under
+; the arm64 one. Before [Files]: what's needed comes back. And translations
+Type: files; Name: "{app}\bin\*.dll"
+Type: filesandordirs; Name: "{app}\share\locale"
+Type: filesandordirs; Name: "{app}\lib\nexchat\python"
+Type: files; Name: "{app}\share\doc\nexchat\COPYING.txt"
 
 [Icons]
 Name: "{autoprograms}\nexchat"; Filename: "{app}\bin\nexchat.exe"; WorkingDir: "{app}\bin"

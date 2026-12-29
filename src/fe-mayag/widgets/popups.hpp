@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // popups.hpp — the right-click menus and the small transient things
 //
@@ -15,20 +16,23 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 // ── menus ───────────────────────────────────────────────────────────────
 
 /// A link's menu. URL handlers (urlhandlers.conf) follow the fixed items.
-[[nodiscard]] inline std::vector<MenuEntry> url_menu(std::string_view url,
-                                                     const std::vector<std::string>& handlers = {"Open Link in a new Firefox Window"}) {
+[[nodiscard]] inline std::vector<MenuEntry> url_menu(std::string_view url, std::vector<MenuEntry> handlers = {}) {
     using E = MenuEntry;
     std::string shown{url};
-    if (shown.size() >= 52) shown = shown.substr(0, 48) + "...";
+    if (shown.size() >= 52) {
+        std::size_t n = 48;
+        while (n > 0 && (static_cast<unsigned char>(shown[n]) & 0xC0) == 0x80) --n;   // not in the middle of a character
+        shown = shown.substr(0, n) + "...";
+    }
     std::vector<E> m{E{E::item, std::move(shown), {}, false, false}, E::sep(),
                      E{E::item, url.starts_with("irc://") || url.starts_with("ircs://") ? "Connect" : "Open Link in Browser"},
                      E{E::item, "Copy Selected Link"}};
-    for (const auto& h : handlers) m.push_back(E{E::item, h});
+    for (auto& h : handlers) m.push_back(std::move(h));
     return m;
 }
 
@@ -153,4 +157,4 @@ struct PreviewImage {
             | shadow(12, colors::black.fade(0.25f), {0, 2}) | absolute(x, y)).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

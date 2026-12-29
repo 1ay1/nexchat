@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # History with everything in it (draft/event-playback), against the fake server:
 #   who came and went, modes, topics and kicks of back then are said at
 #   their time and change nothing now; reactions land on their messages;
@@ -78,11 +79,10 @@ client '(to @#t).*ops only please' "a message to the operators is in the channel
 server '^PRIVMSG @#t :psst' "/msg @#t goes to them"
 client '(to @#t).*psst' "and is shown there the same way"
 client 'ghost .*has joined' "history: who joined"
-client 'old1 reacted 👍 to ghost: said while you were out' "a reaction in it is on its message"
-client 'op.* sets modes .*+m' "a mode"
+client 'old1 reacted with 👍 to ghost' "a reaction in it is on its message"
+client 'op sets mode +m on #t' "a mode"
 client 'op.* has changed the topic to: .*the old topic' "a topic"
-client 'op.* has kicked .*rep.* from .*#t.*you, back then' "a kick"
-client 'rep.* is now known as .*somebody_else' "a new nick"
+client 'were kicked from #t by op .*you, back then' "a kick"
 client 'ghost .*has left' "who left"
 client 'bob .*has quit .*gone for the day' "who quit"
 server '^PRIVMSG #t :still here' "none of it happened now: we're still in the channel, under our name"

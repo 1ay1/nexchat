@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/ui.hpp — what every ircpp widget is handed
+// base.hpp — what every widget is handed
 //
 // Like mayag's own controls (widget/control.hpp): a widget DRAWS the values
 // it is given and NAMES the nodes a user can act on (id_of(id[, i])). Hover,
@@ -13,7 +14,7 @@
 
 #include "look.hpp"
 
-#include <ircpp/irc/format.hpp>
+#include <kit/irc/format.hpp>
 
 #include <mayag/mayag.hpp>
 
@@ -22,9 +23,9 @@
 #include <vector>
 #include <map>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
-// the formatting codes are protocol (ircpp::irc); the widgets draw them
+// the formatting codes are protocol (nx::kit::irc); the widgets draw them
 using irc::Run;
 using irc::Split;
 using irc::parse_irc;
@@ -44,7 +45,19 @@ struct Ui {
     float       card_w = 0;          ///< how wide the cards of this window are, for rows that wrap (in_cards)
     float       label_w = 170;       ///< the column of labels of a classic form (pickers.hpp's form_row)
 
-    Ui(const Look& look, const Ctx& ctx) : L(look), c(ctx), theme(look.theme()) {}
+    std::uint64_t memo_print, memo_pointer;   ///< the frame's part of every memo's key, asked for once
+
+    Ui(const Look& look, const Ctx& ctx)
+        : L(look), c(ctx), theme(look.theme()), memo_print(ctx.memo_fingerprint()), memo_pointer(ctx.memo_interaction()) {}
+
+    /// build(), or what it made last time when `key` is the same: `key` has
+    /// everything build() reads that isn't in the Look. (Whether the pointer is
+    /// on it goes in the key too: asked inside, every move would undo it.)
+    template <class F>
+    [[nodiscard]] Node memo(MemoKey key, F&& build) const {
+        if (L.rev == 0) return Node(build());
+        return c.memoize_with(memo_print, memo_pointer, 0, key.add(L.rev), std::forward<F>(build));
+    }
 
     /// This, for a page whose cards are `w` wide.
     [[nodiscard]] Ui in_cards(float w, float labels = 170) const { Ui x = *this; x.card_w = w; x.label_w = labels; return x; }
@@ -149,4 +162,4 @@ template <class... Ks>
     return v;
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Download the bouncers the tests run against, into ~/.cache/nexchat-ref/bnc
 # (no root): soju and ZNC from Arch's packages, Ergo's release build.
 set -eu

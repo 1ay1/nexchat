@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui theme — see theme.hpp.
 
 #include "theme.hpp"

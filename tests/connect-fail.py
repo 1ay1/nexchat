@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """No process to connect with (fork fails): said so, not "connecting" for
 ever, and /discon after it doesn't kill the client (kill(0) is the
 whole process group).

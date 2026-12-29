@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // cmdpop.cpp: the popup of commands over the input ("/...")
 
 #include "ui.hpp"

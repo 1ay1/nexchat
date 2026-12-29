@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // find.cpp: the find bar (Ctrl-F)
 
 #include "ui.hpp"
@@ -40,7 +41,7 @@ void Ui::find_run(int dir) {
         return;
     }
     if (find_line.text().empty()) { find_note.clear(); return; }
-    if (!b->view.find_step(b->chat, dir)) { find_note = "No results found."; find_bad = true; return; }
+    if (!b->view.find_step(b->chat, dir)) { find_note = "Nothing found."; find_bad = true; return; }
     const auto [at, n] = b->view.find_count(b->chat);
     find_note = std::to_string(at) + " of " + std::to_string(n);
 }

@@ -24,17 +24,26 @@
 
 */
 
-#include "config.h"
-
-#include <glib.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "hexchat-plugin.h"
 
 #include "fish.h"
 #include "dh1080.h"
 #include "keystore.h"
 #include "irc.h"
+#include "plugin_hexchat.h"
+#include "utils.h"
+
+#ifdef _WIN32
+#define EXPORT /* fishlim.def */
+#define strncasecmp _strnicmp
+#else
+#include <strings.h>
+#define EXPORT __attribute__ ((visibility ("default")))
+#endif
 
 static const char *fish_modes[] = {"", "ECB", "CBC", NULL};
 
@@ -51,7 +60,14 @@ static const char usage_msg[] = "Usage: MSG+ <nick or #channel> <message>";
 
 
 static hexchat_plugin *ph;
-static GHashTable *pending_exchanges;
+
+/* Our half of the key exchanges nobody answered yet */
+struct exchange {
+    struct exchange *next;
+    char *nick;
+    char *priv_key;
+};
+static struct exchange *pending_exchanges;
 
 
 /**
@@ -62,19 +78,34 @@ int irc_nick_cmp(const char *a, const char *b) {
 }
 
 /**
- * Returns the path to the key store file.
+ * Takes out what we have pending with a nick
+ * @return the private key, or NULL
  */
-gchar *get_config_filename(void) {
-    char *filename_fs, *filename_utf8;
+static char *take_exchange(const char *nick) {
+    struct exchange **link, *found;
+    char *priv_key;
 
-    filename_utf8 = g_build_filename(hexchat_get_info(ph, "configdir"), "addon_fishlim.conf", NULL);
-    filename_fs = g_filename_from_utf8 (filename_utf8, -1, NULL, NULL, NULL);
-
-    g_free (filename_utf8);
-    return filename_fs;
+    for (link = &pending_exchanges; *link; link = &(*link)->next) {
+        if (irc_nick_cmp((*link)->nick, nick) == 0) {
+            found = *link;
+            *link = found->next;
+            priv_key = found->priv_key;
+            free(found->nick);
+            free(found);
+            return priv_key;
+        }
+    }
+    return NULL;
 }
 
-static inline gboolean irc_is_query (const char *name) {
+/**
+ * Returns the path to the key store file.
+ */
+char *get_config_filename(void) {
+    return str_printf("%s/addon_fishlim.conf", hexchat_get_info(ph, "configdir"));
+}
+
+static inline bool irc_is_query (const char *name) {
     const char *chantypes = hexchat_list_str (ph, NULL, "chantypes");
 
     return strchr (chantypes, name[0]) == NULL;
@@ -110,7 +141,7 @@ static hexchat_context *find_context_on_network (const char *name) {
  * Retrive the field for own user in current context
  * @return the field value
  */
-char *get_my_info(const char *field, gboolean find_in_other_context) {
+char *get_my_info(const char *field, bool find_in_other_context) {
     char *result = NULL;
     const char *own_nick;
     hexchat_list *list;
@@ -127,7 +158,12 @@ char *get_my_info(const char *field, gboolean find_in_other_context) {
     if (list) {
         while (hexchat_list_next(ph, list)) {
             if (irc_nick_cmp(own_nick, hexchat_list_str(ph, list, "nick")) == 0)
-                result = g_strdup(hexchat_list_str(ph, list, field));
+            {
+                const char *value = hexchat_list_str(ph, list, field);
+
+                free(result);
+                result = value ? str_printf("%s", value) : NULL;
+            }
         }
         hexchat_list_free(ph, list);
     }
@@ -148,7 +184,7 @@ char *get_my_info(const char *field, gboolean find_in_other_context) {
             ctx_channel = (hexchat_context *) hexchat_list_str(ph, list, "context");
 
             hexchat_set_context(ph, ctx_channel);
-            result = get_my_info(field, FALSE);
+            result = get_my_info(field, false);
             hexchat_set_context(ph, ctx_current);
 
             if (result) {
@@ -166,7 +202,7 @@ char *get_my_info(const char *field, gboolean find_in_other_context) {
  * @return @ or + or NULL
  */
 char *get_my_own_prefix(void) {
-    return get_my_info("prefix", FALSE);
+    return get_my_info("prefix", false);
 }
 
 /**
@@ -174,7 +210,7 @@ char *get_my_own_prefix(void) {
  * @return Host name in the form: user@host (or NULL if not known)
  */
 char *get_my_own_host(void) {
-    return get_my_info("host", TRUE);
+    return get_my_info("host", true);
 }
 
 /**
@@ -195,7 +231,7 @@ int get_prefix_length(void) {
         /* https://stackoverflow.com/questions/8724954/what-is-the-maximum-number-of-characters-for-a-host-name-in-unix */
         prefix_len += 64;
     }
-    g_free(own_host);
+    free(own_host);
 
     return prefix_len;
 }
@@ -206,71 +242,36 @@ int get_prefix_length(void) {
  * @param message  Message to decrypt
  * @param key     Key of message
  * @return Array of char with decrypted message or NULL. The returned string 
- * should be freed with g_free() when no longer needed.
+ * should be freed with free() when no longer needed.
  */
 char *decrypt_raw_message(const char *message, const char *key) {
-    const char *prefixes[] = {"+OK ", "mcps ", NULL};
-    char *start = NULL, *end = NULL;
-    char *left = NULL, *right = NULL;
-    char *encrypted = NULL, *decrypted = NULL;
-    int length = 0;
+    static const char *prefixes[] = {"+OK ", "mcps "};
+    const char *start, *right;
+    char *encrypted, *decrypted, *result;
     int index_prefix;
     enum fish_mode mode;
-    GString *message_decrypted;
-    char *result = NULL;
 
     if (message == NULL || key == NULL)
         return NULL;
 
     for (index_prefix = 0; index_prefix < 2; index_prefix++) {
-        start = g_strstr_len(message, strlen(message), prefixes[index_prefix]);
-        if (start) {
-            /* Length ALWAYS will be less that original message
-             * add '[CBC] ' length */
-            message_decrypted = g_string_sized_new(strlen(message) + 6);
+        start = strstr(message, prefixes[index_prefix]);
+        if (!start)
+            continue;
 
-            /* Left part of message */
-            left = g_strndup(message, start - message);
-            g_string_append(message_decrypted, left);
-            g_free(left);
+        /* Encrypted part: up to the next space */
+        right = start + strlen(prefixes[index_prefix]);
+        encrypted = str_ndup(right, strcspn(right, " "));
+        right += strlen(encrypted);
+        decrypted = fish_decrypt_from_nick(key, encrypted, &mode);
+        free(encrypted);
+        if (decrypted == NULL)
+            return NULL;
 
-            /* Encrypted part */
-            start += strlen(prefixes[index_prefix]);
-            end = g_strstr_len(start, strlen(message), " ");
-            if (end) {
-                length = end - start;
-                right = end;
-            }
-
-            if (length > 0) {
-                encrypted = g_strndup(start, length);
-            } else {
-                encrypted = g_strdup(start);
-            }
-            decrypted = fish_decrypt_from_nick(key, encrypted, &mode);
-            g_free(encrypted);
-
-            if (decrypted == NULL) {
-                g_string_free(message_decrypted, TRUE);
-                return NULL;
-            }
-
-            /* Add encrypted flag */
-            g_string_append(message_decrypted, "[");
-            g_string_append(message_decrypted, fish_modes[mode]);
-            g_string_append(message_decrypted, "] ");
-            /* Decrypted message */
-            g_string_append(message_decrypted, decrypted);
-            g_free(decrypted);
-
-            /* Right part of message */
-            if (right) {
-                g_string_append(message_decrypted, right);
-            }
-
-            result = g_string_free(message_decrypted, FALSE);
-            return result;
-        }
+        /* What's around it stays, with a flag that says it was encrypted */
+        result = str_printf("%.*s[%s] %s%s", (int) (start - message), message, fish_modes[mode], decrypted, right);
+        free(decrypted);
+        return result;
     }
 
     return NULL;
@@ -285,6 +286,34 @@ char *decrypt_raw_message(const char *message, const char *key) {
     return HEXCHAT_EAT_NONE;
 }*/
 
+/* What we encrypted and showed already: with echo-message the server sends it back */
+static char *sent_messages[64];
+static size_t sent_next;
+
+static void send_encrypted(const char *command, const char *encrypted, const char *end) {
+    free(sent_messages[sent_next]);
+    sent_messages[sent_next] = str_printf("%s", encrypted);
+    sent_next = (sent_next + 1) % (sizeof(sent_messages) / sizeof(*sent_messages));
+    hexchat_commandf(ph, "%s%s%s", command, encrypted, end);
+}
+
+/* Is it one of those? Each comes back once */
+static bool is_own_echo(const char *prefix, const char *message) {
+    char *nick = irc_prefix_get_nick(prefix);
+    bool own = nick && irc_nick_cmp(nick, hexchat_get_info(ph, "nick")) == 0;
+    size_t i;
+
+    free(nick);
+    for (i = 0; own && i < sizeof(sent_messages) / sizeof(*sent_messages); i++) {
+        if (sent_messages[i] && strstr(message, sent_messages[i])) {
+            free(sent_messages[i]);
+            sent_messages[i] = NULL;
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Called when a message is to be sent.
  */
@@ -292,45 +321,41 @@ static int handle_outgoing(char *word[], char *word_eol[], void *userdata) {
     char *prefix;
     enum fish_mode mode;
     char *message;
-    GString *command;
-    GSList *encrypted_list, *encrypted_item;
+    char *command;
+    char **encrypted_list, **item;
 
     const char *channel = hexchat_get_info(ph, "channel");
 
     /* Check if we can encrypt */
     if (!fish_nick_has_key(channel)) return HEXCHAT_EAT_NONE;
 
-    command = g_string_new("");
-    g_string_printf(command, "PRIVMSG %s :+OK ", channel);
+    command = str_printf("PRIVMSG %s :+OK ", channel);
 
-    encrypted_list = fish_encrypt_for_nick(channel, word_eol[1], &mode, get_prefix_length() + command->len);
+    encrypted_list = fish_encrypt_for_nick(channel, word_eol[1], &mode, get_prefix_length() + strlen(command));
     if (!encrypted_list) {
-        g_string_free(command, TRUE);
-        return HEXCHAT_EAT_NONE;
+        free(command);
+        /* Never in the clear when there's a key */
+        hexchat_printf(ph, "Can't encrypt for %s: not sent", channel);
+        return HEXCHAT_EAT_ALL;
     }
 
     /* Get prefix for own nick if any */
     prefix = get_my_own_prefix();
 
     /* Add encrypted flag */
-    message = g_strconcat("[", fish_modes[mode], "] ", word_eol[1], NULL);
+    message = str_printf("[%s] %s", fish_modes[mode], word_eol[1]);
 
     /* Display message */
     hexchat_emit_print(ph, "Your Message", hexchat_get_info(ph, "nick"), message, prefix, NULL);
-    g_free(message);
+    free(message);
 
     /* Send encrypted messages */
-    encrypted_item = encrypted_list;
-    while (encrypted_item)
-    {
-        hexchat_commandf(ph, "%s%s", command->str, (char *)encrypted_item->data);
+    for (item = encrypted_list; *item; item++)
+        send_encrypted(command, *item, "");
 
-        encrypted_item = encrypted_item->next;
-    }
-
-    g_free(prefix);
-    g_string_free(command, TRUE);
-    g_slist_free_full(encrypted_list, g_free);
+    free(prefix);
+    free(command);
+    fish_free_list(encrypted_list);
 
     return HEXCHAT_EAT_HEXCHAT;
 }
@@ -346,10 +371,14 @@ static int handle_incoming(char *word[], char *word_eol[], hexchat_event_attrs *
     char *sender_nick;
     char *decrypted;
     size_t parameters_offset;
-    GString *message;
+    char timestamp[40] = "";
+    char *message;
 
     if (!irc_parse_message((const char **)word, &prefix, &command, &parameters_offset))
         return HEXCHAT_EAT_NONE;
+
+    if (is_own_echo(prefix, raw_message))
+        return HEXCHAT_EAT_ALL;
 
     /* Topic (command 332) has an extra parameter */
     if (!strcmp(command, "332"))
@@ -361,7 +390,7 @@ static int handle_incoming(char *word[], char *word_eol[], hexchat_event_attrs *
     if (decrypted == NULL) {
         sender_nick = irc_prefix_get_nick(prefix);
         decrypted = decrypt_raw_message(raw_message, sender_nick);
-        g_free(sender_nick);
+        free(sender_nick);
     }
 
     /* Nothing to decrypt */
@@ -370,35 +399,23 @@ static int handle_incoming(char *word[], char *word_eol[], hexchat_event_attrs *
 
     /* Build decrypted message */
 
-    /* decrypted + 'RECV ' + '@time=YYYY-MM-DDTHH:MM:SS.fffffZ ' */
-    message = g_string_sized_new (strlen(decrypted) + 5 + 33);
-    g_string_append (message, "RECV ");
-
     if (attrs->server_time_utc)
     {
-        /* same text g_time_val_to_iso8601 gave: whole seconds, Z */
-        GDateTime *dt = g_date_time_new_from_unix_utc (attrs->server_time_utc);
-        char *timestamp = dt ? g_date_time_format (dt, "%Y-%m-%dT%H:%M:%SZ") : NULL;
+        /* gmtime's own buffer: plugins all run in one thread */
+        struct tm *tm = gmtime(&attrs->server_time_utc);
 
-       if (timestamp)
-       {
-          g_string_append (message, "@time=");
-          g_string_append (message, timestamp);
-          g_string_append (message, " ");
-       }
-       g_free (timestamp);
-       if (dt)
-          g_date_time_unref (dt);
+        if (tm)
+            strftime(timestamp, sizeof(timestamp), "@time=%Y-%m-%dT%H:%M:%SZ ", tm);
     }
 
-    g_string_append (message, decrypted);
-    g_free(decrypted);
+    message = str_printf("RECV %s%s", timestamp, decrypted);
+    free(decrypted);
 
     /* Fake server message
      * RECV command will throw this function again, if message have multiple
      * encrypted data, we will decrypt all */
-    hexchat_command(ph, message->str);
-    g_string_free (message, TRUE);
+    hexchat_command(ph, message);
+    free(message);
 
     return HEXCHAT_EAT_HEXCHAT;
 }
@@ -418,13 +435,18 @@ static int handle_keyx_notice(char *word[], char *word_eol[], void *userdata) {
         return HEXCHAT_EAT_NONE;
 
     sender = irc_prefix_get_nick(prefix);
+    /* From a person, to us: anything else could replace a channel's key, or everyone's at once */
+    if (!irc_is_query(sender) || irc_nick_cmp(word[3], hexchat_get_info(ph, "nick")) != 0) {
+        free(sender);
+        return HEXCHAT_EAT_NONE;
+    }
     query_ctx = find_context_on_network(sender);
     if (query_ctx)
-        g_assert(hexchat_set_context(ph, query_ctx) == 1);
+        hexchat_set_context(ph, query_ctx);
 
     dh_message++; /* : prefix */
 
-    if (g_strcmp0 (word[6], "CBC") == 0)
+    if (strcmp(word[6], "CBC") == 0)
         mode = FISH_CBC_MODE;
 
     if (!strcmp(dh_message, "DH1080_INIT")) {
@@ -433,39 +455,34 @@ static int handle_keyx_notice(char *word[], char *word_eol[], void *userdata) {
         hexchat_printf(ph, "Received public key from %s (%s), sending mine...", sender, fish_modes[mode]);
         if (dh1080_generate_key(&priv_key, &pub_key)) {
             hexchat_commandf(ph, "quote NOTICE %s :DH1080_FINISH %s%s", sender, pub_key, (mode == FISH_CBC_MODE) ? " CBC" : "");
-            g_free(pub_key);
+            free(pub_key);
         } else {
             hexchat_print(ph, "Failed to generate keys");
             goto cleanup;
         }
     } else if (!strcmp (dh_message, "DH1080_FINISH")) {
-        char *sender_lower = g_ascii_strdown(sender, -1);
-        /* FIXME: Properly respect irc casing */
-        priv_key = g_hash_table_lookup(pending_exchanges, sender_lower);
-        g_hash_table_steal(pending_exchanges, sender_lower);
-        g_free(sender_lower);
-
+        priv_key = take_exchange(sender);
         if (!priv_key) {
             hexchat_printf(ph, "Received a key exchange response for unknown user: %s", sender);
             goto cleanup;
         }
     } else {
         /* Regular notice */
-        g_free(sender);
+        free(sender);
         return HEXCHAT_EAT_NONE;
     }
 
     if (dh1080_compute_key(priv_key, dh_pubkey, &secret_key)) {
         keystore_store_key(sender, secret_key, mode);
         hexchat_printf(ph, "Stored new key for %s (%s)", sender, fish_modes[mode]);
-        g_free(secret_key);
+        free(secret_key);
     } else {
         hexchat_print(ph, "Failed to create secret key!");
     }
 
 cleanup:
-    g_free(sender);
-    g_free(priv_key);
+    free(sender);
+    free(priv_key);
     return HEXCHAT_EAT_ALL;
 }
 
@@ -494,10 +511,10 @@ static int handle_setkey(char *word[], char *word_eol[], void *userdata) {
     }
 
     mode = FISH_ECB_MODE;
-    if (g_ascii_strncasecmp("cbc:", key, 4) == 0) {
+    if (strncasecmp("cbc:", key, 4) == 0) {
         key = key+4;
         mode = FISH_CBC_MODE;
-    } else if (g_ascii_strncasecmp("ecb:", key, 4) == 0) {
+    } else if (strncasecmp("ecb:", key, 4) == 0) {
         key = key+4;
     }
 
@@ -520,9 +537,12 @@ static int handle_delkey(char *word[], char *word_eol[], void *userdata) {
 
     /* Delete key from input */
     if (*word[2] != '\0') {
-        nick = g_strstrip(g_strdup(word_eol[2]));
+        size_t len = strlen(word_eol[2]);
+
+        while (len && word_eol[2][len - 1] == ' ')
+            len--;
+        nick = str_ndup(word_eol[2], len);
     } else { /* Delete key from current context */
-        nick = g_strdup(hexchat_get_info(ph, "channel"));
         ctx_type = hexchat_list_int(ph, NULL, "type");
 
         /* Only allow channel or dialog */
@@ -530,6 +550,7 @@ static int handle_delkey(char *word[], char *word_eol[], void *userdata) {
             hexchat_printf(ph, "%s\n", usage_delkey);
             return HEXCHAT_EAT_HEXCHAT;
         }
+        nick = str_printf("%s", hexchat_get_info(ph, "channel"));
     }
 
     /* Delete the given nick from the key store */
@@ -538,7 +559,7 @@ static int handle_delkey(char *word[], char *word_eol[], void *userdata) {
     } else {
         hexchat_printf(ph, "\00305Failed to delete key in addon_fishlim.conf!\n");
     }
-    g_free(nick);
+    free(nick);
 
     return HEXCHAT_EAT_HEXCHAT;
 }
@@ -557,7 +578,7 @@ static int handle_keyx(char *word[], char *word_eol[], void *userdata) {
     }
 
     if (query_ctx) {
-        g_assert(hexchat_set_context(ph, query_ctx) == 1);
+        hexchat_set_context(ph, query_ctx);
         ctx_type = hexchat_list_int(ph, NULL, "type");
     }
 
@@ -567,12 +588,18 @@ static int handle_keyx(char *word[], char *word_eol[], void *userdata) {
     }
 
     if (dh1080_generate_key(&priv_key, &pub_key)) {
-        g_hash_table_replace (pending_exchanges, g_ascii_strdown(target, -1), priv_key);
+        struct exchange *exchange = xcalloc(sizeof(*exchange));
+
+        free(take_exchange(target)); /* an older one, never answered */
+        exchange->nick = str_printf("%s", target);
+        exchange->priv_key = priv_key;
+        exchange->next = pending_exchanges;
+        pending_exchanges = exchange;
 
         hexchat_commandf(ph, "quote NOTICE %s :DH1080_INIT %s CBC", target, pub_key);
         hexchat_printf(ph, "Sent public key to %s (CBC), waiting for reply...", target);
 
-        g_free(pub_key);
+        free(pub_key);
     } else {
         hexchat_print(ph, "Failed to generate keys");
     }
@@ -587,8 +614,8 @@ static int handle_crypt_topic(char *word[], char *word_eol[], void *userdata) {
     const char *target;
     const char *topic = word_eol[2];
     enum fish_mode mode;
-    GString *command;
-    GSList *encrypted_list;
+    char *command;
+    char **encrypted_list;
 
     if (!*topic) {
         hexchat_print(ph, usage_topic);
@@ -608,20 +635,19 @@ static int handle_crypt_topic(char *word[], char *word_eol[], void *userdata) {
         return HEXCHAT_EAT_ALL;
     }
 
-    command = g_string_new("");
-    g_string_printf(command, "TOPIC %s +OK ", target);
+    command = str_printf("TOPIC %s +OK ", target);
 
-    encrypted_list = fish_encrypt_for_nick(target, topic, &mode, get_prefix_length() + command->len);
+    encrypted_list = fish_encrypt_for_nick(target, topic, &mode, get_prefix_length() + strlen(command));
     if (!encrypted_list) {
-        g_string_free(command, TRUE);
+        free(command);
         hexchat_printf(ph, "/topic+ error, can't encrypt %s", target);
         return HEXCHAT_EAT_ALL;
     }
 
-    hexchat_commandf(ph, "%s%s", command->str, (char *) encrypted_list->data);
+    hexchat_commandf(ph, "%s%s", command, encrypted_list[0]);
 
-    g_string_free(command, TRUE);
-    g_slist_free_full(encrypted_list, g_free);
+    free(command);
+    fish_free_list(encrypted_list);
 
     return HEXCHAT_EAT_ALL;
 }
@@ -634,8 +660,8 @@ static int handle_crypt_notice(char *word[], char *word_eol[], void *userdata) {
     const char *notice = word_eol[3];
     char *notice_flag;
     enum fish_mode mode;
-    GString *command;
-    GSList *encrypted_list, *encrypted_item;
+    char *command;
+    char **encrypted_list, **item;
 
     if (!*target || !*notice) {
         hexchat_print(ph, usage_notice);
@@ -648,30 +674,25 @@ static int handle_crypt_notice(char *word[], char *word_eol[], void *userdata) {
         return HEXCHAT_EAT_ALL;
     }
 
-    command = g_string_new("");
-    g_string_printf(command, "quote NOTICE %s :+OK ", target);
+    command = str_printf("quote NOTICE %s :+OK ", target);
 
-    encrypted_list = fish_encrypt_for_nick(target, notice, &mode, get_prefix_length() + command->len);
+    encrypted_list = fish_encrypt_for_nick(target, notice, &mode, get_prefix_length() + strlen(command));
     if (!encrypted_list) {
-        g_string_free(command, TRUE);
+        free(command);
         hexchat_printf(ph, "/notice+ error, can't encrypt %s", target);
         return HEXCHAT_EAT_ALL;
     }
 
-    notice_flag = g_strconcat("[", fish_modes[mode], "] ", notice, NULL);
-    hexchat_emit_print(ph, "Notice Send", target, notice_flag);
+    notice_flag = str_printf("[%s] %s", fish_modes[mode], notice);
+    hexchat_emit_print(ph, "Notice Send", target, notice_flag, NULL);
 
     /* Send encrypted messages */
-    encrypted_item = encrypted_list;
-    while (encrypted_item) {
-        hexchat_commandf(ph, "%s%s", command->str, (char *) encrypted_item->data);
+    for (item = encrypted_list; *item; item++)
+        send_encrypted(command, *item, "");
 
-        encrypted_item = encrypted_item->next;
-    }
-
-    g_free(notice_flag);
-    g_string_free(command, TRUE);
-    g_slist_free_full(encrypted_list, g_free);
+    free(notice_flag);
+    free(command);
+    fish_free_list(encrypted_list);
 
     return HEXCHAT_EAT_ALL;
 }
@@ -686,8 +707,8 @@ static int handle_crypt_msg(char *word[], char *word_eol[], void *userdata) {
     char *prefix;
     hexchat_context *query_ctx;
     enum fish_mode mode;
-    GString *command;
-    GSList *encrypted_list, *encrypted_item;
+    char *command;
+    char **encrypted_list, **item;
 
     if (!*target || !*message) {
         hexchat_print(ph, usage_msg);
@@ -700,40 +721,35 @@ static int handle_crypt_msg(char *word[], char *word_eol[], void *userdata) {
         return HEXCHAT_EAT_ALL;
     }
 
-    command = g_string_new("");
-    g_string_printf(command, "PRIVMSG %s :+OK ", target);
+    command = str_printf("PRIVMSG %s :+OK ", target);
 
-    encrypted_list = fish_encrypt_for_nick(target, message, &mode, get_prefix_length() + command->len);
+    encrypted_list = fish_encrypt_for_nick(target, message, &mode, get_prefix_length() + strlen(command));
     if (!encrypted_list) {
-        g_string_free(command, TRUE);
+        free(command);
         hexchat_printf(ph, "/msg+ error, can't encrypt %s", target);
         return HEXCHAT_EAT_ALL;
     }
 
     /* Send encrypted messages */
-    encrypted_item = encrypted_list;
-    while (encrypted_item) {
-        hexchat_commandf(ph, "%s%s", command->str, (char *) encrypted_item->data);
+    for (item = encrypted_list; *item; item++)
+        send_encrypted(command, *item, "");
 
-        encrypted_item = encrypted_item->next;
-    }
-
-    g_string_free(command, TRUE);
-    g_slist_free_full(encrypted_list, g_free);
+    free(command);
+    fish_free_list(encrypted_list);
 
     query_ctx = find_context_on_network(target);
     if (query_ctx) {
-        g_assert(hexchat_set_context(ph, query_ctx) == 1);
+        hexchat_set_context(ph, query_ctx);
 
         prefix = get_my_own_prefix();
 
         /* Add encrypted flag */
-        message_flag = g_strconcat("[", fish_modes[mode], "] ", message, NULL);
+        message_flag = str_printf("[%s] %s", fish_modes[mode], message);
         hexchat_emit_print(ph, "Your Message", hexchat_get_info(ph, "nick"), message_flag, prefix, NULL);
-        g_free(prefix);
-        g_free(message_flag);
+        free(prefix);
+        free(message_flag);
     } else {
-        hexchat_emit_print(ph, "Message Send", target, message);
+        hexchat_emit_print(ph, "Message Send", target, message, NULL);
     }
 
     return HEXCHAT_EAT_ALL;
@@ -742,21 +758,20 @@ static int handle_crypt_msg(char *word[], char *word_eol[], void *userdata) {
 static int handle_crypt_me(char *word[], char *word_eol[], void *userdata) {
     const char *channel = hexchat_get_info(ph, "channel");
     enum fish_mode mode;
-    GString *command;
-    GSList *encrypted_list, *encrypted_item;
+    char *command;
+    char **encrypted_list, **item;
 
     /* Check if we can encrypt */
     if (!fish_nick_has_key(channel)) {
         return HEXCHAT_EAT_NONE;
     }
 
-    command = g_string_new("");
-    g_string_printf(command, "PRIVMSG %s :\001ACTION +OK ", channel);
+    command = str_printf("PRIVMSG %s :\001ACTION +OK ", channel);
 
     /* 2 = ' \001' */
-    encrypted_list = fish_encrypt_for_nick(channel, word_eol[2], &mode, get_prefix_length() + command->len + 2);
+    encrypted_list = fish_encrypt_for_nick(channel, word_eol[2], &mode, get_prefix_length() + strlen(command) + 2);
     if (!encrypted_list) {
-        g_string_free(command, TRUE);
+        free(command);
         hexchat_printf(ph, "/me error, can't encrypt %s", channel);
         return HEXCHAT_EAT_ALL;
     }
@@ -764,15 +779,11 @@ static int handle_crypt_me(char *word[], char *word_eol[], void *userdata) {
     hexchat_emit_print(ph, "Your Action", hexchat_get_info(ph, "nick"), word_eol[2], NULL);
 
     /* Send encrypted messages */
-    encrypted_item = encrypted_list;
-    while (encrypted_item) {
-        hexchat_commandf(ph, "%s%s \001", command->str, (char *) encrypted_item->data);
+    for (item = encrypted_list; *item; item++)
+        send_encrypted(command, *item, " \001");
 
-        encrypted_item = encrypted_item->next;
-    }
-
-    g_string_free(command, TRUE);
-    g_slist_free_full(encrypted_list, g_free);
+    free(command);
+    fish_free_list(encrypted_list);
 
     return HEXCHAT_EAT_ALL;
 }
@@ -780,7 +791,7 @@ static int handle_crypt_me(char *word[], char *word_eol[], void *userdata) {
 /**
  * Returns the plugin name version information.
  */
-void hexchat_plugin_get_info(const char **name, const char **desc,
+EXPORT void hexchat_plugin_get_info(const char **name, const char **desc,
                            const char **version, void **reserved) {
     *name = plugin_name;
     *desc = plugin_desc;
@@ -790,7 +801,7 @@ void hexchat_plugin_get_info(const char **name, const char **desc,
 /**
  * Plugin entry point.
  */
-int hexchat_plugin_init(hexchat_plugin *plugin_handle,
+EXPORT int hexchat_plugin_init(hexchat_plugin *plugin_handle,
                       const char **name,
                       const char **desc,
                       const char **version,
@@ -823,22 +834,21 @@ int hexchat_plugin_init(hexchat_plugin *plugin_handle,
     if (!fish_init())
         return 0;
 
-    if (!dh1080_init())
-        return 0;
-
-    pending_exchanges = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-
     hexchat_printf(ph, "%s plugin loaded\n", plugin_name);
     /* Return success */
     return 1;
 }
 
-int hexchat_plugin_deinit(void) {
-    g_clear_pointer(&pending_exchanges, g_hash_table_destroy);
-    dh1080_deinit();
+EXPORT int hexchat_plugin_deinit(void) {
+    while (pending_exchanges)
+        free(take_exchange(pending_exchanges->nick));
+    for (sent_next = 0; sent_next < sizeof(sent_messages) / sizeof(*sent_messages); sent_next++) {
+        free(sent_messages[sent_next]);
+        sent_messages[sent_next] = NULL;
+    }
+    sent_next = 0;
     fish_deinit();
 
     hexchat_printf(ph, "%s plugin unloaded\n", plugin_name);
     return 1;
 }
-

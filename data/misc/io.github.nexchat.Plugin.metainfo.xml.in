@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="addon">
-  <id>io.github.nexchat.Plugin.@NAME@</id>
+  <id>io.github.nexchat.Plugin.@plugin@</id>
   <extends>io.github.nexchat</extends>
-  <name>@NAME@ Plugin</name>
-  <summary>@SUMMARY@</summary>
-  <url type="homepage">https://github.com/1ay1/nexchat</url>
-  <project_license>@LICENSE@</project_license>
+  <name>nexchat: @plugin@</name>
+  <summary>@summary@</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <update_contact>tfeayush_at_gmail.com</update_contact>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/1ay1/nexchat</url>
 </component>

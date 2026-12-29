@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // utility.hpp — the Character Chart: a grid of characters to click into the
 // input box.
@@ -8,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 /// The chart's rows, as ascii.c lays them out (spaces are blank buttons).
 [[nodiscard]] inline const std::vector<std::string>& char_chart_rows() {
@@ -63,7 +64,9 @@ inline constexpr Vec2 char_chart_size{556, 422};
         for (const auto& [ch, cp] : detail::code_points(chart[r])) {
             const std::size_t idx = r * 32 + c++;
             const bool hov = u.hov("chart", idx), down = u.prs("chart", idx);
-            Node b = (h(text_owned(ch) | font(u.L.ui_size) | fg(k.fg)) | center | size(28, 25)).build();
+            // a soft hyphen can't be seen
+            const bool hidden = cp == 0xAD;
+            Node b = (h(text_owned(hidden ? "SHY" : ch) | font(hidden ? std::round(u.L.ui_size * 0.7f) : u.L.ui_size) | fg(k.fg)) | center | size(28, 25)).build();
             if (ch != " ") {
                 b = paint::button(u.L, std::move(b), paint::state_of(true, hov, down));
                 b.style().id = node_id("chart", idx);
@@ -71,7 +74,7 @@ inline constexpr Vec2 char_chart_size{556, 422};
                 if (hov) {
                     char buf[16];
                     std::snprintf(buf, sizeof buf, " U+%04X", static_cast<unsigned>(cp));
-                    status = ch + buf;
+                    status = (hidden ? "Soft hyphen" : ch) + buf;
                 }
             }
             cells.push_back(std::move(b));
@@ -82,4 +85,4 @@ inline constexpr Vec2 char_chart_size{556, 422};
     return (v_list(std::move(rows)) | gap(2) | pad(9) | fill_both() | bg(k.bg)).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

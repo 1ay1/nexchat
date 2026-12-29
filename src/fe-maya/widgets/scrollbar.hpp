@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui scrollbar — maya's scrollbar_y (maya/widget/xibe/scrollbar.hpp) for
 // widgets that draw Rich rows instead of maya Elements: the same thumb

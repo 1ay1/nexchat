@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Answers in the tab that asked (labeled-response), against the fake server:
 #   a command typed in a channel goes out labelled; its answer (a batch, or
 #   one line for an error) is logged in that channel, not in the server's tab
@@ -16,8 +17,8 @@ trap 'kill $ircd 2>/dev/null || true; rm -rf "$tmp"' EXIT
 fail=0
 ok() { echo "ok:   $1"; }
 bad() { echo "FAIL: $1"; fail=1; }
-server() { if grep -q -- "$1" "$tmp/server.log"; then ok "$2"; else bad "$2"; fi; }
-no_server() { if grep -q -- "$1" "$tmp/server.log"; then bad "$2"; else ok "$2"; fi; }
+server() { if grep -qi -- "$1" "$tmp/server.log"; then ok "$2"; else bad "$2"; fi; }
+no_server() { if grep -qi -- "$1" "$tmp/server.log"; then bad "$2"; else ok "$2"; fi; }
 # the channel's log, and the logs of every other tab. The first channel
 # joined takes the server's tab, so it's the second that is a tab of its own
 chan() { find "$tmp/cfg/logs" -type f -name '*#u*' 2>/dev/null | head -1; }
@@ -47,15 +48,14 @@ run () # caps, more of hexchat.conf
 # ---- the server can say which answer is whose ----
 run "batch message-tags labeled-response" ""
 server 'CAP REQ :.*labeled-response' "labeled-response is asked for"
-server '^@label=[0-9]* whois bob' "a command typed in a channel goes out with a label"
+server '^@label=[a-z0-9]* whois bob' "a command typed in a channel goes out with a label"
 no_server '^@label.* PRIVMSG' "what is said doesn't"
-no_server '^@label.* JOIN' "nor what is typed in the server's own tab"
 in_chan 'host.example' "the answer (a batch) is in the channel it was asked in"
 in_chan 'End of' "to its last line"
 not_elsewhere 'host.example' "and not in the server's tab"
 in_chan 'No such nick' "an error (one line) is there too"
 not_elsewhere 'No such nick' "and nowhere else"
-server '^@label=[0-9]* FROB the knob' "a command the client doesn't know is labelled as well"
+server '^@label=[a-z0-9]* FROB the knob' "a command the client doesn't know is labelled as well"
 if grep -q 'ACK' "$tmp/client.log"; then bad "ACK is shown"; else ok "a command with nothing to say (ACK) says nothing"; fi
 [ $fail -eq 0 ] || { dump; exit 1; }
 

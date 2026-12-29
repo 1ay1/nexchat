@@ -17,9 +17,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # every feature on (plugins, text frontend), and the tests
+  # every feature on (window, terminal, plugins), and the tests
   ubuntu_build:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +33,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson libglib2.0-dev libluajit-5.1-dev libpci-dev libperl-dev libssl-dev python3-dev python3-cffi desktop-file-utils gettext dbus fonts-dejavu-core cmake python3-pyte
+          sudo apt-get install -y meson pkg-config libluajit-5.1-dev libperl-dev libssl-dev python3-dev desktop-file-utils dbus fonts-dejavu-core cmake python3-pyte
           # mayag (the GUI) is C++26: GCC 16, from the toolchain PPA
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           sudo apt-get update
@@ -38,11 +42,11 @@ jobs:
       # compiled objects kept between runs: meson uses ccache when it finds it
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ubuntu-24.04
+          key: ${{ matrix.runner }}
           max-size: 500M
 
       - name: Configure
-        run: CXX=g++-16 meson build -Dtext-frontend=true -Dauto_features=enabled
+        run: CXX=g++-16 meson build -Dauto_features=enabled
 
       - name: Build
         run: ninja -C build

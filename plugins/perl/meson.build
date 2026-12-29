@@ -1,94 +1,47 @@
-generate_perl_header = find_program('generate_header.py')
+# Perl scripts: perl.c, and lib/HexChat.pm built into it
+module_header = custom_target(
+  input: 'lib/HexChat.pm', output: 'perl-module.h',
+  command: [find_program('python3'), files('embed.py'), '@OUTPUT@', '@INPUT@', 'perl_module'])
 
-hexchat_perl_module = custom_target('hexchat-perl-header',
-  input: [
-    'lib/HexChat.pm',
-    'lib/Xchat.pm',
-    'lib/HexChat/Embed.pm',
-    'lib/HexChat/List/Network.pm',
-    'lib/HexChat/List/Network/Entry.pm',
-    'lib/HexChat/List/Network/AutoJoin.pm',
-  ],
-  output: 'hexchat.pm.h',
-  command: [generate_perl_header, '@OUTPUT@', '@INPUT@']
-)
-
-perl_cflags = []
-irc_perl_module = []
-
-if get_option('with-perl-legacy-api')
-  irc_perl_module = custom_target('irc-perl-header',
-    input: 'lib/IRC.pm',
-    output: 'irc.pm.h',
-    command: [generate_perl_header, '@OUTPUT@', '@INPUT@']
-  )
-  perl_cflags += '-DOLD_PERL'
-endif
-
+# how to build with this perl, and where its library is: perl knows
 perl = find_program(get_option('with-perl'))
+perl_says = {}
+foreach what : ['ccopts', 'ldopts']
+  perl_says += {what: run_command(perl, '-MExtUtils::Embed', '-e', what, check: true).stdout().split()}
+endforeach
 
-ret = run_command([perl, '-MExtUtils::Embed', '-e', 'ccopts'], check: false)
-if ret.returncode() != 0
-  error('perl: Failed to get cflags')
-endif
-foreach flag : ret.stdout().strip().split(' ')
-  if flag.startswith('-I') or flag.startswith('-D')
-    perl_cflags += flag
+# only what is about perl: the rest is how perl itself was built
+perl_args = ['-DNX_VERSION="@0@"'.format(meson.project_version()), '-Wno-strict-prototypes']
+foreach arg : perl_says['ccopts']
+  perl_args += arg.startswith('-I') or arg.startswith('-D') ? [arg] : []
+endforeach
+perl_link = []
+rpath = ''
+foreach arg : perl_says['ldopts']
+  if arg.startswith('-Wl,-rpath,')
+    rpath = arg.replace('-Wl,-rpath,', '')
+  elif arg.startswith('-L') or arg.startswith('-l')
+    perl_link += arg
   endif
 endforeach
 
-ret = run_command([perl, '-MExtUtils::Embed', '-e', 'ldopts'], check: false)
-if ret.returncode() != 0
-  error('perl: Failed to get ldflags')
-endif
-perl_ldflags = []
-perl_rpath = ''
-foreach flag : ret.stdout().strip().split(' ')
-  if flag.startswith('-L') or flag.startswith('-l')
-    perl_ldflags += flag
-  endif
-  if flag.startswith('-Wl,-rpath,')
-    # Install rpath
-    split = flag.split(',')
-    perl_rpath = split[split.length() - 1]
-
-    # For in tree
-    perl_ldflags += flag
-  endif
-endforeach
-
-perl_cflags += [
-  # Perl has its own 'config.h' that we must override
-  # TODO: Just rename ours to something more unique.
-  '-include', meson.project_build_root() + '/config.h',
-  # perl.h itself has an old-style prototype
-  '-Wno-strict-prototypes',
-]
-
-if not cc.links('''
-#define PERL_NO_INLINE_FUNCTIONS
-#include <EXTERN.h>
-#include <perl.h>
-
-int main(void) {
-  PerlInterpreter *my_perl = perl_alloc();
-  return 0;
-}
-''', args: perl_cflags + perl_ldflags)
-  error('found perl not suitable for plugin')
+if not cc.links('#include <EXTERN.h>\n#include <perl.h>\nint main (void) { return perl_alloc () == 0; }',
+    args: perl_args + perl_link)
+  error('this perl has no headers or library to build with: install them, or -Dwith-perl=false')
 endif
 
-perl_dep = declare_dependency(
-  compile_args: perl_cflags,
-  link_args: perl_ldflags
-)
-
-shared_module('perl',
-  sources: ['perl.c', hexchat_perl_module, irc_perl_module],
-  dependencies: [libgio_dep, hexchat_plugin_dep, perl_dep],
-  install: true,
-  install_dir: plugindir,
-  install_rpath: perl_rpath,
+perl_plugin = shared_module('perl', 'perl.c', module_header,
+  c_args: perl_args,
+  link_args: perl_link,
+  dependencies: nx_plugin_dep,
   name_prefix: '',
   vs_module_defs: 'perl.def',
-)
+  install: true,
+  install_dir: plugindir,
+  build_rpath: rpath,
+  install_rpath: rpath)
+
+if have_tui
+  test('perl', find_program('sh'), timeout: 120,
+    args: [files('../../tests/tui-smoke.sh'), nexchat_tui, 'plugin-perl.py', perl_plugin])
+endif

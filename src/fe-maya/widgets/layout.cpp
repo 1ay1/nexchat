@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::MainLayout — see layout.hpp.
 
 #include "layout.hpp"

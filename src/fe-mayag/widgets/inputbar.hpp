@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/inputbar.hpp — the strips around the chat box
+// inputbar.hpp — the strips around the chat box
 //
 //   topic bar   an entry in the input-box style (the text font and
 //               colours, square), then the mode buttons <tt>c n t i m b</tt>
@@ -17,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct ModeState {
     bool c = false, n = true, t = true, i = false, m = false;
@@ -42,7 +43,7 @@ struct ModeState {
         return bar;
     }
     std::vector<Node> row;
-    row.push_back(entry(u, id, topic, {.sensitive = true, .input_style = true}));
+    row.push_back(entry(u, id, topic, {.sensitive = true, .input_style = true, .elide = true}));
     if (show_modes) {
         const char* letters[] = {"c", "n", "t", "i", "m", "b"};
         const bool on[] = {ms.c, ms.n, ms.t, ms.i, ms.m, false};
@@ -63,7 +64,7 @@ struct ModeState {
 }
 
 struct InputState {
-    std::string nick = "ircpp";
+    std::string nick = "nexchat";
     Prefix prefix = Prefix::none;    ///< your mode in this channel
     bool away = false;
     std::string text;
@@ -276,4 +277,4 @@ struct SearchState {
             | align(Align::stretch) | bg(k.fg.fade(0.06f)) | margin(2, 0) | fill_width()).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

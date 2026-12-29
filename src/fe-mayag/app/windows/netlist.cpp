@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // netlist.cpp: the Network List and its editor
 
 #include "app.hpp"

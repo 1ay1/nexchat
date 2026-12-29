@@ -1,557 +1,435 @@
-$SIG{__WARN__} = sub {
-	my $message = shift @_;
-	my ($package) = caller;
-	
-	# redirect Gtk/Glib errors and warnings back to STDERR
-	my $message_levels =	qr/ERROR|CRITICAL|WARNING|MESSAGE|INFO|DEBUG/i;
-	if( $message =~ /^(?:Gtk|GLib|Gdk)(?:-\w+)?-$message_levels/i ) {
-		print STDERR $message;
-	} else {
-
-		if( defined &HexChat::Internal::print ) {
-			HexChat::print( $message );
-		} else {
-			warn $message;
-		}
-	}
-};
-
-use File::Spec ();
-use File::Basename ();
-use File::Glob ();
-use List::Util ();
-use Symbol();
-use Time::HiRes ();
-use Carp ();
-
+# SPDX-License-Identifier: MIT
+#
+# What a Perl script sees: https://hexchat.readthedocs.io/en/latest/script_perl.html
+# The functions that begin with an underscore and aren't here are perl.c's.
 package HexChat;
-use base qw(Exporter);
+
+# First of all, so that a script sees none of the names below: @_ is all there is.
+sub _compile { utf8::encode($_[1]) if utf8::is_utf8($_[1]); return eval "package $_[0];\n#line 1 \"$_[1]\"\n$_[2]" }
+
 use strict;
 use warnings;
+no warnings 'redefine';
 
-sub PRI_HIGHEST ();
-sub PRI_HIGH ();
-sub PRI_NORM ();
-sub PRI_LOW ();
-sub PRI_LOWEST ();
+# before anything of a script's is compiled: it may end itself, not us
+BEGIN { *CORE::GLOBAL::exit = sub (;$) { die "a script can't exit()\n" } }
 
-sub EAT_NONE ();
-sub EAT_HEXCHAT ();
-sub EAT_PLUGIN ();
-sub EAT_ALL ();
+use Exporter ();
+our (@ISA, @EXPORT, @EXPORT_OK, %EXPORT_TAGS);
 
-sub KEEP ();
-sub REMOVE ();
-sub FD_READ ();
-sub FD_WRITE ();
-sub FD_EXCEPTION ();
-sub FD_NOTSOCKET ();
+use constant {
+    PRI_HIGHEST => 127, PRI_HIGH => 64, PRI_NORM => 0, PRI_LOW => -64, PRI_LOWEST => -128,
+    EAT_NONE => 0, EAT_HEXCHAT => 1, EAT_XCHAT => 1, EAT_PLUGIN => 2, EAT_ALL => 3,
+    FD_READ => 1, FD_WRITE => 2, FD_EXCEPTION => 4, FD_NOTSOCKET => 8,
+    KEEP => 1, REMOVE => 0,
+};
 
-sub get_context;
-sub HexChat::Internal::context_info;
-sub HexChat::Internal::print;
-
-#keep compatibility with Xchat scripts
-sub EAT_XCHAT ();
 BEGIN {
-	*Xchat:: = *HexChat::;
-	*Nexchat:: = *HexChat::;
+    @ISA = 'Exporter';
+    my @constants = qw(PRI_HIGHEST PRI_HIGH PRI_NORM PRI_LOW PRI_LOWEST EAT_NONE EAT_HEXCHAT EAT_XCHAT EAT_PLUGIN EAT_ALL
+                       FD_READ FD_WRITE FD_EXCEPTION FD_NOTSOCKET KEEP REMOVE);
+    my @hooks = qw(hook_server hook_command hook_print hook_timer hook_fd unhook);
+    my @util  = qw(register nickcmp strip_code send_modes print prnt printf prntf command commandf emit_print find_context get_context set_context
+                   get_info get_prefs get_list context_info user_info plugin_pref_set plugin_pref_get plugin_pref_delete plugin_pref_list);
+    @EXPORT = @constants;
+    @EXPORT_OK = (@constants, @hooks, @util);
+    %EXPORT_TAGS = (all => [@EXPORT_OK], constants => \@constants, hooks => \@hooks, util => \@util);
+    # one package under its three names
+    no strict 'refs';
+    *{'Xchat::'} = *{'Nexchat::'} = *{'HexChat::'};
+    $INC{$_} = 'built in' for qw(HexChat.pm Xchat.pm Nexchat.pm);
 }
 
-our %EXPORT_TAGS = (
-	constants => [
-		qw(PRI_HIGHEST PRI_HIGH PRI_NORM PRI_LOW PRI_LOWEST), # priorities
-		qw(EAT_NONE EAT_HEXCHAT EAT_XCHAT EAT_PLUGIN EAT_ALL), # callback return values
-		qw(FD_READ FD_WRITE FD_EXCEPTION FD_NOTSOCKET), # fd flags
-		qw(KEEP REMOVE), # timers
-	],
-	hooks => [
-		qw(hook_server hook_command hook_print hook_timer hook_fd unhook),
-	],
-	util => [
-		qw(register nickcmp strip_code send_modes), # misc
-		qw(print prnt printf prntf command commandf emit_print), # output
-		qw(find_context get_context set_context), # context
-		qw(get_info get_prefs get_list context_info user_info), # input
-		qw(plugin_pref_set plugin_pref_get plugin_pref_delete plugin_pref_list), #settings
-	],
-);
+our %scripts;     # file => {file, package, name, hooks => {handle => {data}}, shutdown, listed, running, gone}
+our %packages;    # theirs, also of one that's unloaded and still running
+our $current;     # the script that runs
 
-$EXPORT_TAGS{all} = [ map { @{$_} } @EXPORT_TAGS{qw(constants hooks util)}];
-our @EXPORT = @{$EXPORT_TAGS{constants}};
-our @EXPORT_OK = @{$EXPORT_TAGS{all}};
+# ── hooks ─────────────────────────────────────────────────────────────
 
-sub register {
-	my ($package, $calling_package) = HexChat::Embed::find_pkg();
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-	my $filename = $pkg_info->{filename};
-	my ($name, $version, $description, $callback) = @_;
-	
-	if( defined $pkg_info->{gui_entry} ) {
-		HexChat::print( "HexChat::register called more than once in "
-			. $pkg_info->{filename} );
-		return ();
-	}
-	
-	$description = "" unless defined $description;
-	if( $callback ) {
-		$callback = HexChat::Embed::fix_callback(
-			$package, $calling_package, $callback
-		);
-	}
-	$pkg_info->{shutdown} = $callback;
-	unless( $name && $name =~ /[[:print:]\w]/ ) {
-		$name = "Not supplied";
-	}
-	unless( $version && $version =~ /\d+(?:\.\d+)?/ ) {
-		$version = "NaN";
-	}
-	$pkg_info->{gui_entry} =
-		HexChat::Internal::register( $name, $version, $description, $filename );
-	# keep with old behavior
-	return ();
+# A sub, or the name of one in the package that calls us.
+sub _sub {
+    my ($what) = @_;
+    return $what if ref $what;
+    return sub { } unless defined $what;
+    $what =~ s/^&//;
+    my ($at, $package) = (1);
+    ($package) = caller $at++ while !defined $package || $package eq 'HexChat';
+    $what = "${package}::$what" if $what !~ /::|'/;
+    no strict 'refs';
+    return \&{$what};
 }
 
-sub _process_hook_options {
-	my ($options, $keys, $store) = @_;
-
-	unless( @$keys == @$store ) {
-		die 'Number of keys must match the size of the store';
-	}
-
-	my @results;
-
-	if( ref( $options ) eq 'HASH' ) {
-		for my $index ( 0 .. @$keys - 1 ) {
-			my $key = $keys->[$index];
-			if( exists( $options->{ $key } ) && defined( $options->{ $key } ) ) {
-				${$store->[$index]} = $options->{ $key };
-			}
-		}
-	}
-
+sub _keep {
+    my ($script, $handle, $data) = @_;
+    $script->{hooks}{$handle} = { data => $data } if $script;
+    return $handle;
 }
 
-sub hook_server {
-	return undef unless @_ >= 2;
-	my $message = shift;
-	my $callback = shift;
-	my $options = shift;
-	my ($package, $calling_package) = HexChat::Embed::find_pkg();
-	
-	$callback = HexChat::Embed::fix_callback(
-		$package, $calling_package, $callback
-	);
-	
-	my ($priority, $data) = ( HexChat::PRI_NORM, undef );
-	_process_hook_options(
-		$options,
-		[qw(priority data)],
-		[\($priority, $data)],
-	);
-	
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-	my $hook = HexChat::Internal::hook_server(
-		$message, $priority, $callback, $data, $package
-	);
-	push @{$pkg_info->{hooks}}, $hook if defined $hook;
-	return $hook;
+# Something of a script's, as itself. It may unload itself in there.
+sub _call {
+    my ($script, $call, @args) = @_;
+    local $current = $script;
+    ++$script->{running} if $script;
+    my $got = eval { $call->(@args) };
+    my $why = $@;
+    HexChat::print($why) if $why;
+    _forget($script) if $script && !--$script->{running} && $script->{gone};
+    return $got;
 }
 
-sub hook_command {
-	return undef unless @_ >= 2;
-	my $command = shift;
-	my $callback = shift;
-	my $options = shift;
-	my ($package, $calling_package) = HexChat::Embed::find_pkg();
-
-	$callback = HexChat::Embed::fix_callback(
-		$package, $calling_package, $callback
-	);
-	
-	my ($priority, $help_text, $data) = ( HexChat::PRI_NORM, undef, undef );
-	_process_hook_options(
-		$options,
-		[qw(priority help_text data)],
-		[\($priority, $help_text, $data)],
-	);
-	
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-	my $hook = HexChat::Internal::hook_command(
-		$command, $priority, $callback, $help_text, $data, $package
-	);
-	push @{$pkg_info->{hooks}}, $hook if defined $hook;
-	return $hook;
+sub _hook_words {
+    my ($kind, $name, $callback, $o) = @_;
+    return undef unless defined $name && @_ >= 3;
+    $o = {} unless ref $o eq 'HASH';
+    my ($call, $data, $script) = (_sub($callback), $o->{data}, $current);
+    my $run = sub {
+        my $eat = _call($script, $call, @_, $data);
+        return defined $eat && $eat =~ /^\d+$/ ? $eat : 0;
+    };
+    return _keep($script, _hook($kind, $name, $o->{priority} // PRI_NORM, $run, $o->{help_text}), $data);
 }
-
-sub hook_print {
-	return undef unless @_ >= 2;
-	my $event = shift;
-	my $callback = shift;
-	my $options = shift;
-	my ($package, $calling_package) = HexChat::Embed::find_pkg();
-
-	$callback = HexChat::Embed::fix_callback(
-		$package, $calling_package, $callback
-	);
-	
-	my ($priority, $run_after, $filter, $data) = ( HexChat::PRI_NORM, 0, 0, undef );
-	_process_hook_options(
-		$options,
-		[qw(priority run_after_event filter data)],
-		[\($priority, $run_after, $filter, $data)],
-	);
-	
-	if( $run_after and $filter ) {
-		Carp::carp( "HexChat::hook_print's run_after_event and filter options are mutually exclusive, you can only use of them at a time per hook" );
-		return;
-	}
-
-	if( $run_after ) {
-		my $cb = $callback;
-		$callback = sub {
-			my @args = @_;
-			hook_timer( 0, sub {
-				$cb->( @args );
-
-				if( ref $run_after eq 'CODE' ) {
-					$run_after->( @args );
-				}
-				return REMOVE;
-			});
-			return EAT_NONE;
-		};
-	}
-
-	if( $filter ) {
-		my $cb = $callback;
-		$callback = sub {
-			my @args = @{$_[0]};
-			my $event_data = $_[1];
-			my $event_name = $event;
-			my $last_arg = @args - 1;
-
-			my @new = $cb->( \@args, $event_data, $event_name );
-
-			# allow changing event by returning the new value
-			if( @new > @args ) {
-				$event_name = pop @new;
-			}
-
-			# a filter can either return the new results or it can modify
-			# @_ in place. 
-			if( @new == @args ) {
-				emit_print( $event_name, @new[ 0 .. $last_arg ] );
-				return EAT_ALL;
-			} elsif(
-				join( "\0", @{$_[0]} ) ne join( "\0", @args[ 0 .. $last_arg ] )
-			) {
-				emit_print( $event_name, @args[ 0 .. $last_arg ] );
-				return EAT_ALL;
-			}
-
-			return EAT_NONE;
-		};
-
-	}
-
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-	my $hook = HexChat::Internal::hook_print(
-		$event, $priority, $callback, $data, $package
-	);
-	push @{$pkg_info->{hooks}}, $hook if defined $hook;
-	return $hook;
-}
+sub hook_server  { return _hook_words('s', @_) }
+sub hook_command { return _hook_words('c', @_) }
+sub hook_print   { return _hook_words('p', @_) }
 
 sub hook_timer {
-	return undef unless @_ >= 2;
-	my ($timeout, $callback, $data) = @_;
-	my ($package, $calling_package) = HexChat::Embed::find_pkg();
-
-	$callback = HexChat::Embed::fix_callback(
-		$package, $calling_package, $callback
-	);
-
-	if(
-		ref( $data ) eq 'HASH' && exists( $data->{data} )
-		&& defined( $data->{data} )
-	) {
-		$data = $data->{data};
-	}
-	
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-	my $hook = HexChat::Internal::hook_timer( $timeout, $callback, $data, $package );
-	push @{$pkg_info->{hooks}}, $hook if defined $hook;
-	return $hook;
+    my ($ms, $callback, $o) = @_;
+    return undef unless defined $ms && @_ >= 2;
+    my $data = ref $o eq 'HASH' && exists $o->{data} ? $o->{data} : $o;
+    my ($call, $script, $where) = (_sub($callback), $current, get_context());
+    my $handle;
+    my $run = sub {
+        _set_context($where) if defined $where;
+        return 1 if _call($script, $call, $data);
+        delete $script->{hooks}{$handle} if $script;
+        return 0;
+    };
+    return $handle = _keep($script, _hook('t', $ms, 0, $run, undef), $data);
 }
 
 sub hook_fd {
-	return undef unless @_ >= 2;
-	my ($fd, $callback, $options) = @_;
-	return undef unless defined $fd && defined $callback;
-
-	my $fileno = fileno $fd;
-	return undef unless defined $fileno; # no underlying fd for this handle
-	
-	my ($package, $calling_package) = HexChat::Embed::find_pkg();
-	$callback = HexChat::Embed::fix_callback(
-		$package, $calling_package, $callback
-	);
-	
-	my ($flags, $data) = (HexChat::FD_READ, undef);
-	_process_hook_options(
-		$options,
-		[qw(flags data)],
-		[\($flags, $data)],
-	);
-	
-	my $cb = sub {
-		my $userdata = shift;
-		return $userdata->{CB}->(
-			$userdata->{FD}, $userdata->{FLAGS}, $userdata->{DATA},
-		);
-	};
-	
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-	my $hook = HexChat::Internal::hook_fd(
-		$fileno, $cb, $flags, {
-			DATA => $data, FD => $fd, CB => $callback, FLAGS => $flags,
-		},
-		$package
-	);
-	push @{$pkg_info->{hooks}}, $hook if defined $hook;
-	return $hook;
+    my ($fh, $callback, $o) = @_;
+    my $fd = fileno $fh;
+    return undef unless defined $fd && @_ >= 2;
+    $o = {} unless ref $o eq 'HASH';
+    my ($call, $data, $script) = (_sub($callback), $o->{data}, $current);
+    my $handle;
+    my $run = sub {
+        return 1 if _call($script, $call, $fh, $_[0], $data);
+        delete $script->{hooks}{$handle} if $script;
+        return 0;
+    };
+    return $handle = _keep($script, _hook('f', $fd, $o->{flags} // FD_READ, $run, undef), $data);
 }
 
 sub unhook {
-	my $hook = shift @_;
-	my $package = shift @_;
-	($package) = caller unless $package;
-	my $pkg_info = HexChat::Embed::pkg_info( $package );
-
-	if( defined( $hook )
-		&& $hook =~ /^\d+$/
-		&& grep { $_ == $hook } @{$pkg_info->{hooks}} ) {
-		$pkg_info->{hooks} = [grep { $_ != $hook } @{$pkg_info->{hooks}}];
-		return HexChat::Internal::unhook( $hook );
-	}
-	return ();
+    my ($handle) = @_;
+    return unless defined $handle && $handle =~ /^\d+$/ && _unhook($handle);
+    for my $s ($current // (), values %scripts) {
+        my $hook = delete $s->{hooks}{$handle} or next;
+        return $hook->{data};
+    }
+    return;
 }
 
-sub _do_for_each {
-	my ($cb, $channels, $servers) = @_;
+# ── doing ─────────────────────────────────────────────────────────────
 
-	# not specifying any channels or servers is not the same as specifying
-	# undef for both
-	# - not specifying either results in calling the callback inthe current ctx
-	# - specifying undef for for both results in calling the callback in the
-	#   front/currently selected tab
-	if( @_ == 3 && !($channels || $servers) ) { 
-		$channels = [ undef ];
-		$servers = [ undef ];
-	} elsif( !($channels || $servers) ) {
-		$cb->();
-		return 1;
-	}
-
-	$channels = [ $channels ] unless ref( $channels ) eq 'ARRAY';
-
-	if( $servers ) {
-		$servers = [ $servers ] unless ref( $servers ) eq 'ARRAY';
-	} else {
-		$servers = [ undef ];
-	}
-
-	my $num_done = 0;
-	my $old_ctx = HexChat::get_context();
-	for my $server ( @$servers ) {
-		for my $channel ( @$channels ) {
-			if( HexChat::set_context( $channel, $server ) ) {
-				$cb->();
-				$num_done++
-			}
-		}
-	}
-	HexChat::set_context( $old_ctx );
-	return $num_done;
+# $do in each of the places asked for, and back. How many there were.
+sub _in {
+    my ($do, $channels, $servers) = @_;
+    if (!defined $channels && !defined $servers) {
+        $do->();
+        return 1;
+    }
+    my ($here, $count) = (get_context(), 0);
+    for my $server (ref $servers eq 'ARRAY' ? @$servers : $servers) {
+        for my $channel (ref $channels eq 'ARRAY' ? @$channels : $channels) {
+            next unless set_context($channel, $server);
+            $do->();
+            ++$count;
+        }
+    }
+    _set_context($here) if defined $here;
+    return $count;
 }
 
 sub print {
-	my $text = shift @_;
-	return "" unless defined $text;
-	if( ref( $text ) eq 'ARRAY' ) {
-		if( $, ) {
-			$text = join $, , @$text;
-		} else {
-			$text = join "", @$text;
-		}
-	}
-	
-	return _do_for_each(
-		sub { HexChat::Internal::print( $text ); },
-		@_
-	);
+    my ($text, @where) = @_;
+    return '' unless defined $text;
+    $text = join '', map { $_ // '' } @$text if ref $text eq 'ARRAY';
+    $text =~ s/\n\z// if $text =~ /\n./s || $text =~ /[^\n]\n\z/;
+    return _in(sub { _print($text) }, @where);
 }
-
-sub printf {
-	my $format = shift;
-	HexChat::print( sprintf( $format, @_ ) );
-}
-
-# make HexChat::prnt() and HexChat::prntf() as aliases for HexChat::print() and 
-# HexChat::printf(), mainly useful when these functions are exported
-sub prnt {
-	goto &HexChat::print;
-}
-
-sub prntf {
-	goto &HexChat::printf;
-}
+sub printf   { my $format = shift; return HexChat::print(sprintf $format, @_) }
+sub prnt     { goto &HexChat::print }
+sub prntf    { goto &HexChat::printf }
 
 sub command {
-	my $command = shift;
-	return "" unless defined $command;
-	my @commands;
-	
-	if( ref( $command ) eq 'ARRAY' ) {
-		@commands = @$command;
-	} else {
-		@commands = ($command);
-	}
-	
-	return _do_for_each(
-		sub { HexChat::Internal::command( $_ ) foreach @commands },
-		@_
-	);
+    my ($commands, @where) = @_;
+    return '' unless defined $commands;
+    my @all = ref $commands eq 'ARRAY' ? @$commands : $commands;
+    return _in(sub { _command($_) for @all }, @where);
+}
+sub commandf { my $format = shift; return command(sprintf $format, @_) }
+
+sub emit_print {
+    my ($event, @args) = @_;
+    return defined $event ? _emit($event, @args) : 0;
 }
 
-sub commandf {
-	my $format = shift;
-	HexChat::command( sprintf( $format, @_ ) );
+sub send_modes {
+    my ($targets, $sign, $mode, $per_line) = @_;
+    $targets = [$targets] unless ref $targets eq 'ARRAY';
+    return unless defined $sign && $sign =~ /^[+-]$/ && defined $mode && length $mode == 1;
+    _send_modes($targets, $sign, $mode, $per_line // 0);
+    return 1;
 }
 
-sub plugin_pref_set {
-	my $setting = shift // return 0;
-	my $value   = shift // return 0;
+# ── asking ────────────────────────────────────────────────────────────
 
-	return HexChat::Internal::plugin_pref_set($setting, $value);
-}
-
-sub plugin_pref_get {
-	my $setting = shift // return 0;
-
-	return HexChat::Internal::plugin_pref_get($setting);
-}
-
-sub plugin_pref_delete {
-	my $setting = shift // return 0;
-
-	return HexChat::Internal::plugin_pref_delete($setting);
-}
-
-sub plugin_pref_list {
-	my %list = HexChat::Internal::plugin_pref_list();
-
-	return \%list;
-}
+sub find_context { return _find_context(@_[0, 1]) }
 
 sub set_context {
-	my $context;
-	if( @_ == 2 ) {
-		my ($channel, $server) = @_;
-		$context = HexChat::find_context( $channel, $server );
-	} elsif( @_ == 1 ) {
-		if( defined $_[0] && $_[0] =~ /^\d+$/ ) {
-			$context = $_[0];
-		} else {
-			$context = HexChat::find_context( $_[0] );
-		}
-	} elsif( @_ == 0 ) {
-		$context = HexChat::find_context();
-	}
-	return $context ? HexChat::Internal::set_context( $context ) : 0;
+    my ($what, $server) = @_;
+    # a context is a number, and no channel is
+    my $context = defined $what && !defined $server && $what =~ /^\d+$/ ? $what : find_context($what, $server);
+    return defined $context ? _set_context($context) : 0;
 }
 
 sub get_info {
-	my $id = shift;
-	my $info;
-	
-	if( defined( $id ) ) {
-		if( grep { $id eq $_ } qw(state_cursor id) ) {
-			$info = HexChat::get_prefs( $id );
-		} else {
-			$info = HexChat::Internal::get_info( $id );
-		}
-	}
-	return $info;
-}
-
-sub user_info {
-	my $nick = HexChat::strip_code(shift @_ || HexChat::get_info( "nick" ));
-	my $user;
-	for (HexChat::get_list( "users" ) ) {
-		if ( HexChat::nickcmp( $_->{nick}, $nick ) == 0 ) {
-			$user = $_;
-			last;
-		}
-	}
-	return $user;
-}
-
-sub context_info {
-	my $ctx = shift @_ || HexChat::get_context;
-	my $old_ctx = HexChat::get_context;
-	my @fields = (
-		qw(away channel charset host id inputbox libdirfs modes network),
-		qw(nick nickserv server topic version win_ptr win_status),
-		qw(configdir xchatdir xchatdirfs state_cursor),
-	);
-
-	if( HexChat::set_context( $ctx ) ) {
-		my %info;
-		for my $field ( @fields ) {
-			$info{$field} = HexChat::get_info( $field );
-		}
-		
-		my $ctx_info = HexChat::Internal::context_info;
-		@info{keys %$ctx_info} = values %$ctx_info;
-		
-		HexChat::set_context( $old_ctx );
-		return \%info;
-	} else {
-		return undef;
-	}
-}
-
-sub get_list {
-	unless( grep { $_[0] eq $_ } qw(channels dcc ignore notify users networks) ) {
-		Carp::carp( "'$_[0]' does not appear to be a valid list name" );
-	}
-	if( $_[0] eq 'networks' ) {
-		return HexChat::List::Network->get();
-	} else {
-		return HexChat::Internal::get_list( $_[0] );
-	}
+    my ($id) = @_;
+    return undef unless defined $id;
+    return get_prefs($id) if $id eq 'state_cursor' || $id eq 'id';
+    return _get_info($id);
 }
 
 sub strip_code {
-	my $pattern = qr<
-		\cB| #Bold
-		\cC\d{0,2}(?:,\d{1,2})?| #Color
-		\e\[(?:\d{1,2}(?:;\d{1,2})*)?m| # ANSI color code
-		\cG| #Beep
-		\cO| #Reset
-		\cV| #Reverse
-		\c_  #Underline
-	>x;
-		
-	if( defined wantarray ) {
-		my $msg = shift;
-		$msg =~ s/$pattern//g;
-		return $msg;
-	} else {
-		$_[0] =~ s/$pattern//g if defined $_[0];
-	}
+    my $plain = _strip($_[0]);
+    return $plain if defined wantarray;
+    $_[0] = $plain;
+    return;
 }
 
-1
+sub get_list {
+    my ($name) = @_;
+    return _networks() if defined $name && $name eq 'networks';
+    my $rows = defined $name ? _list($name) : undef;
+    if (!$rows) {
+        require Carp;
+        Carp::carp("'" . ($name // '') . "' isn't a list");
+        return;
+    }
+    return @$rows;
+}
+
+sub context_info {
+    my ($context) = @_;
+    my $here = get_context();
+    $context //= $here;
+    return undef unless defined $context && _set_context($context);
+    my ($info) = grep { $_->{context} == $context } get_list('channels');
+    if ($info) {
+        $info->{$_} = get_info($_)
+            for qw(away channel charset host inputbox libdirfs modes network nick nickserv server topic version win_ptr win_status configdir xchatdir xchatdirfs state_cursor);
+    }
+    _set_context($here) if defined $here;
+    return $info;
+}
+
+sub user_info {
+    my $nick = shift // get_info('nick');
+    return undef unless defined $nick;
+    my ($user) = grep { nickcmp($_->{nick}, $nick) == 0 } get_list('users');
+    return $user;
+}
+
+sub plugin_pref_list { return { map { $_ => plugin_pref_get($_) } grep { length } split /,/, _pref_names() } }
+
+# The Network List, from its file: the plugin interface doesn't have it.
+sub _networks {
+    open my $in, '<:encoding(UTF-8)', get_info('configdir') . '/servlist.conf' or return;
+    my (@all, $n);
+    my %text = (I => 'irc_nick1', i => 'irc_nick2', U => 'irc_user_name', R => 'irc_real_name', E => 'encoding', D => 'selected');
+    my %flags = (cycle => 1, use_global => 2, use_ssl => 4, autoconnect => 8, use_proxy => 16, allow_invalid => 32);
+    while (my $line = <$in>) {
+        chomp $line;
+        my ($key, $value) = $line =~ /^(\w)=(.*)$/ or next;
+        if ($key eq 'N') {
+            push @all, $n = { network => $value, servers => [], connect_commands => [], encoding => undef, selected => 0, flags => { map { $_ => 0 } keys %flags },
+                              nickserv_password => undef, server_password => undef, map { $_ => undef } @text{qw(I i U R)} };
+            $n->{autojoins} = bless [], 'HexChat::List::Network::AutoJoin';
+        }
+        next unless $n;
+        if ($text{$key}) { $n->{ $text{$key} } = $value }
+        elsif ($key eq 'P') { $n->{server_password} = $value }
+        elsif ($key eq 'C') { push @{ $n->{connect_commands} }, $value }
+        elsif ($key eq 'J') { my ($channel, $k) = split /,/, $value, 2; push @{ $n->{autojoins} }, { channel => $channel, key => $k // '' } }
+        elsif ($key eq 'S') { my ($host, $port) = split m{/}, $value, 2; push @{ $n->{servers} }, { host => $host, port => $port // 6667 } }
+        elsif ($key eq 'F') { $n->{flags}{$_} = $value & $flags{$_} ? 1 : 0 for keys %flags }
+    }
+    return @all;
+}
+
+package HexChat::List::Network::AutoJoin;
+use overload '""' => sub { $_[0]->as_string }, 'bool' => sub { $_[0]->as_bool }, fallback => 1;
+sub channels  { my @c = map { $_->{channel} } @{ $_[0] }; return @c }
+sub keys      { my @k = map { $_->{key} } @{ $_[0] }; return @k }
+sub pairs     { return map { ($_->{channel}, $_->{key}) } @{ $_[0] } }
+sub as_hash   { return { $_[0]->pairs } }
+sub as_array  { return [ map { +{%$_} } @{ $_[0] } ] }
+sub as_bool   { return scalar @{ $_[0] } > 0 }
+sub as_string {
+    my ($self) = @_;
+    my @keys = $self->keys;
+    pop @keys while @keys && $keys[-1] eq '';
+    return join(',', $self->channels) . (@keys ? ' ' . join ',', @keys : '');
+}
+
+# ── scripts ───────────────────────────────────────────────────────────
+package HexChat;
+
+sub register {
+    my ($name, $version, $description, $shutdown) = @_;
+    my $script = $current or return;
+    return HexChat::print("$script->{file} has registered already") if $script->{listed};
+    return HexChat::print("$script->{file}: a script needs a name") unless defined $name && length $name;
+    $script->{name} = $name;
+    $script->{shutdown} = _sub($shutdown) if defined $shutdown;
+    $script->{listed} = _listed($script->{file}, $name, $description // '', $version // '');
+    return;
+}
+
+sub _file {
+    my ($name) = @_;
+    $name =~ s/^\s+|\s+$//g;
+    $name =~ s/^"(.*)"$/$1/;
+    my $home = $ENV{HOME} // $ENV{USERPROFILE} // '';
+    $name =~ s/^~(?=[\\\/])/$home/;
+    if ($name !~ m{[/\\]}) {
+        my $there = get_info('configdir') . "/addons/$name";
+        $name = $there if -e $there;
+    }
+    return $name;
+}
+
+sub _load {
+    my ($file) = @_;
+    return HexChat::print("$file is loaded already") if $scripts{$file};
+    open my $in, '<:raw', $file or return HexChat::print("Can't read $file: $!");
+    my $code = do { local $/; <$in> };
+    close $in;
+    (my $package = $file) =~ s{^.*[/\\]|\.[^.]*$}{}g;
+    $package =~ s/\W/_/g;
+    $package = "_$package" if $package =~ /^\d/;
+    $package = "HexChat::Script::$package";
+    $package .= '_' while $packages{$package};
+    $packages{$package} = 1;
+    my $script = $scripts{$file} = { file => $file, package => $package, hooks => {}, running => 1 };
+    local $current = $script;
+    _compile($package, $file, $code);
+    my $why = $@;
+    --$script->{running};
+    return _forget($script) if $script->{gone};
+    return if !$why;
+    _unload($file);
+    HexChat::print("Can't load $file:\n$why");
+}
+
+sub _unload {
+    my ($file) = @_;
+    my $script = delete $scripts{$file} or return 0;
+    _call($script, $script->{shutdown}) if $script->{shutdown};
+    _unhook($_) for keys %{ $script->{hooks} };
+    $script->{hooks} = {};
+    _unlisted($script->{listed}) if $script->{listed};
+    $script->{gone} = 1;
+    _forget($script) if !$script->{running};
+    return 1;
+}
+
+# Its functions go last, and what it hooked after it was unloaded.
+sub _forget {
+    my ($script) = @_;
+    _unhook($_) for keys %{ $script->{hooks} };
+    require Symbol;
+    Symbol::delete_package($script->{package});
+    delete $packages{ $script->{package} };
+    return;
+}
+
+# The loaded script a person means: by its file, or the name it has given itself.
+sub _loaded {
+    my ($name) = @_;
+    return undef if $name eq '';
+    my $file = _file($name);
+    return $file if $scripts{$file};
+    for my $s (values %scripts) {
+        return $s->{file} if $s->{file} =~ m{(?:^|[/\\])\Q$name\E$} || ($s->{name} // '') eq $name;
+    }
+    return undef;
+}
+
+sub _start {
+    tie *STDOUT, 'HexChat::Output';
+    tie *STDERR, 'HexChat::Output';
+    $SIG{__WARN__} = sub { HexChat::print(join '', @_) };
+    my $ours = sub { $_[1][1] // '' };
+    hook_command(LOAD => sub {
+        my $name = $ours->(@_);
+        return EAT_NONE unless $name =~ /\.pl"?\s*$/i;
+        _load(_file($name));
+        return EAT_ALL;
+    });
+    my $all_again = sub { my @files = sort keys %scripts; _unload($_) for @files; _load($_) for @files; EAT_ALL };
+    for my $command (qw(UNLOAD RELOAD PL_RELOAD)) {
+        my $again = $command ne 'UNLOAD';
+        hook_command($command => sub {
+            my $name = $_[0][1] // '';
+            return $all_again->() if $command eq 'PL_RELOAD' && $name eq '';
+            my $file = _loaded($name);
+            if (!defined $file) {
+                return EAT_NONE unless $name =~ /\.pl$/i;
+                HexChat::print("$name isn't loaded");
+                return EAT_ALL;
+            }
+            _unload($file);
+            _load($file) if $again;
+            return EAT_ALL;
+        });
+    }
+    hook_command(UNLOADALL => sub { _unload($_) for keys %scripts; EAT_ALL }, { help_text => 'Usage: /UNLOADALL, unloads all Perl scripts' });
+    hook_command(RELOADALL => $all_again, { help_text => 'Usage: /RELOADALL, reloads all Perl scripts' });
+    hook_command(PL => sub {
+        my $code = $ours->(@_);
+        my @got = _compile('HexChat::Script::_pl', '/pl', "no strict;\n#line 1 \"/pl\"\n$code");
+        if ($@) { HexChat::print($@) }
+        elsif (@got) {
+            require Data::Dumper;
+            local ($Data::Dumper::Terse, $Data::Dumper::Sortkeys, $Data::Dumper::Useqq) = (1, 1, 0);
+            HexChat::print(join ', ', map { my $s = ref $_ ? Data::Dumper::Dumper($_) : $_ // 'undef'; chomp $s; $s } @got);
+        }
+        return EAT_ALL;
+    }, { help_text => 'Usage: /PL <perl code>, runs it' });
+    my $dir = get_info('configdir') . '/addons';
+    opendir my $in, $dir or return;
+    _load("$dir/$_") for sort grep { /\.pl$/i } readdir $in;
+}
+
+sub _end { _unload($_) for keys %scripts }
+
+# ── what's printed without us ──
+package HexChat::Output;
+sub TIEHANDLE { return bless { text => '' }, shift }
+sub PRINT {
+    my $self = shift;
+    $self->{text} .= join(defined $, ? $, : '', map { $_ // '' } @_) . (defined $\ ? $\ : '');
+    HexChat::print($1) while $self->{text} =~ s/^([^\n]*)\n//;
+    return 1;
+}
+sub PRINTF { my $self = shift; my $format = shift; return $self->PRINT(sprintf $format, @_) }
+sub WRITE  { my ($self, $text, $length, $from) = @_; $self->PRINT(substr $text, $from // 0, $length // length $text); return $length // length $text }
+sub BINMODE { 1 }
+sub FILENO  { undef }
+sub CLOSE   { 1 }
+
+1;

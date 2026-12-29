@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // ui.hpp: everything the terminal UI shows and does
 //
@@ -36,7 +37,6 @@
 
 #include "bridge.h"
 #include "bridge-bnc.h"
-#include "program.hpp"
 #include "bars.hpp"
 #include "chantree.hpp"
 #include "cmdpopup.hpp"
@@ -85,7 +85,8 @@ struct Buffer {
     std::size_t draft_cursor = 0;
     std::string reply_to;         // the msgid the next line answers ("" = none)
     // history from before the top line, collected until its batch ends
-    std::vector<std::pair<std::string, std::time_t>> older;
+    struct Older { std::string text; std::time_t stamp = 0; int kind = 0; };
+    std::vector<Older> older;
     bool older_asked = false;     // a fetch is out (the "loading" line shows)
     bool older_none = false;      // the server has nothing older
     // the join/part line being folded (nx_ui_joinpart)
@@ -107,6 +108,7 @@ enum Action : int {
     A_Join, A_Part, A_Topic, A_Reply, A_React, A_JumpUnread,
     // context menus
     A_NickPopupBase = 1000,      // + popup_list index
+    A_UrlHandlerBase = 50000,    // + urlhandlers.conf index
     A_PluginMenuBase = 100000,   // + /MENU item index
     A_NickQuery = 900, A_NickWhois, A_NickCopy, A_NickInsert, A_NickUnignore, A_NickReply, A_NickAvatar,
     A_UrlOpen = 950, A_UrlCopy, A_UrlPreview,
@@ -143,6 +145,20 @@ constexpr ViewPref kViewPrefs[] = {
 };
 constexpr int kOneColWidths[] = {0, 40, 60, 80, 100, 120};
 
+/// Text a stranger chose, without what a terminal would obey: for what goes to
+/// it outside the grid (its title, notifications).
+[[nodiscard]] inline std::string harmless(std::string_view s) {
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        const auto next = i + 1 < s.size() ? static_cast<unsigned char>(s[i + 1]) : 0u;
+        if (c < 0x20 || c == 0x7f) continue;
+        if (c == 0xc2 && next >= 0x80 && next < 0xa0) { ++i; continue; }   // ESC [ and the like as one character
+        out += s[i];
+    }
+    return out;
+}
+
 inline bool tui_flag(const char* key, bool def) {
     const char* v = nx_core_tui_get(key);
     if (!v || !*v) return def;
@@ -161,11 +177,12 @@ struct Animate {};      // the next frame of a spinner or the typing dots
 struct Refresh {};      // the status line's message is over
 struct Second {};       // the Bouncer window looks again
 }  // namespace msg
-using Msg = std::variant<CoreReady, msg::Input, msg::Animate, msg::Refresh, msg::Second>;
+using Msg = std::variant<msg::Input, msg::Animate, msg::Refresh, msg::Second>;
 using Cmd = jaal::Cmd<Msg, maya::set_title, maya::write_clipboard, maya::emit_host_sequence>;
 
 class Ui;
 Ui& ui();
+std::size_t max_lines();    // text_max_lines, 0: no limit
 
 class Ui {
 public:
@@ -210,7 +227,7 @@ public:
     Pane focus = Pane::Input;
     std::chrono::steady_clock::time_point sending_since{};      // what was said is still on its way; {}: nothing is
     std::string clipboard;              // our own copy, for middle-click paste
-    std::string toast;                  // a fe_message line in the status bar
+    std::string toast;                  // a message in the status bar
     std::chrono::steady_clock::time_point toast_until{};
     std::string theme_name = "native";
 
@@ -235,6 +252,7 @@ public:
     std::vector<ChanEntry> entries() const;
     void sync_tree();
     void sync_users();
+    bool users_stale = false;
     void switch_to(nx_key k, bool tell_core = true);
     void step_buffer(int d);
     void next_active();
@@ -290,7 +308,7 @@ public:
     // A prompt whose answer is a command: "/<prefix><answer>".
     std::map<std::string, std::string> internal_prompts;
 
-    // ── find (Ctrl-F; the GUI's search bar, maingui.c) ───────────────────
+    // ── find (Ctrl-F; the window's search bar) ───────────────────
     // Over the status row while open: typing finds the newest match, Enter
     // or Up an older one, Down a newer one, Esc closes. The options are
     // the GUI's prefs (text_search_*); Alt-C / Alt-R / Alt-A toggle them.
@@ -366,7 +384,7 @@ public:
     char32_t leader_char() const;
     void key(const maya::KeyEvent& k_in);
 
-    // ── the command popup ("/…": HexChat's cmdpopup.c) ─────────────────────────
+    // ── the command popup ("/…") ─────────────────────────
     CmdPopup cmdpop;
     bool moved_in_popup = false;   // Up/Down picked a value (Enter fills it in)
     int cmdpop_x = 0, cmdpop_y = 0, cmdpop_w = 0, cmdpop_h = 0;   // where it was drawn
@@ -376,7 +394,7 @@ public:
     void cmdpop_fill();
     bool cmdpop_key(const maya::KeyEvent& k);
 
-    // ── keybindings.conf (the GUI's fkeys.c) ────────────────────────────────
+    // ── keybindings.conf ────────────────────────────────
     static std::string keyval_name(const maya::KeyEvent& k);
     void check_replace();
     bool user_bound(const maya::KeyEvent& k) const;

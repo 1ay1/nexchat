@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // windows.hpp — what the Network List and Edit Network windows share: their
 // state, their sizes and the measurements of a dialog. network.hpp draws them.
@@ -8,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 /// The default size of a window.
 [[nodiscard]] inline Vec2 window_size(std::string_view which) {
@@ -80,4 +81,4 @@ namespace detail {
 }
 }  // namespace detail
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

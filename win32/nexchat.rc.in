@@ -8,6 +8,11 @@
 /* the first icon in the file is the program's icon */
 1 ICON "@ICON@"
 
+/* 24: RT_MANIFEST. gcc links one of its own, of no language, and ld leaves
+   that out if there's one with a language */
+LANGUAGE 0x09, 0x01
+1 24 "@MANIFEST@"
+
 1 VERSIONINFO
 FILEVERSION    NX_COMMA_VERSION
 PRODUCTVERSION NX_COMMA_VERSION
@@ -25,7 +30,7 @@ BEGIN
 			VALUE "FileDescription", "nexchat IRC client"
 			VALUE "FileVersion", NX_VERSION
 			VALUE "InternalName", "nexchat"
-			VALUE "LegalCopyright", "GPL-2.0-or-later. Based on HexChat and X-Chat."
+			VALUE "LegalCopyright", "MIT license"
 			VALUE "OriginalFilename", "nexchat.exe"
 			VALUE "ProductName", "nexchat"
 			VALUE "ProductVersion", NX_VERSION

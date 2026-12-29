@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Rich — see rich.hpp.
 
 #include "rich.hpp"

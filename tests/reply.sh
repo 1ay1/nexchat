@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # +draft/reply (behind gui_replies): a reply shows what it answers above
 # it; /reply answers that person's last line with the tag, or falls back
 # to "nick, text" (the completion suffix) when there's nothing to point at.

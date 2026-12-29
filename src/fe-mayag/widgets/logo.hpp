@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/ui/logo.hpp — the ircpp logo (assets/ircpp.svg) as a texture
+// logo.hpp — the nexchat logo (data/icons/nexchat.svg) as a texture
 //
 //   init:  Cmd{logo_upload()}         once, from the program's init
 //   view:  logo(56)                    any window: images are shared
@@ -12,7 +13,7 @@
 #include <mayag/mayag.hpp>
 #include <mayag/image/svg.hpp>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 using namespace mayag;
 using namespace mayag::dsl;
@@ -36,4 +37,4 @@ inline constexpr std::uint32_t logo_texture = 0x1cc0;
 /// The logo, `side` logical pixels square.
 [[nodiscard]] inline Node logo(float side) { return (image(logo_texture) | size(side, side)).build(); }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

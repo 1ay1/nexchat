@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # IRCv3 chathistory: on joining a channel the client asks for what was
 # missed; the lines come back in a batch and are shown between markers,
 # but not logged again, not counted unread and a mention in them doesn't

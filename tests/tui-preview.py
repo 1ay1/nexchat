@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Link previews in the TUI (gui_url_preview): right-click an image link,
 Preview Image, and the picture shows in a card, drawn in half blocks ▀
 (each cell two pixels, true colour); Esc closes it. Nothing is fetched

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ui.cpp: buffers, preferences and dialogs
 
 #include "ui.hpp"
@@ -13,10 +14,13 @@ Ui& ui() {
 
 Ui::Ui() {
     input.set_completer([this](std::string_view l, std::size_t c, int s) { return completer(l, c, s); });
-    const int lw = nx_core_pref_int("gui_pane_left_size");
-    const int rw = nx_core_pref_int("gui_pane_right_size");
-    if (lw >= 10 && lw <= 60) layout.tree_width = lw / 8 > 10 ? std::min(40, lw / 8) : layout.tree_width;
-    if (rw >= 10 && rw <= 60) layout.users_width = rw / 8 > 10 ? std::min(40, rw / 8) : layout.users_width;
+    // in columns: gui_pane_left_size and _right_size are the window's, in pixels
+    const auto width = [](const char* key, int& to) {
+        const char* v = nx_core_tui_get(key);
+        if (const int n = v ? std::atoi(v) : 0; n >= 8) to = std::min(n, 200);
+    };
+    width("tree_width", layout.tree_width);
+    width("users_width", layout.users_width);
     chat_style.show_stamp = nx_core_pref_int("stamp_text") != 0;
     if (const char* f = nx_core_pref_str("stamp_text_format"); f && *f) chat_style.stamp_format = f;
     chat_style.indent = nx_core_pref_int("text_indent") != 0;
@@ -79,6 +83,7 @@ void Ui::sync_tree() {
 }
 
 void Ui::sync_users() {
+    users_stale = false;
     if (Buffer* b = current()) users.set(b->users, b->ops);
     else users.set({});
 }
@@ -100,7 +105,7 @@ void Ui::switch_to(nx_key k, bool tell_core) {
     sync_users();
     if (find_open && find_buf != cur) find_run(0);   // the find bar follows you
     if (tell_core && !is_own(k)) nx_core_focus(k);
-    effects.push_back(Cmd{maya::SetTitle{"nexchat: " + nb->name}});
+    effects.push_back(Cmd{maya::SetTitle{"nexchat: " + harmless(nb->name)}});
     dirty = true;
 }
 
@@ -128,7 +133,7 @@ std::vector<std::string> Ui::complete(std::string_view w, bool at_start) {
 }
 
 // Close a buffer: ours we drop here; the core's it closes (part, …),
-// and it tells us with fe_session_callback.
+// and it tells us with nx_ui_buffer_free.
 void Ui::close_buffer(nx_key k) {
     if (!is_own(k)) { nx_core_close(k); return; }
     for (auto it = rawlog_of.begin(); it != rawlog_of.end(); ++it)
@@ -232,7 +237,7 @@ void Ui::apply_prefs() {
         chat_style.head_gaps = og && (og[0] == '1' || og[0] == 't' || og[0] == 'y');
     }
     for (auto& [k, b] : bufs) {
-        b->chat.set_max_lines(static_cast<std::size_t>(std::max(100, nx_core_pref_int("text_max_lines"))));
+        b->chat.set_max_lines(max_lines());
         for (std::size_t i = 0; i < b->chat.size(); ++i) b->chat[i].cached_cols = -1;   // re-wrap
     }
     // the user list's order
@@ -350,6 +355,7 @@ void Ui::on_internal_prompt(const std::string& title, const std::string& value) 
 // after every message: what follows from it, whatever it was
 void Ui::settle() {
     check_prefs();
+    if (users_stale) sync_users();   // a channel's names come one by one
     if (menus_stale && !menubar.is_open()) { menus_stale = false; build_menubar(); dirty = true; }
     // scrolled up to the first line: ask the server for what came before
     if (Buffer* b = current(); b && !b->older_asked && !b->older_none && b->view.lines_below(b->chat) > 0

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """A file host like soju's (soju.im/FILEHOST), for tests: POST /upload with
 the file as the body answers 201 and a Location; the uploads and their
 headers are logged. GET serves them back.

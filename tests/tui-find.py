@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's find bar (Ctrl-F; the GUI's search bar in maingui.c) against
 fake_ircd --demo, keys only:
 
@@ -7,7 +8,7 @@ fake_ircd --demo, keys only:
   * Up / Enter go to older matches, Down to newer, both wrap; a match far
     up the scrollback is scrolled into view
   * Alt-C (match case), Alt-R (regex), Alt-A (highlight all) toggle the
-    GUI's prefs; a bad regex says so; no match says "No results found."
+    GUI's prefs; a bad regex says so; no match says "Nothing found."
   * Esc closes it and the status bar is back
 
     tui-find.py NEXCHAT_TUI
@@ -123,7 +124,7 @@ def main():
 
         t.send(b"\x15", 0.2)
         t.type("haystack", 0.6)
-        check("No results found." in bar(), "nothing: No results found.")
+        check("Nothing found." in bar(), "nothing: No results found.")
 
         t.send(b"\x1b", 0.5)
         check("Find:" not in bar() and "F10 menu" in bar(), "Esc closes it, the status bar is back")

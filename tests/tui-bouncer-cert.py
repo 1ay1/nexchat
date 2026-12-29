@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Stay online, a bouncer with a self-signed certificate: the password isn't
 sent until the user trusts that certificate, and trusting one address
 doesn't carry over to another. A fake soju, so no real one is needed.

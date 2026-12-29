@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Random keys, clicks, wheel, pastes and resizes at nexchat-tui, with
 popups opening and closing all the time (fuzz, seeded, so a failure can be
 run again). After every step it must still be alive; every few steps the

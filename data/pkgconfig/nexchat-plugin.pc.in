@@ -1,10 +1,8 @@
 prefix=@prefix@
-exec_prefix=${prefix}
-includedir=@includedir@
-hexchatlibdir=@hexchatlibdir@
-nexchatlibdir=@hexchatlibdir@
+hexchatlibdir=@plugins@
+nexchatlibdir=${hexchatlibdir}
 
-Name: nexchat plugins
-Description: Header and path for nexchat (and HexChat) plugins
+Name: nexchat-plugin
+Description: What a plugin for nexchat or HexChat is compiled with
 Version: @VERSION@
-Cflags: -I${includedir}@extra_cflags@
+Cflags: -I@headers@

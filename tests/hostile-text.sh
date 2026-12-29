@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # What a hostile server/user can send: a DCC SEND whose file name and nick
 # try to leave the download dir, a tagged message, and an AUTHENTICATE
 # nobody asked for (it crashed on a server that isn't in the Network List).
@@ -73,7 +74,7 @@ if [ $fail -ne 0 ]; then
 fi
 
 # the same offer (from 127.0.0.1) as if the server were a public one:
-# auto-accept must ask instead (fe-text can't ask, so nothing arrives)
+# auto-accept must ask instead (nexchat-text can't ask, so nothing arrives)
 rm -rf "$tmp/dl/sub"/*
 python3 - "$tmp/peerport" <<'EOF' &
 import socket, sys

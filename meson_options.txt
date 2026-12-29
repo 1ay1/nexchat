@@ -1,64 +1,19 @@
-# Applications
-option('gui', type: 'feature', value: 'auto',
-  description: 'The graphical interface, drawn with mayag; needs a C++26 compiler'
-)
-option('text-frontend', type: 'boolean', value: false,
-  description: 'Text interface (not generally useful)'
-)
-option('tui', type: 'feature', value: 'auto',
-  description: 'Terminal UI (nexchat --tui), drawn with maya; needs a C++23 compiler and CMake'
-)
+# the two faces: at least one
+option('gui', type: 'feature', value: 'auto', description: 'The window (mayag)')
+option('tui', type: 'feature', value: 'auto', description: 'The terminal, nexchat --tui (maya)')
 
-# Features
-option('tls', type: 'feature', value: 'enabled',
-  description: 'Support for TLS connections, requires openssl'
-)
-option('plugin', type: 'boolean',
-  description: 'Support for loadable plugins'
-)
-option('dbus', type: 'feature', value: 'auto',
-  description: 'Support used for single-instance and scripting interface, Unix only'
-)
+option('dbus', type: 'feature', value: 'auto', description: 'Tray, notifications, one instance and remote scripts over D-Bus (Linux, BSD)')
 
-# Install options
-option('dbus-service-use-appid', type: 'boolean', value: false,
-  description: 'Rename dbus service to match app-id, required for Flatpak'
-)
-option('install-appdata', type: 'boolean',
-  description: 'Install appdata files for app stores'
-)
-option('install-plugin-metainfo', type: 'boolean', value: false,
-  description: 'Installs metainfo files for enabled plugins, useful when distros create split packages'
-)
+option('plugin', type: 'boolean', value: true, description: 'Load plugins and scripts')
+option('with-lua', type: 'string', value: 'luajit', description: 'Lua scripts: the name pkg-config has for Lua, or false')
+option('with-perl', type: 'string', value: 'perl', description: 'Perl scripts: the perl to use, or false')
+option('with-python', type: 'string', value: 'python3', description: 'Python scripts: the name pkg-config has for Python, or false')
+option('with-fishlim', type: 'boolean', value: true, description: 'FiSH: encrypted chats')
+option('with-checksum', type: 'boolean', value: true, description: 'Checksums of files sent and received')
+option('with-sysinfo', type: 'boolean', value: true, description: '/sysinfo')
+option('with-exec', type: 'boolean', value: true, description: '/exec on Windows (it is built in elsewhere)')
+option('with-winamp', type: 'boolean', value: true, description: '/winamp, on Windows')
 
-# Plugins
-option('with-checksum', type: 'boolean',
-  description: 'DCC checksum plugin'
-)
-option('with-exec', type: 'boolean',
-  description: '/exec plugin, Windows only'
-)
-option('with-fishlim', type: 'boolean',
-  description: 'Fish encryption plugin, requires openssl'
-)
-option('with-lua', type: 'string', value: 'luajit',
-  description: 'Lua scripting plugin, value is pkg-config name to use or "false"'
-)
-option('with-perl', type: 'string', value: 'perl',
-  description: 'Perl scripting plugin, value is path to perl executable or "false"'
-)
-option('with-python', type: 'string', value: 'python3',
-  description: 'Python scripting plugin. value is pkg-config name to use or "false"'
-)
-option('with-sysinfo', type: 'boolean',
-  description: 'System information plugin, requires libpci on Unix'
-)
-option('with-winamp', type: 'boolean',
-  description: 'Winamp plugin, Windows only'
-)
-option('with-perl-legacy-api', type: 'boolean', value: false,
-  description: 'Enables the legacy IRC perl module for compatibility with old scripts'
-)
-option('install-hexchat-compat', type: 'boolean', value: true,
-  description: 'Also install hexchat-plugin.h/.pc, so HexChat plugins build unchanged (off when HexChat is installed alongside)'
-)
+option('install-hexchat-compat', type: 'boolean', value: true, description: 'Install the plugin header and .pc under HexChat\'s names too (turn off beside an installed HexChat)')
+option('install-appdata', type: 'boolean', value: true, description: 'Install the entry for app stores')
+option('install-plugin-metainfo', type: 'boolean', value: false, description: 'Install a store entry for each plugin, for distributions that split them')

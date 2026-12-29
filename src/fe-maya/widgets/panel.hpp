@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Panel — a large modal window over the TUI: the Network List,
 // Preferences, the Channel List, transfers, the ban/ignore/friends lists.

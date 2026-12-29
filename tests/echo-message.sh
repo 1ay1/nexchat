@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # IRCv3 echo-message: our own lines are shown once, as the server sent them
 # back (not once locally and again from the echo); /me and /msg too.
 # usage: tests/echo-message.sh path/to/nexchat-text

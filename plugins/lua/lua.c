@@ -18,22 +18,25 @@
  *
  */
 
+#include <stdio.h>
 #include <stdlib.h>
-#include <stdint.h>
 #include <string.h>
 
 #include <lua.h>
 #include <lauxlib.h>
 #include <lualib.h>
 
-#include <glib.h>
-#include <gmodule.h>
-
-#ifndef G_OS_WIN32
+#ifdef _WIN32
+#include <windows.h>
+#define EXPORT __declspec(dllexport)
+#else
+#include <dirent.h>
 #include <pwd.h>
+#include <unistd.h>
+#define EXPORT __attribute__ ((visibility ("default")))
 #endif
 
-#include <hexchat-plugin.h>
+#include "hexchat-plugin.h"
 
 #define WORD_ARRAY_LEN 32
 
@@ -61,11 +64,64 @@ static hexchat_plugin *ph;
 #define luaL_setfuncs(L, r, n) luaL_register(L, NULL, r)
 #endif
 
+/* Without memory there's nothing better to do than end. */
+static void *xrealloc(void *old, size_t size)
+{
+	void *mem = realloc(old, size ? size : 1);
+	if(!mem)
+		abort();
+	return mem;
+}
+
+static char *copy(char const *str)
+{
+	size_t size = strlen(str) + 1;
+	return memcpy(xrealloc(NULL, size), str, size);
+}
+
+static char *join(char const *a, char const *b)
+{
+	size_t len = strlen(a);
+	char *str = xrealloc(NULL, len + strlen(b) + 1);
+	memcpy(str, a, len);
+	strcpy(str + len, b);
+	return str;
+}
+
+/* A list of pointers, in no order once something was removed */
+typedef struct
+{
+	void **data;
+	size_t len;
+}
+list;
+
+static void list_add(list *l, void *item)
+{
+	l->data = xrealloc(l->data, (l->len + 1) * sizeof(void *));
+	l->data[l->len++] = item;
+}
+
+static int list_remove(list *l, void *item)
+{
+	size_t i;
+	for(i = 0; i < l->len; i++)
+	{
+		if(l->data[i] == item)
+		{
+			l->data[i] = l->data[--l->len];
+			return 1;
+		}
+	}
+	return 0;
+}
+
 typedef struct
 {
 	hexchat_hook *hook;
 	lua_State *state;
 	int ref;
+	unsigned long id;
 }
 hook_info;
 
@@ -77,14 +133,14 @@ typedef struct
 	hexchat_plugin *handle;
 	char *filename;
 	lua_State *state;
-	GPtrArray *hooks;
-	GPtrArray *unload_hooks;
+	list hooks;
+	list unload_hooks;
 	int traceback;
 	int status;
+	int active; /* calls into it that haven't returned */
 }
 script_info;
 
-#define STATUS_ACTIVE 1
 #define STATUS_DEFERRED_UNLOAD 2
 #define STATUS_DEFERRED_RELOAD 4
 
@@ -112,9 +168,9 @@ static int api_hexchat_register(lua_State *L)
 	version = luaL_checkstring(L, 2);
 	description = luaL_checkstring(L, 3);
 
-	info->name = g_strdup(name);
-	info->description = g_strdup(description);
-	info->version = g_strdup(version);
+	info->name = copy(name);
+	info->description = copy(description);
+	info->version = copy(version);
 	info->handle = hexchat_plugingui_add(ph, info->filename, info->name, info->description, info->version, NULL);
 
 	return 0;
@@ -193,21 +249,21 @@ static int api_hexchat_send_modes(lua_State *L)
 	if(strlen(mode) != 2)
 		return luaL_argerror(L, 2, "expected sign followed by a mode letter");
 	modes = luaL_optinteger(L, 3, 0);
-	targets = g_new(char const *, n);
+	targets = xrealloc(NULL, n * sizeof(char const *));
 
 	for(i = 0; i < n; i++)
 	{
 		lua_rawgeti(L, 1, i + 1);
 		if(lua_type(L, -1) != LUA_TSTRING)
 		{
-			g_free(targets);
+			free(targets);
 			return luaL_argerror(L, 1, "expected an array of strings");
 		}
 		targets[i] = lua_tostring(L, -1);
 		lua_pop(L, 1);
 	}
 	hexchat_send_modes(ph, targets, n, modes, mode[0], mode[1]);
-	g_free(targets);
+	free(targets);
 	return 0;
 }
 
@@ -221,7 +277,7 @@ static int api_hexchat_strip(lua_State *L)
 {
 	size_t len;
 	char const *text;
-	gboolean leave_colors, leave_attrs;
+	int leave_colors, leave_attrs;
 	char *result;
 
 	luaL_checktype(L, 1, LUA_TSTRING);
@@ -240,30 +296,34 @@ static int api_hexchat_strip(lua_State *L)
 
 static void register_hook(hook_info *hook)
 {
+	static unsigned long last_id;
 	script_info *info = get_info(hook->state);
-	g_ptr_array_add(info->hooks, hook);
+	hook->id = ++last_id;
+	list_add(&info->hooks, hook);
 }
 
 static void free_hook(hook_info *hook)
 {
-	if(hook->state)
-		luaL_unref(hook->state, LUA_REGISTRYINDEX, hook->ref);
+	luaL_unref(hook->state, LUA_REGISTRYINDEX, hook->ref);
 	if(hook->hook)
 		hexchat_unhook(ph, hook->hook);
-	g_free(hook);
+	free(hook);
 }
 
-static int unregister_hook(hook_info *hook)
+static void free_hooks(list *hooks)
+{
+	while(hooks->len)
+		free_hook(hooks->data[--hooks->len]);
+	free(hooks->data);
+	hooks->data = NULL;
+}
+
+static void unregister_hook(hook_info *hook)
 {
 	script_info *info = get_info(hook->state);
 
-	if(g_ptr_array_remove_fast(info->hooks, hook))
-		return 1;
-
-	if(g_ptr_array_remove_fast(info->unload_hooks, hook))
-		return 1;
-
-	return 0;
+	if(list_remove(&info->hooks, hook) || list_remove(&info->unload_hooks, hook))
+		free_hook(hook);
 }
 
 static int api_command_closure(char *word[], char *word_eol[], void *udata)
@@ -288,12 +348,12 @@ static int api_command_closure(char *word[], char *word_eol[], void *udata)
 		lua_pushstring(L, word_eol[i]);
 		lua_rawseti(L, -2, i);
 	}
-	script->status |= STATUS_ACTIVE;
+	script->active++;
 	if(lua_pcall(L, 2, 1, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error in command hook: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
 		check_deferred(script);
 		return HEXCHAT_EAT_NONE;
 	}
@@ -314,7 +374,7 @@ static int api_hexchat_hook_command(lua_State *L)
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
 	help = luaL_optstring(L, 3, NULL);
 	pri = luaL_optinteger(L, 4, HEXCHAT_PRI_NORM);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = hexchat_hook_command(ph, command, pri, api_command_closure, help, info);
@@ -348,12 +408,12 @@ static int api_print_closure(char *word[], void *udata)
 		lua_pushstring(L, word[i]);
 		lua_rawseti(L, -2, i);
 	}
-	script->status |= STATUS_ACTIVE;
+	script->active++;
 	if(lua_pcall(L, 1, 1, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error in print hook: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
 		check_deferred(script);
 		return HEXCHAT_EAT_NONE;
 	}
@@ -372,7 +432,7 @@ static int api_hexchat_hook_print(lua_State *L)
 	lua_pushvalue(L, 2);
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
 	pri = luaL_optinteger(L, 3, HEXCHAT_PRI_NORM);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = hexchat_hook_print(ph, event, pri, api_print_closure, info);
@@ -417,12 +477,12 @@ static int api_print_attrs_closure(char *word[], hexchat_event_attrs *attrs, voi
 	*u = event_attrs_copy(attrs);
 	luaL_newmetatable(L, "attrs");
 	lua_setmetatable(L, -2);
-	script->status |= STATUS_ACTIVE;
+	script->active++;
 	if(lua_pcall(L, 2, 1, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error in print_attrs hook: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
 		check_deferred(script);
 		return HEXCHAT_EAT_NONE;
 	}
@@ -441,7 +501,7 @@ static int api_hexchat_hook_print_attrs(lua_State *L)
 	lua_pushvalue(L, 2);
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
 	pri = luaL_optinteger(L, 3, HEXCHAT_PRI_NORM);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = hexchat_hook_print_attrs(ph, event, pri, api_print_attrs_closure, info);
@@ -475,12 +535,12 @@ static int api_server_closure(char *word[], char *word_eol[], void *udata)
 		lua_pushstring(L, word_eol[i]);
 		lua_rawseti(L, -2, i);
 	}
-	script->status |= STATUS_ACTIVE;
+	script->active++;
 	if(lua_pcall(L, 2, 1, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error in server hook: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
 		check_deferred(script);
 		return HEXCHAT_EAT_NONE;
 	}
@@ -499,7 +559,7 @@ static int api_hexchat_hook_server(lua_State *L)
 	lua_pushvalue(L, 2);
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
 	pri = luaL_optinteger(L, 3, HEXCHAT_PRI_NORM);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = hexchat_hook_server(ph, command, pri, api_server_closure, info);
@@ -539,12 +599,12 @@ static int api_server_attrs_closure(char *word[], char *word_eol[], hexchat_even
 	*u = event_attrs_copy(attrs);
 	luaL_newmetatable(L, "attrs");
 	lua_setmetatable(L, -2);
-	script->status |= STATUS_ACTIVE;
+	script->active++;
 	if(lua_pcall(L, 3, 1, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error in server_attrs hook: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
 		check_deferred(script);
 		return HEXCHAT_EAT_NONE;
 	}
@@ -563,7 +623,7 @@ static int api_hexchat_hook_server_attrs(lua_State *L)
 	lua_pushvalue(L, 2);
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
 	pri = luaL_optinteger(L, 3, HEXCHAT_PRI_NORM);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = hexchat_hook_server_attrs(ph, command, pri, api_server_attrs_closure, info);
@@ -575,27 +635,44 @@ static int api_hexchat_hook_server_attrs(lua_State *L)
 	return 1;
 }
 
+/* The host drops a timer that returns 0: don't unhook it again later. The
+ * script may have unhooked it itself, and then info is gone, or another hook's
+ * by now: the id tells. */
+static void timer_ended(script_info *script, hook_info *info, unsigned long id)
+{
+	size_t i;
+	for(i = 0; i < script->hooks.len; i++)
+	{
+		if(script->hooks.data[i] == info && info->id == id)
+			info->hook = NULL;
+	}
+}
+
 static int api_timer_closure(void *udata)
 {
 	hook_info *info = udata;
 	lua_State *L = info->state;
 	script_info *script = get_info(L);
+	unsigned long id = info->id;
 	int base, ret;
 
 	lua_rawgeti(L, LUA_REGISTRYINDEX, script->traceback);
 	base = lua_gettop(L);
 	lua_rawgeti(L, LUA_REGISTRYINDEX, info->ref);
-	script->status |= STATUS_ACTIVE;
+	script->active++;
 	if(lua_pcall(L, 0, 1, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error in timer hook: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
+		timer_ended(script, info, id);
 		check_deferred(script);
 		return 0;
 	}
 	ret = lua_toboolean(L, -1);
 	lua_pop(L, 2);
+	if(!ret)
+		timer_ended(script, info, id);
 	check_deferred(script);
 	return ret;
 }
@@ -607,7 +684,7 @@ static int api_hexchat_hook_timer(lua_State *L)
 
 	lua_pushvalue(L, 2);
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = hexchat_hook_timer(ph, timeout, api_timer_closure, info);
@@ -627,7 +704,7 @@ static int api_hexchat_hook_unload(lua_State *L)
 
 	lua_pushvalue(L, 1);
 	ref = luaL_ref(L, LUA_REGISTRYINDEX);
-	info = g_new(hook_info, 1);
+	info = xrealloc(NULL, sizeof(hook_info));
 	info->state = L;
 	info->ref = ref;
 	info->hook = NULL;
@@ -637,7 +714,7 @@ static int api_hexchat_hook_unload(lua_State *L)
 	lua_setmetatable(L, -2);
 	script = get_info(info->state);
 
-	g_ptr_array_add(script->unload_hooks, info);
+	list_add(&script->unload_hooks, info);
 	return 1;
 }
 
@@ -1201,59 +1278,58 @@ static void patch_clibs(lua_State *L)
 	}
 }
 
-static GPtrArray *scripts;
+static list scripts;
 
 static char *expand_buffer = NULL;
+static char const *set_expanded(char const *dir, char const *rest)
+{
+	free(expand_buffer);
+	expand_buffer = join(dir, rest);
+	return expand_buffer;
+}
+
 static char const *expand_path(char const *path)
 {
-	if(g_path_is_absolute(path))
+	char *addons;
+#ifdef _WIN32
+	if(path[0] == '/' || path[0] == '\\' || (path[0] && path[1] == ':' && (path[2] == '/' || path[2] == '\\')))
 		return path;
-#ifndef G_OS_WIN32
+#else
+	if(path[0] == '/')
+		return path;
 	if(path[0] == '~')
 	{
-		if(!path[1] || path[1] == '/')
+		size_t len = strcspn(path, "/");
+		char const *home = len == 1 ? getenv("HOME") : NULL;
+		if(!home)
 		{
-			g_free(expand_buffer);
-			expand_buffer = g_build_filename(g_get_home_dir(), path + 1, NULL);
-			return expand_buffer;
-		}
-		else
-		{
-			char *user = g_strdup(path + 1);
-			char *slash_pos = strchr(user, '/');
 			struct passwd *pw;
-			if(slash_pos)
-				*slash_pos = 0;
-			pw = getpwnam(user);
-			g_free(user);
-			if(pw)
-			{
-				slash_pos = strchr(path, '/');
-				if(!slash_pos)
-					return pw->pw_dir;
-
-				g_free(expand_buffer);
-				expand_buffer = g_strconcat(pw->pw_dir, slash_pos, NULL);
-				return expand_buffer;
-			}
-			else
-			{
+			char *user = copy(path + 1);
+			user[len - 1] = 0;
+			pw = *user ? getpwnam(user) : getpwuid(getuid());
+			free(user);
+			if(!pw)
 				return path;
-			}
+			home = pw->pw_dir;
 		}
+		return set_expanded(home, path + len);
 	}
-	else
 #endif
-	{
-		g_free(expand_buffer);
-		expand_buffer = g_build_filename(hexchat_get_info(ph, "configdir"), "addons", path, NULL);
-		return expand_buffer;
-	}
+	addons = join(hexchat_get_info(ph, "configdir"), "/addons/");
+	set_expanded(addons, path);
+	free(addons);
+	return expand_buffer;
+}
+
+static int has_suffix(char const *str, char const *suffix)
+{
+	size_t len = strlen(str), suffix_len = strlen(suffix);
+	return len >= suffix_len && !strcmp(str + len - suffix_len, suffix);
 }
 
 static inline int is_lua_file(char const *file)
 {
-	return g_str_has_suffix(file, ".lua") || g_str_has_suffix(file, ".luac");
+	return has_suffix(file, ".lua") || has_suffix(file, ".luac");
 }
 
 static void prepare_state(lua_State *L, script_info *info)
@@ -1292,40 +1368,51 @@ static void run_unload_hook(hook_info *hook, lua_State *L)
 	lua_settop(L, base);
 }
 
-static void run_unload_hooks(script_info *info, void *unused)
+static void run_unload_hooks(script_info *info)
 {
+	size_t i;
 	lua_State *L = info->state;
+	info->active++; /* for good: what these call can't unload it again */
 	lua_rawgeti(L, LUA_REGISTRYINDEX, info->traceback);
-	g_ptr_array_foreach(info->unload_hooks, (GFunc)run_unload_hook, L);
+	for(i = 0; i < info->unload_hooks.len; i++)
+		run_unload_hook(info->unload_hooks.data[i], L);
 	lua_pop(L, 1);
+}
+
+/* The hooks go while there's still a state they refer to. */
+static void close_state(script_info *info)
+{
+	free_hooks(&info->hooks);
+	free_hooks(&info->unload_hooks);
+	if(info->state)
+		lua_close(info->state);
 }
 
 static void destroy_script(script_info *info)
 {
-	if (info)
-	{
-		g_clear_pointer(&info->hooks, g_ptr_array_unref);
-		g_clear_pointer(&info->unload_hooks, g_ptr_array_unref);
-		g_clear_pointer(&info->state, lua_close);
-		if (info->handle)
-			hexchat_plugingui_remove(ph, info->handle);
-		g_free(info->filename);
-		g_free(info->name);
-		g_free(info->description);
-		g_free(info->version);
-		g_free(info);
-	}
+	close_state(info);
+	if(info->handle)
+		hexchat_plugingui_remove(ph, info->handle);
+	free(info->filename);
+	free(info->name);
+	free(info->description);
+	free(info->version);
+	free(info);
+}
+
+static script_info *new_script(void)
+{
+	script_info *info = xrealloc(NULL, sizeof(script_info));
+	memset(info, 0, sizeof(script_info));
+	return info;
 }
 
 static script_info *create_script(char const *file)
 {
 	int base;
-	char *filename_fs;
 	lua_State *L;
-	script_info *info = g_new0(script_info, 1);
-	info->hooks = g_ptr_array_new_with_free_func((GDestroyNotify)free_hook);
-	info->unload_hooks = g_ptr_array_new_with_free_func((GDestroyNotify)free_hook);
-	info->filename = g_strdup(expand_path(file));
+	script_info *info = new_script();
+	info->filename = copy(expand_path(file));
 	L = luaL_newstate();
 	info->state = L;
 	if(!L)
@@ -1337,22 +1424,13 @@ static script_info *create_script(char const *file)
 	prepare_state(L, info);
 	lua_rawgeti(L, LUA_REGISTRYINDEX, info->traceback);
 	base = lua_gettop(L);
-	filename_fs = g_filename_from_utf8(info->filename, -1, NULL, NULL, NULL);
-	if(!filename_fs)
+	if(luaL_loadfile(L, info->filename))
 	{
-		hexchat_printf(ph, "Invalid filename: %s", info->filename);
-		destroy_script(info);
-		return NULL;
-	}
-	if(luaL_loadfile(L, filename_fs))
-	{
-		g_free(filename_fs);
 		hexchat_printf(ph, "Lua syntax error: %s", luaL_optstring(L, -1, ""));
 		destroy_script(info);
 		return NULL;
 	}
-	g_free(filename_fs);
-	info->status |= STATUS_ACTIVE;
+	info->active++;
 	if(lua_pcall(L, 0, 0, base))
 	{
 		char const *error = lua_tostring(L, -1);
@@ -1373,10 +1451,10 @@ static script_info *create_script(char const *file)
 static script_info *get_script_by_file(char const *filename)
 {
 	char const *expanded = expand_path(filename);
-	guint i;
-	for(i = 0; i < scripts->len; i++)
+	size_t i;
+	for(i = 0; i < scripts.len; i++)
 	{
-		script_info *script = scripts->pdata[i];
+		script_info *script = scripts.data[i];
 		if(!strcmp(script->filename, expanded))
 		{
 			return script;
@@ -1384,6 +1462,12 @@ static script_info *get_script_by_file(char const *filename)
 	}
 
 	return NULL;
+}
+
+static void remove_script(script_info *info)
+{
+	list_remove(&scripts, info);
+	destroy_script(info);
 }
 
 static int load_script(char const *file)
@@ -1399,7 +1483,7 @@ static int load_script(char const *file)
 	info = create_script(file);
 	if (info)
 	{
-		g_ptr_array_add(scripts, info);
+		list_add(&scripts, info);
 		check_deferred(info);
 	}
 
@@ -1413,12 +1497,12 @@ static int unload_script(char const *filename)
 	if (!script)
 		return 0;
 
-	if(script->status & STATUS_ACTIVE)
+	if(script->active)
 		script->status |= STATUS_DEFERRED_UNLOAD;
 	else
 	{
-		run_unload_hooks(script, NULL);
-		g_ptr_array_remove_fast(scripts, script);
+		run_unload_hooks(script);
+		remove_script(script);
 	}
 
 	return 1;
@@ -1432,17 +1516,17 @@ static int reload_script(char const *filename)
 	if (!script)
 		return 0;
 
-	if(script->status & STATUS_ACTIVE)
+	if(script->active)
 	{
 		script->status |= STATUS_DEFERRED_RELOAD;
 	}
 	else
 	{
-		char *filename = g_strdup(script->filename);
-		run_unload_hooks(script, NULL);
-		g_ptr_array_remove_fast(scripts, script);
+		char *filename = copy(script->filename);
+		run_unload_hooks(script);
+		remove_script(script);
 		load_script(filename);
-		g_free(filename);
+		free(filename);
 	}
 
 	return 1;
@@ -1450,28 +1534,48 @@ static int reload_script(char const *filename)
 
 static void autoload_scripts(void)
 {
-	char *path = g_build_filename(hexchat_get_info(ph, "configdir"), "addons", NULL);
-	GDir *dir = g_dir_open(path, 0, NULL);
-	if(dir)
+	char *path = join(hexchat_get_info(ph, "configdir"), "/addons");
+#ifdef _WIN32
+	wchar_t pattern[MAX_PATH];
+	WIN32_FIND_DATAW found;
+	HANDLE dir = INVALID_HANDLE_VALUE;
+	char filename[3 * MAX_PATH];
+	if(MultiByteToWideChar(CP_UTF8, 0, path, -1, pattern, MAX_PATH - 2))
 	{
-		char const *filename;
-		while((filename = g_dir_read_name(dir)))
+		wcscat(pattern, L"\\*");
+		dir = FindFirstFileW(pattern, &found);
+	}
+	if(dir != INVALID_HANDLE_VALUE)
+	{
+		do
 		{
-			if(is_lua_file(filename))
+			if(WideCharToMultiByte(CP_UTF8, 0, found.cFileName, -1, filename, sizeof(filename), NULL, NULL) && is_lua_file(filename))
 				load_script(filename);
 		}
-		g_dir_close(dir);
+		while(FindNextFileW(dir, &found));
+		FindClose(dir);
 	}
-	g_free(path);
+#else
+	DIR *dir = opendir(path);
+	if(dir)
+	{
+		struct dirent *entry;
+		while((entry = readdir(dir)))
+		{
+			if(is_lua_file(entry->d_name))
+				load_script(entry->d_name);
+		}
+		closedir(dir);
+	}
+#endif
+	free(path);
 }
 
 static script_info *interp = NULL;
 static void create_interpreter(void)
 {
 	lua_State *L;
-	interp = g_new0(script_info, 1);
-	interp->hooks = g_ptr_array_new_with_free_func((GDestroyNotify)free_hook);
-	interp->unload_hooks = g_ptr_array_new_with_free_func((GDestroyNotify)free_hook);
+	interp = new_script();
 	interp->name = "lua interpreter";
 	interp->description = "";
 	interp->version = "";
@@ -1482,7 +1586,7 @@ static void create_interpreter(void)
 	if(!L)
 	{
 		hexchat_print(ph, "\00304Could not allocate memory for the interpreter");
-		g_free(interp);
+		free(interp);
 		interp = NULL;
 		return;
 	}
@@ -1493,10 +1597,9 @@ static void destroy_interpreter(void)
 {
 	if(interp)
 	{
-		g_clear_pointer(&interp->hooks, g_ptr_array_unref);
-		g_clear_pointer(&interp->unload_hooks, g_ptr_array_unref);
-		g_clear_pointer(&interp->state, lua_close);
-		g_clear_pointer(&interp, g_free);
+		close_state(interp);
+		free(interp);
+		interp = NULL;
 	}
 }
 
@@ -1505,14 +1608,14 @@ static void inject_string(script_info *info, char const *line)
 	lua_State *L = info->state;
 	int base, top;
 	char *ret_line;
-	gboolean force_ret = FALSE;
+	int force_ret = 0;
 
 	if(line[0] == '=')
 	{
 		line++;
-		force_ret = TRUE;
+		force_ret = 1;
 	}
-	ret_line = g_strconcat("return ", line, NULL);
+	ret_line = join("return ", line);
 
 	lua_rawgeti(L, LUA_REGISTRYINDEX, info->traceback);
 	base = lua_gettop(L);
@@ -1524,17 +1627,18 @@ static void inject_string(script_info *info, char const *line)
 		{
 			hexchat_printf(ph, "Lua syntax error: %s", luaL_optstring(L, -1, ""));
 			lua_pop(L, 2);
-			g_free(ret_line);
+			free(ret_line);
 			return;
 		}
 	}
-	g_free(ret_line);
-	info->status |= STATUS_ACTIVE;
+	free(ret_line);
+	info->active++;
 	if(lua_pcall(L, 0, LUA_MULTRET, base))
 	{
 		char const *error = lua_tostring(L, -1);
-		lua_pop(L, 2);
 		hexchat_printf(ph, "Lua error: %s", error ? error : "(non-string error)");
+		lua_pop(L, 2);
+		check_deferred(info);
 		return;
 	}
 	top = lua_gettop(L);
@@ -1602,27 +1706,28 @@ static int command_console_exec(char *word[], char *word_eol[], void *userdata)
 
 static void check_deferred(script_info *info)
 {
-	info->status &= ~STATUS_ACTIVE;
+	if(--info->active)
+		return;
 	if(info->status & STATUS_DEFERRED_UNLOAD)
 	{
-		run_unload_hooks(info, NULL);
-		g_ptr_array_remove_fast(scripts, info);
+		run_unload_hooks(info);
+		remove_script(info);
 	}
 	else if(info->status & STATUS_DEFERRED_RELOAD)
 	{
 		if(info == interp)
 		{
-			run_unload_hooks(interp, NULL);
+			run_unload_hooks(interp);
 			destroy_interpreter();
 			create_interpreter();
 		}
 		else
 		{
-			char *filename = g_strdup(info->filename);
-			run_unload_hooks(info, NULL);
-			g_ptr_array_remove_fast(scripts, info);
+			char *filename = copy(info->filename);
+			run_unload_hooks(info);
+			remove_script(info);
 			load_script(filename);
-			g_free(filename);
+			free(filename);
 		}
 	}
 }
@@ -1664,13 +1769,13 @@ static int command_lua(char *word[], char *word_eol[], void *userdata)
 	{
 		if(interp)
 		{
-			if(interp->status & STATUS_ACTIVE)
+			if(interp->active)
 			{
 				interp->status |= STATUS_DEFERRED_RELOAD;
 			}
 			else
 			{
-				run_unload_hooks(interp, NULL);
+				run_unload_hooks(interp);
 				destroy_interpreter();
 				create_interpreter();
 			}
@@ -1678,17 +1783,18 @@ static int command_lua(char *word[], char *word_eol[], void *userdata)
 	}
 	else if(!strcmp(word[2], "list"))
 	{
-		guint i;
+		size_t i;
 		hexchat_print(ph,
 		   "Name             Version  Filename             Description\n"
 		   "----             -------  --------             -----------\n");
-		for(i = 0; i < scripts->len; i++)
+		for(i = 0; i < scripts.len; i++)
 		{
-			script_info *info = scripts->pdata[i];
-			char *basename = g_path_get_basename(info->filename);
+			script_info *info = scripts.data[i];
+			char const *basename = info->filename + strlen(info->filename);
+			while(basename > info->filename && !strchr("/\\", basename[-1]))
+				basename--;
 			hexchat_printf(ph, "%-16s %-8s %-20s %-10s\n", info->name, info->version,
 						   basename, info->description);
-			g_free(basename);
 		}
 		if(interp)
 			hexchat_printf(ph, "%-16s %-8s", interp->name, plugin_version);
@@ -1707,7 +1813,7 @@ static int command_lua(char *word[], char *word_eol[], void *userdata)
 /* Reinitialization safegaurd */
 static int initialized = 0;
 
-G_MODULE_EXPORT int hexchat_plugin_init(hexchat_plugin *plugin_handle, char **name, char **description, char **version, char *arg)
+EXPORT int hexchat_plugin_init(hexchat_plugin *plugin_handle, char **name, char **description, char **version, char *arg)
 {
 	if(initialized != 0)
 	{
@@ -1715,11 +1821,8 @@ G_MODULE_EXPORT int hexchat_plugin_init(hexchat_plugin *plugin_handle, char **na
 		return 0;
 	}
 
-	if (g_str_has_prefix(LUA_VERSION, "Lua "))
-	{
-		strcat(plugin_version, "/");
-		g_strlcat(plugin_version, LUA_VERSION + 4, sizeof(plugin_version));
-	}
+	/* LUA_VERSION is "Lua 5.x" */
+	snprintf(plugin_version, sizeof(plugin_version), "1.3/%s", LUA_VERSION + 4);
 
 	*name = plugin_name;
 	*description = plugin_description;
@@ -1736,7 +1839,6 @@ G_MODULE_EXPORT int hexchat_plugin_init(hexchat_plugin *plugin_handle, char **na
 
 	hexchat_printf(ph, "%s version %s loaded.\n", plugin_name, plugin_version);
 
-	scripts = g_ptr_array_new_with_free_func((GDestroyNotify)destroy_script);
 	create_interpreter();
 
 	if(!arg)
@@ -1744,30 +1846,36 @@ G_MODULE_EXPORT int hexchat_plugin_init(hexchat_plugin *plugin_handle, char **na
 	return 1;
 }
 
-G_MODULE_EXPORT int hexchat_plugin_deinit(hexchat_plugin *plugin_handle)
+EXPORT int hexchat_plugin_deinit(hexchat_plugin *plugin_handle)
 {
-	guint i;
-	gboolean active = FALSE;
-	for(i = 0; i < scripts->len; i++)
+	size_t i;
+	int active = 0;
+	for(i = 0; i < scripts.len; i++)
 	{
-		if(((script_info*)scripts->pdata[i])->status & STATUS_ACTIVE)
+		if(((script_info*)scripts.data[i])->active)
 		{
-			active = TRUE;
+			active = 1;
 			break;
 		}
 	}
-	if(interp && interp->status & STATUS_ACTIVE)
-		active = TRUE;
+	if(interp && interp->active)
+		active = 1;
 	if(active)
 	{
 		hexchat_print(ph, "\00304Cannot unload the lua plugin while there are active states");
 		return 0;
 	}
 	if(interp)
-		run_unload_hooks(interp, NULL);
+		run_unload_hooks(interp);
 	destroy_interpreter();
-	g_ptr_array_foreach(scripts, (GFunc)run_unload_hooks, NULL);
-	g_clear_pointer(&scripts, g_ptr_array_unref);
-	g_clear_pointer(&expand_buffer, g_free);
+	for(i = 0; i < scripts.len; i++)
+		run_unload_hooks(scripts.data[i]);
+	while(scripts.len)
+		destroy_script(scripts.data[--scripts.len]);
+	free(scripts.data);
+	scripts.data = NULL;
+	free(expand_buffer);
+	expand_buffer = NULL;
+	initialized = 0;
 	return 1;
 }

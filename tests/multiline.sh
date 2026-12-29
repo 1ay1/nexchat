@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # draft/multiline (behind gui_multiline): a batch from the server shows as
 # its lines (concat joins without a break), with the batch's msgid on the
 # first; the cap is asked for only when the setting is on.
@@ -49,10 +50,10 @@ start_ircd
 run 'gui_multiline = 1
 gui_replies = 1'
 grep -q '^CAP REQ .*draft/multiline' "$tmp/server.log" && ok "cap asked for when on" || bad "cap not requested"
-grep -q '<alice>.*first line' "$tmp/client.log" && ok "first line shown" || bad "first line"
-grep -q '<alice>.*second line, which is long and goes on here' "$tmp/client.log" && ok "concat joins without a break" || bad "concat"
-grep -q '<alice>.*after a blank' "$tmp/client.log" && ok "line after a blank one" || bad "after blank"
-n=$(grep -c '<alice>' "$tmp/client.log" || true)
+grep -q 'alice first line' "$tmp/client.log" && ok "first line shown" || bad "first line"
+grep -q 'alice second line, which is long and goes on here' "$tmp/client.log" && ok "concat joins without a break" || bad "concat"
+grep -q 'alice after a blank' "$tmp/client.log" && ok "line after a blank one" || bad "after blank"
+n=$(grep -c ' alice [a-z]' "$tmp/client.log" || true)
 [ "$n" -eq 3 ] && ok "blank line left out (3 lines)" || bad "$n alice lines, want 3"
 grep -q 'replying to alice: first line' "$tmp/client.log" && ok "batch msgid is the first line's" || bad "reply to batch msgid"
 

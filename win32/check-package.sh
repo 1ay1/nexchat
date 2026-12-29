@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # The portable zip, run as someone who has none of MSYS2 would: from an MSYS2
 # shell after win32/package.sh,
 #   sh win32/check-package.sh 0.1.0
@@ -12,8 +13,10 @@ tmp=$(mktemp -d)
 pid=
 trap '[ -z "$pid" ] || kill -9 $pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
-( cd "$tmp" && 7z x -bso0 "$here/dist/nexchat-$version-windows-x64-portable.zip" )
-top=$tmp/nexchat-$version-windows-x64-portable
+case ${MSYSTEM_CARCH:-} in aarch64) arch=arm64 ;; *) arch=x64 ;; esac
+name=nexchat-$version-windows-$arch-portable
+( cd "$tmp" && 7z x -bso0 "$here/dist/$name.zip" )
+top=$tmp/$name
 exe=$top/bin/nexchat.exe
 cfg=$top/config
 

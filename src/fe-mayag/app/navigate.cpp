@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: MIT
 // navigate.cpp: moving between tabs, scrolling and searching
 
 #include "app.hpp"
 
-#include <glib.h>
+#include <locale>
+#include <regex>
 
 namespace nx::gui {
 
@@ -67,9 +69,44 @@ struct Looked {
     nx_key tab = 0;
     std::string query;
     bool match_case = false, regex = false;
-    std::uint64_t lines_rev = 0;
+    std::uint64_t lines_rev = 0;      // this tab's (ChatState::rev)
     bool operator==(const Looked&) const = default;
 } looked;
+
+/// One wchar_t for each character, counted as utf8_len() does.
+std::wstring wide(std::string_view s) {
+    std::wstring out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        if ((c & 0xC0) == 0x80) continue;
+        std::uint32_t cp = c < 0x80 ? c : c < 0xE0 ? c & 0x1Fu : c < 0xF0 ? c & 0x0Fu : c & 0x07u;
+        for (std::size_t k = i + 1; k < s.size() && (static_cast<unsigned char>(s[k]) & 0xC0) == 0x80; ++k) cp = cp << 6 | (static_cast<unsigned char>(s[k]) & 0x3Fu);
+        out += cp <= 0x10FFFF && (sizeof(wchar_t) > 2 || cp <= 0xFFFF) ? static_cast<wchar_t>(cp) : L'\uFFFD';
+    }
+    return out;
+}
+
+/// What's typed in Find; none while it's half a regular expression.
+std::optional<std::wregex> pattern(const SearchState& f) {
+    std::wstring text;
+    for (const wchar_t c : wide(f.in.text)) {
+        if (!f.regex && std::wstring_view{L"\\^$.|?*+()[]{}"}.contains(c)) text += L'\\';
+        text += c;
+    }
+    static const std::locale letters = [] {      // the case of more than a-z
+        for (const char* name : {"C.UTF-8", "en_US.UTF-8", ""})
+            try { return std::locale{name}; } catch (const std::runtime_error&) {}
+        return std::locale::classic();
+    }();
+    try {
+        std::wregex re;
+        re.imbue(letters);
+        re.assign(text, f.match_case ? std::regex_constants::ECMAScript : std::regex_constants::ECMAScript | std::regex_constants::icase);
+        return re;
+    } catch (const std::regex_error&) {
+        return std::nullopt;
+    }
+}
 }  // namespace
 
 void find_sync() {
@@ -80,7 +117,7 @@ void find_sync() {
     v.input.focused = !(v.search_open && f.focused);      // one caret
     if (!v.search_open) return;
     c.all_hits = f.highlight_all;
-    Looked now{s.cur, f.in.text, f.match_case, f.regex, s.lines_rev};
+    Looked now{s.cur, f.in.text, f.match_case, f.regex, c.rev};
     if (now == looked) return;
     const bool same_question = now.tab == looked.tab && now.query == looked.query && now.match_case == looked.match_case && now.regex == looked.regex;
     // the current one stays the current one when only lines were added
@@ -90,20 +127,15 @@ void find_sync() {
     c.hits.clear();
     c.hit = -1;
     if (!f.in.text.empty()) {
-        char* literal = f.regex ? nullptr : g_regex_escape_string(f.in.text.c_str(), -1);
-        const auto flags = static_cast<GRegexCompileFlags>(G_REGEX_OPTIMIZE | (f.match_case ? 0 : G_REGEX_CASELESS));
-        GRegex* re = g_regex_new(literal != nullptr ? literal : f.in.text.c_str(), flags, static_cast<GRegexMatchFlags>(0), nullptr);   // half typed: none
-        g_free(literal);
+        const auto re = pattern(f);
         const auto each = [&](const std::string& in, auto&& hit) {
-            GMatchInfo* m = nullptr;
-            if (g_utf8_validate(in.c_str(), -1, nullptr) && g_regex_match(re, in.c_str(), static_cast<GRegexMatchFlags>(0), &m))
-                do {
-                    int a = 0, b = 0;
-                    if (g_match_info_fetch_pos(m, 0, &a, &b) && b > a) hit(utf8_len(std::string_view{in}.substr(0, static_cast<std::size_t>(a))), utf8_len(std::string_view{in}.substr(0, static_cast<std::size_t>(b))));
-                } while (g_match_info_next(m, nullptr));
-            if (m != nullptr) g_match_info_free(m);
+            const std::wstring text = wide(in);
+            try {
+                for (std::wsregex_iterator m{text.begin(), text.end(), *re}, end; m != end; ++m)
+                    if (m->length() > 0) hit(static_cast<int>(m->position()), static_cast<int>(m->position() + m->length()));
+            } catch (const std::regex_error&) {}      // too much work, on this line
         };
-        if (re != nullptr) {
+        if (re) {
             for (std::size_t i = 0; i < c.lines.size(); ++i) {
                 if (c.lines[i].day) continue;
                 const int line = static_cast<int>(i);
@@ -112,7 +144,6 @@ void find_sync() {
                 each(strip_irc(sp.right), [&](int a, int b) { c.hits.push_back({line, a, b}); });
                 if (c.hits.size() == before && !c.lines[i].who.empty()) each(c.lines[i].who, [&](int, int) { if (c.hits.size() == before) c.hits.push_back({line, -1, -1}); });
             }
-            g_regex_unref(re);
         }
     }
     const int n = static_cast<int>(c.hits.size());

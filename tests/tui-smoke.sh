@@ -1,7 +1,10 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # nexchat-tui in a pty, keys and mouse (pyte as the terminal).
-# usage: tests/tui-smoke.sh path/to/nexchat-tui [script.py]   (default tui-smoke.py)
+# usage: tests/tui-smoke.sh path/to/nexchat-tui [script.py [its argument]]   (default tui-smoke.py)
 set -u
+# never the desktop's own bus: a nexchat that's tested isn't the one that's running
+export DBUS_SESSION_BUS_ADDRESS=disabled:
 here=$(cd "$(dirname "$0")" && pwd)
 # meson's PATH may find a python3 without pyte: try every python3 there is
 # (PATH first, then Homebrew's and the system's) for one that has it
@@ -10,12 +13,13 @@ try () {
 		[ -x "$py" ] || continue
 		case $py in *-config) continue ;; esac
 		if "$py" -c 'import pyte' 2>/dev/null; then
-			exec "$py" "$here/${script:-tui-smoke.py}" "$bin"
+			exec "$py" "$here/${script:-tui-smoke.py}" "$bin" ${extra:+"$extra"}
 		fi
 	done
 }
 bin=$1
 script=${2:-tui-smoke.py}
+extra=${3:-}
 old_ifs=$IFS
 IFS=:
 for d in $PATH; do

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Print a PNG as coarse text art plus its most common colours, so a
 screenshot can be checked from a terminal with no image viewer.
 usage: tests/ux/pngtext.py FILE.png [STEP]"""

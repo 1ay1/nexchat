@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Panel — see panel.hpp.
 
 #include "panel.hpp"

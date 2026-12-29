@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's Network List against fake_ircd: it opens at startup (no URL,
 gui_slist_skip off), a network is added and edited with keys AND mouse,
 saved to servlist.conf, and Connect logs in to the server.

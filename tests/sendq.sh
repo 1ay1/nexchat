@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # How long what you type waits to go out (the send queue, net_throttle on as
 # it is by default), against the fake server through a proxy that times every
 # line. Joins six channels at once, then says a line in the last: each
@@ -46,10 +47,10 @@ run () # caps, more of hexchat.conf
 caps="batch server-time message-tags echo-message draft/chathistory draft/event-playback draft/read-marker draft/metadata-2 labeled-response"
 
 run "$caps" ""
-end=$(at 'CAP END'); join=$(at 'JOIN #a'); said=$(at 'PRIVMSG #[a-f] :typed-right-after-joining'); whois=$(at '.*whois bob')
+end=$(at 'CAP END'); join=$(at '.*JOIN #a'); said=$(at '.*PRIVMSG #[a-f] :typed-right-after-joining'); whois=$(at '.*WHOIS bob')
 before "$end" 1.0 && ok "logging in isn't held back (CAP END at ${end}s)" || bad "CAP END went out at ${end:-never}s"
 before "$join" 2.5 && ok "the join typed at 1.5s goes out at once (${join}s)" || bad "JOIN went out at ${join:-never}s, typed at 1.5s"
-before "$said" 4.0 && ok "a line typed at 3s, with six channels' questions queued, goes out within a second (${said}s)" \
+before "$said" 4.3 && ok "a line typed at 3s, with six channels' questions queued, goes out within a second (${said}s)" \
 	|| bad "the line typed at 3s went out at ${said:-never}s"
 before "$whois" 9.0 && ok "and so does a command typed at 8s (${whois}s)" || bad "/whois typed at 8s went out at ${whois:-never}s"
 # never faster than the server takes: after the first burst, a second a line

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::chat — see chat.hpp.
 
 #include "chat.hpp"
@@ -19,6 +20,14 @@ namespace nx::tui {
 
 // ── ChatBuffer ──────────────────────────────────────────────────────────
 
+/// Of the nick column: without its brackets, and with them.
+static std::pair<int, int> left_width(const ChatLine& l) {
+    if (l.left.empty() || l.day) return {0, 0};
+    const std::string plain = parse_irc(l.left).text;
+    const int wd = display_width(plain);
+    return {plain.size() > 2 && plain.front() == '<' && plain.back() == '>' ? wd - 2 : wd, wd};
+}
+
 LineId ChatBuffer::add(std::string_view text, std::time_t stamp, bool hilight, ChatLine::Kind kind) {
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.remove_suffix(1);
     const auto [l, r] = split_columns(text);
@@ -30,25 +39,46 @@ LineId ChatBuffer::add(std::string_view text, std::time_t stamp, bool hilight, C
     line.hilight = hilight;
     line.kind = kind;
     lines_.push_back(std::move(line));
-    while (max_ && lines_.size() > max_) lines_.pop_front();
+    // the widest nick is still known, unless it's the one that goes
+    bool known = widest_at_ == version_;
+    if (known) {
+        const auto [bare, whole] = left_width(lines_.back());
+        widest_[0] = std::max(widest_[0], bare), widest_[1] = std::max(widest_[1], whole);
+    }
+    while (max_ && lines_.size() > max_ + older_) {
+        if (known) {
+            const auto [bare, whole] = left_width(lines_.front());
+            known = bare < widest_[0] && whole < widest_[1];
+        }
+        lines_.pop_front();
+    }
     ++version_;
+    if (known) widest_at_ = version_;
     return lines_.back().id;
 }
 
-bool ChatBuffer::add_older(std::string_view text, std::time_t stamp, ChatLine::Kind kind) {
-    // full: older lines would only push newer ones out
-    if (max_ && lines_.size() >= max_) return false;
+void ChatBuffer::pop_top() {
+    lines_.pop_front();
+    if (older_) --older_;
+}
+
+void ChatBuffer::fit() {
+    while (max_ && lines_.size() > max_ + older_) lines_.pop_front();
+}
+
+void ChatBuffer::add_older(std::string_view text, std::time_t stamp, ChatLine::Kind kind, bool hilight) {
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.remove_suffix(1);
     const auto [l, r] = split_columns(text);
     ChatLine line;
     line.id = lines_.empty() ? next_id_++ : lines_.front().id - 1;
     line.stamp = stamp;
     line.kind = kind;
+    line.hilight = hilight;
     line.left = std::string{l};
     line.right = std::string{r};
     lines_.push_front(std::move(line));
+    ++older_;
     ++version_;
-    return true;
 }
 
 void ChatBuffer::replace_back(std::string_view text) {
@@ -94,6 +124,7 @@ bool ChatBuffer::react(std::string_view who, std::string_view text, std::string_
 
 void ChatBuffer::clear() {
     lines_.clear();
+    older_ = 0;
     marker_.reset();
     ++version_;
 }
@@ -102,12 +133,8 @@ int ChatBuffer::widest_left(bool brackets) const {
     if (widest_at_ != version_) {
         widest_[0] = widest_[1] = 0;
         for (const ChatLine& l : lines_) {
-            if (l.left.empty() || l.day) continue;
-            const std::string plain = parse_irc(l.left).text;
-            int wd = display_width(plain);
-            widest_[1] = std::max(widest_[1], wd);
-            if (plain.size() > 2 && plain.front() == '<' && plain.back() == '>') wd -= 2;
-            widest_[0] = std::max(widest_[0], wd);
+            const auto [bare, whole] = left_width(l);
+            widest_[0] = std::max(widest_[0], bare), widest_[1] = std::max(widest_[1], whole);
         }
         widest_at_ = version_;
     }
@@ -120,9 +147,38 @@ int day_of(std::time_t t) {
     localtime_r(&t, &tm);
     return (tm.tm_year + 1900) * 10000 + (tm.tm_mon + 1) * 100 + tm.tm_mday;
 }
+// "Tuesday, 14 October", with the year when it isn't this one
+std::string day_text(std::time_t t) {
+    std::tm tm{};
+    localtime_r(&t, &tm);
+    std::tm now{};
+    const std::time_t n = std::time(nullptr);
+    localtime_r(&n, &now);
+    char buf[64];
+    std::strftime(buf, sizeof buf, tm.tm_year == now.tm_year ? "%A, %e %B" : "%A, %e %B %Y", &tm);
+    std::string date = buf;
+    for (std::size_t p; (p = date.find("  ")) != std::string::npos;) date.erase(p, 1);
+    return date;
+}
 }  // namespace
 
-// textgui.c day_separator: before the first line of a new day; a fresh
+bool ChatBuffer::same_day(std::time_t a, std::time_t b) { return day_of(a) == day_of(b); }
+
+void ChatBuffer::add_older_day(std::time_t stamp) {
+    add_older(day_text(stamp), stamp);
+    ChatLine& line = lines_.front();
+    line.right = line.left.empty() ? line.right : line.left;
+    line.left.clear();
+    line.day = true;
+}
+
+void ChatBuffer::drop_top_day(std::time_t stamp) {
+    if (lines_.empty() || !lines_.front().day || !same_day(lines_.front().stamp, stamp)) return;
+    pop_top();
+    ++version_;
+}
+
+// Before the first line of a new day; a fresh
 // buffer only when it starts in the past
 void ChatBuffer::add_day_if_new(std::time_t stamp) {
     if (!stamp) return;
@@ -132,49 +188,42 @@ void ChatBuffer::add_day_if_new(std::time_t stamp) {
         if (it->stamp) { last = day_of(it->stamp); break; }
     if (day == last) return;
     if (!last && day == day_of(std::time(nullptr))) return;
-    std::tm tm{};
-    localtime_r(&stamp, &tm);
-    std::tm now{};
-    const std::time_t n = std::time(nullptr);
-    localtime_r(&n, &now);
-    char buf[64];
-    std::strftime(buf, sizeof buf, tm.tm_year == now.tm_year ? "%A, %e %B" : "%A, %e %B %Y", &tm);
-    std::string date = buf;
-    for (std::size_t p; (p = date.find("  ")) != std::string::npos;) date.erase(p, 1);
     ChatLine line;
     line.id = next_id_++;
     line.stamp = stamp;
-    line.right = date;
+    line.right = day_text(stamp);
     line.day = true;
     lines_.push_back(std::move(line));
-    while (max_ && lines_.size() > max_) lines_.pop_front();
+    fit();
     ++version_;
 }
 
 void ChatBuffer::trim(int n) {
     if (n == 0) { clear(); return; }
-    for (; n > 0 && !lines_.empty(); --n) lines_.pop_front();
+    for (; n > 0 && !lines_.empty(); --n) pop_top();
     for (; n < 0 && !lines_.empty(); ++n) lines_.pop_back();
+    older_ = std::min(older_, lines_.size());
     ++version_;
 }
 
 void ChatBuffer::set_max_lines(std::size_t n) {
     max_ = n;
-    while (max_ && lines_.size() > max_) lines_.pop_front();
+    fit();
     ++version_;
 }
 
+// Ids only go up, but not always by one: /clear -N takes lines off the end.
 std::optional<std::size_t> ChatBuffer::index_of(LineId id) const noexcept {
-    if (lines_.empty() || id < lines_.front().id || id > lines_.back().id) return std::nullopt;
-    // Ids are dense and increasing: the line is at a fixed offset.
-    const std::size_t i = static_cast<std::size_t>(id - lines_.front().id);
-    return i < lines_.size() && lines_[i].id == id ? std::optional{i} : std::nullopt;
+    const auto it = std::lower_bound(lines_.begin(), lines_.end(), id, [](const ChatLine& l, LineId want) { return l.id < want; });
+    return it != lines_.end() && it->id == id ? std::optional{static_cast<std::size_t>(it - lines_.begin())} : std::nullopt;
 }
 
 std::optional<std::size_t> ChatBuffer::marker_index() const noexcept {
     if (!marker_ || lines_.empty() || *marker_ > lines_.back().id) return std::nullopt;
     if (*marker_ <= lines_.front().id) return std::nullopt;   // everything is new: no line to mark
-    return index_of(*marker_);
+    // the first one since, if the very first is gone
+    const auto it = std::lower_bound(lines_.begin(), lines_.end(), *marker_, [](const ChatLine& l, LineId want) { return l.id < want; });
+    return static_cast<std::size_t>(it - lines_.begin());
 }
 
 // ── one line ────────────────────────────────────────────────────────────
@@ -500,7 +549,7 @@ const std::vector<Rich>& line_rows(const ChatLine& line, const ChatStyle& st, in
         Rich nick = cut ? left.take(nick_w - 1) : left;
         if (cut) nick.append("…", left.runs.empty() ? Style{} : left.runs.back().style);
         const int nick_pad = nick_w - nick.width();
-        // indent on: right-aligned against the │ (xtext's); off: flush left
+        // indent on: right-aligned against the │; off: flush left
         nick = st.indent ? nick.pad_left(nick_w) : nick.pad_right(nick_w);
         // the separator: │ dim; a line that mentions you gets a bright ┃
         Rich sep = line.hilight && st.separator
@@ -901,7 +950,7 @@ std::optional<ChatView::Hit> ChatView::hit(int x, int y) const {
     if (r.marker || r.cells.empty()) return std::nullopt;
     if (x < 0) x = 0;
     // Past the end of the row: the end of the text on it (a drag past the
-    // edge selects to the end of the line, as xtext does).
+    // edge selects to the end of the line, as in the window).
     if (static_cast<std::size_t>(x) >= r.cells.size()) {
         for (std::size_t i = r.cells.size(); i-- > 0;)
             if (r.cells[i].src != RowCell::None) {
@@ -981,7 +1030,7 @@ std::string ChatView::selection_text(const ChatBuffer& buf) const {
     for (std::size_t li = la; li <= lb; ++li) {
         const ChatLine& line = buf[li];
         if (line.cached_cols < 0) (void)line_rows(line, last_style_, last_w_);
-        // The line's text as copied: "nick\ttext" like xtext, minus the tab.
+        // The line's text as copied: "nick text", without the tab.
         auto part = [&](bool left, std::size_t from, std::size_t to) {
             const std::string& t = left ? line.plain_left : line.plain_right;
             to = std::min(to, t.size());

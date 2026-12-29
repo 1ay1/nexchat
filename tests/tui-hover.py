@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Hover in the TUI (mode 1003 motion), against fake_ircd --demo: what a
 click would act on is underlined while the pointer is over it, and only then.
 

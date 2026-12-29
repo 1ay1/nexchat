@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // hooks.cpp: what the core tells the GUI (bridge.h's nx_ui_*), into State
 
 #include "state.hpp"
@@ -84,9 +85,12 @@ int day_of(std::time_t t) {
     return tm.tm_year * 366 + tm.tm_yday;
 }
 std::string day_text(std::time_t t) {
-    const std::tm tm = nx::local_time(t);
+    const std::tm tm = nx::local_time(t), now = nx::local_time(std::time(nullptr));
     char out[64];
-    return std::strftime(out, sizeof out, "%A, %e %B", &tm) == 0 ? std::string{} : std::string{out};
+    // the year, when it isn't this one
+    std::string s = std::strftime(out, sizeof out, tm.tm_year == now.tm_year ? "%A, %e %B" : "%A, %e %B %Y", &tm) == 0 ? std::string{} : std::string{out};
+    if (const auto two = s.find("  "); two != std::string::npos) s.erase(two, 1);     // %e pads
+    return s;
 }
 ChatLine make_line(const State& s, std::string text, std::time_t stamp, int kind) {
     using K = ChatLine::Kind;
@@ -125,7 +129,7 @@ std::string list(const std::vector<std::string>& v) {
     if (v.size() > shown) s += " and " + std::to_string(v.size() - shown) + " more";
     return s;
 }
-std::size_t cp_to_byte(const std::string& s, int cp) { return ircpp::ui::cp_offset(s, std::max(cp, 0)); }
+std::size_t cp_to_byte(const std::string& s, int cp) { return nx::kit::ui::cp_offset(s, std::max(cp, 0)); }
 int byte_to_cp(const std::string& s, std::size_t b) {
     int n = 0;
     for (std::size_t i = 0; i < b && i < s.size(); ++i) n += (static_cast<unsigned char>(s[i]) & 0xC0) != 0x80;
@@ -136,9 +140,11 @@ int byte_to_cp(const std::string& s, std::size_t b) {
 
 void State::trim(Buffer& b, std::size_t max) {
     ChatState& c = chat(b);
+    if (max != 0) max += b.older_kept;
     // in steps, so a busy channel doesn't move every line on every print
     if (max == 0 || c.lines.size() <= max + max / 10) return;
     const std::size_t n = c.lines.size() - max;
+    b.older_none = false;       // it can be asked for again
     c.lines.erase(c.lines.begin(), c.lines.begin() + static_cast<std::ptrdiff_t>(n));
     b.stamps.erase(b.stamps.begin(), b.stamps.begin() + static_cast<std::ptrdiff_t>(n));
     const int d = static_cast<int>(n);
@@ -155,7 +161,7 @@ void State::hide_sending(ChatState& c) {
     if (c.ghosts == 0) return;
     c.lines.resize(c.lines.size() - static_cast<std::size_t>(std::exchange(c.ghosts, 0)));
     if (const int n = static_cast<int>(c.lines.size()); c.sel_anchor >= n || c.sel_end >= n) chat_select::clear(c);
-    ++lines_rev;
+    c.rev = ++lines_rev;
 }
 
 void State::show_sending() {
@@ -186,7 +192,7 @@ void State::show_sending() {
         c.lines.push_back(std::move(l));
         ++c.ghosts;
     }
-    ++lines_rev;
+    c.rev = ++lines_rev;
     if (stuck) c.scroll.offset.y = 1.0e9f;
 }
 
@@ -204,7 +210,7 @@ void State::print(Buffer& b, std::string text, std::time_t stamp, int kind) {
     }
     c.lines.push_back(make_line(*this, std::move(text), stamp, kind));
     b.stamps.push_back(stamp);
-    ++lines_rev;
+    c.rev = ++lines_rev;
     if (!focused && b.key == cur && (kind & (NX_LINE_MSG | NX_LINE_ACTION | NX_LINE_NOTICE)) != 0 && (kind & NX_LINE_OWN) == 0) {
         ++b.missed;
         b.missed_mentions += (kind & NX_LINE_HILIGHT) != 0 || b.kind == ChanKind::dialog;
@@ -215,7 +221,7 @@ void State::print(Buffer& b, std::string text, std::time_t stamp, int kind) {
         c.marker_after = static_cast<int>(c.lines.size()) - 2;
         c.unread = true;
     }
-    if (stuck) c.scroll.offset.y = 1.0e9f;
+    if (stuck) { c.scroll.offset.y = 1.0e9f; b.older_kept = 0; }     // done with what was loaded above
     else ++c.new_lines;
     trim(b, static_cast<std::size_t>(std::max(pref("text_max_lines"), 0)));
     stale = true;
@@ -296,30 +302,30 @@ void State::read_prefs() {
     const float pt = sp == std::string::npos ? 0.0f : static_cast<float>(std::atof(font.c_str() + sp + 1));
     const std::string family = pt > 0 ? font.substr(0, sp) : font;
     const bool ours = family.empty() || family == "Monospace";
-    (void)ircpp::app::use_chat_font(ours ? "" : family);
+    (void)nx::kit::app::use_chat_font(ours ? "" : family);
     const int zoom = std::clamp(pref("text_zoom"), 50, 300);
     p.text_size = std::round((ours && pt == 9.0f ? 13.0f : pt > 0 ? pt * 4.0f / 3.0f : 13.0f) * static_cast<float>(zoom) / 100.0f);
     // the window's own font, "Inter 10". None chosen: the desktop's (asked
     // once), and where that names none we have, what mayag takes for the platform
     {
-        using ircpp::app::NamedFont;
-        const NamedFont want = ircpp::app::parse_font(pref_str("gui_font"));
-        std::string ui = ircpp::app::installed_family(want.family);
+        using nx::kit::app::NamedFont;
+        const NamedFont want = nx::kit::app::parse_font(pref_str("gui_font"));
+        std::string ui = nx::kit::app::installed_family(want.family);
         float ui_pt = want.pt;
         if (ui.empty()) {
             static const NamedFont sys = [] {
                 for (int n = 0;; ++n) {
                     const char* c = nx_system_font(n);
                     if (c == nullptr) return NamedFont{};
-                    NamedFont f = ircpp::app::parse_font(c);
-                    f.family = ircpp::app::installed_family(f.family);
+                    NamedFont f = nx::kit::app::parse_font(c);
+                    f.family = nx::kit::app::installed_family(f.family);
                     if (!f.family.empty()) return f;
                 }
             }();
             ui = sys.family;
             if (ui_pt <= 0) ui_pt = std::clamp(sys.pt, 0.0f, 12.0f);       // its size comes with it (a huge one is the desktop's scaling, not ours)
         }
-        (void)ircpp::app::use_ui_font(ui);
+        (void)nx::kit::app::use_ui_font(ui);
         p.ui_size = ui_pt > 0 ? std::clamp(std::round(ui_pt * 4.0f / 3.0f), 9.0f, 40.0f) : 0.0f;
     }
     if (const char* t = nx_core_tui_get("gui_theme"); t && *t) theme = t;
@@ -365,7 +371,14 @@ void State::sync() {
     v.modes = b->modes;
     // thousands of names: copied when they changed, not for every line that comes
     if (std::exchange(users_shown, b->users_rev) != b->users_rev) {
+        // who's selected stays so, wherever they are now
+        std::vector<std::string> chosen;
+        for (const int i : v.user_sel)
+            if (i >= 0 && i < static_cast<int>(v.users.size())) chosen.push_back(v.users[static_cast<std::size_t>(i)].nick);
+        v.user_sel.clear();
         v.users = b->users;
+        for (std::size_t i = 0; !chosen.empty() && i < v.users.size(); ++i)
+            if (std::ranges::contains(chosen, v.users[i].nick)) v.user_sel.push_back(static_cast<int>(i));
         // ...and their names as the chat looks them up
         v.chat.nicks.clear();
         for (const User& u : v.users) {
@@ -374,6 +387,7 @@ void State::sync() {
             v.chat.nicks.push_back(std::move(low));
         }
         std::ranges::sort(v.chat.nicks);
+        v.chat.nicks_rev = b->users_rev;
     }
     std::erase_if(v.user_sel, [&](int i) { return i >= static_cast<int>(v.users.size()); });
     v.chat.plain = v.type == SessionView::server;
@@ -416,7 +430,6 @@ void State::sync() {
 extern "C" {
 
 // every update redraws; what the core changes, it changes inside one
-void ui_dirty(void) { state().stale = true; }
 
 // ── buffers ─────────────────────────────────────────────────────────────
 void nx_ui_buffer_new(nx_key k, nx_key net, int kind, const char* name, int focus) {
@@ -492,7 +505,7 @@ void nx_ui_clear(nx_key k, int lines) {
     // as HexChat's /clear: 0 all, n the oldest n, -n the newest n
     const std::size_t n = lines == 0 ? have : std::min(have, static_cast<std::size_t>(std::abs(lines)));
     const auto d = static_cast<std::ptrdiff_t>(n);
-    ++s.lines_rev;
+    c.rev = ++s.lines_rev;
     if (lines >= 0) c.shifted -= static_cast<int>(n);
     if (lines < 0) {
         c.lines.erase(c.lines.end() - d, c.lines.end());
@@ -503,13 +516,14 @@ void nx_ui_clear(nx_key k, int lines) {
     }
     c.marker_after = -1;
     c.new_lines = 0;
+    b->older_kept = std::min(b->older_kept, c.lines.size());
     chat_select::clear(c);
     c.scroll.offset.y = 1.0e9f;
     b->joinpart = {};
     s.stale = true;
 }
-void nx_ui_print_older(nx_key k, const char* text, time_t stamp) {
-    if (Buffer* b = state().buf(k)) b->older.emplace_back(text ? text : "", stamp);
+void nx_ui_print_older(nx_key k, const char* text, time_t stamp, int kind) {
+    if (Buffer* b = state().buf(k)) b->older.push_back({text ? text : "", stamp, kind});
 }
 void nx_ui_older_done(nx_key k, int n) {
     State& s = state();
@@ -522,17 +536,32 @@ void nx_ui_older_done(nx_key k, int n) {
     s.hide_sending(c);
     std::vector<ChatLine> lines;
     std::vector<std::time_t> stamps;
-    int day = -1;
-    for (auto& [text, stamp] : b->older) {
-        if (day >= 0 && day_of(stamp) != day) { lines.push_back(ChatLine{.text = day_text(stamp), .day = true}); stamps.push_back(stamp); }
-        day = day_of(stamp);
-        lines.push_back(make_line(s, std::move(text), stamp, 0));
-        stamps.push_back(stamp);
+    const auto day_line = [&](std::time_t at) {
+        if (pref("text_day_sep") == 0) return;
+        lines.push_back(ChatLine{.text = day_text(at), .day = true});
+        stamps.push_back(at);
+    };
+    int day = day_of(std::time(nullptr));       // the top line says its day, unless it's today
+    for (Buffer::Older& o : b->older) {
+        if (const int d = day_of(o.stamp); d != std::exchange(day, d)) day_line(o.stamp);
+        lines.push_back(make_line(s, std::move(o.text), o.stamp, o.kind));
+        stamps.push_back(o.stamp);
     }
     b->older.clear();
-    const int d = static_cast<int>(lines.size());
+    b->older_kept += lines.size();
+    int d = static_cast<int>(lines.size());
+    if (c.lines.empty()) b->last_day = day;
+    else if (day_of(b->stamps.front()) != day) {
+        // what was on top began a day without saying so
+        if (!c.lines.front().day) { day_line(b->stamps.front()); d = static_cast<int>(lines.size()); }
+    } else if (c.lines.front().day) {
+        // said above now
+        c.lines.erase(c.lines.begin());
+        b->stamps.erase(b->stamps.begin());
+        --d;
+    }
     c.shifted += d;         // the reader keeps their place
-    ++s.lines_rev;
+    c.rev = ++s.lines_rev;
     c.lines.insert(c.lines.begin(), std::make_move_iterator(lines.begin()), std::make_move_iterator(lines.end()));
     b->stamps.insert(b->stamps.begin(), stamps.begin(), stamps.end());
     if (c.marker_after >= 0) c.marker_after += d;
@@ -569,7 +598,7 @@ int nx_ui_joinpart(nx_key k, int kind, const char* nick, time_t stamp) {
     s.hide_sending(c);
     if (!c.lines.empty()) {
         c.lines.back() = make_line(s, std::move(t), stamp, 0);
-        ++s.lines_rev;
+        c.rev = ++s.lines_rev;
         b->stamps.back() = stamp;
     }
     s.stale = true;
@@ -593,7 +622,7 @@ int nx_ui_react(nx_key k, const char* who, const char* text, const char* summary
             l.text += "\x0f   \x03" "14\x02\x02" + std::string{on} + "\x0f";
         }
         l.is = {};      // it's measured again
-        ++s.lines_rev;
+        c.rev = ++s.lines_rev;
         s.stale = true;
         return 1;
     }

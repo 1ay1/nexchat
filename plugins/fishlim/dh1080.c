@@ -1,223 +1,109 @@
-/* HexChat
-*
-* This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU General Public License for more details.
-*
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
-*/
-
-/*
- * For Diffie-Hellman key-exchange a 1080bit germain prime is used, the
- * generator g=2 renders a field Fp from 1 to p-1. Therefore breaking it
- * means to solve a discrete logarithm problem with no less than 1080bit.
+/* SPDX-License-Identifier: MIT
  *
- * Base64 format is used to send the public keys over IRC.
- *
- * The calculated secret key is hashed with SHA-256, the result is converted
- * to base64 for final use with blowfish.
+ * DH1080, how FiSH clients agree on a key: Diffie-Hellman with a prime of 1080
+ * bits everyone shares and generator 2. The Blowfish key is the SHA-256 of the
+ * shared number (big-endian, no leading zeros), in the base64 below.
  */
 
-#include "config.h"
-#include "dh1080.h"
-
-/* DH1080 needs the raw low-level DH API; OpenSSL 3 deprecates it but keeps it */
-#define OPENSSL_SUPPRESS_DEPRECATED
+#include <stdlib.h>
+#include <string.h>
 #include <openssl/bn.h>
-#include <openssl/dh.h>
+#include <openssl/crypto.h>
 #include <openssl/sha.h>
 
-#include <string.h>
-#include <glib.h>
+#include "dh1080.h"
+#include "utils.h"
 
-#define DH1080_PRIME_BITS 1080
-#define DH1080_PRIME_BYTES 135
-#define SHA256_DIGEST_LENGTH 32
-#define B64ABC "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-#define MEMZERO(x) memset(x, 0x00, sizeof(x))
+#define KEY_BYTES 135
 
-/* All clients must use the same prime number to be able to keyx */
-static const guchar prime1080[DH1080_PRIME_BYTES] =
-{
-	0xFB, 0xE1, 0x02, 0x2E, 0x23, 0xD2, 0x13, 0xE8, 0xAC, 0xFA, 0x9A, 0xE8, 0xB9, 0xDF, 0xAD, 0xA3, 0xEA,
-	0x6B, 0x7A, 0xC7, 0xA7, 0xB7, 0xE9, 0x5A, 0xB5, 0xEB, 0x2D, 0xF8, 0x58, 0x92, 0x1F, 0xEA, 0xDE, 0x95,
-	0xE6, 0xAC, 0x7B, 0xE7, 0xDE, 0x6A, 0xDB, 0xAB, 0x8A, 0x78, 0x3E, 0x7A, 0xF7, 0xA7, 0xFA, 0x6A, 0x2B,
-	0x7B, 0xEB, 0x1E, 0x72, 0xEA, 0xE2, 0xB7, 0x2F, 0x9F, 0xA2, 0xBF, 0xB2, 0xA2, 0xEF, 0xBE, 0xFA, 0xC8,
-	0x68, 0xBA, 0xDB, 0x3E, 0x82, 0x8F, 0xA8, 0xBA, 0xDF, 0xAD, 0xA3, 0xE4, 0xCC, 0x1B, 0xE7, 0xE8, 0xAF,
-	0xE8, 0x5E, 0x96, 0x98, 0xA7, 0x83, 0xEB, 0x68, 0xFA, 0x07, 0xA7, 0x7A, 0xB6, 0xAD, 0x7B, 0xEB, 0x61,
-	0x8A, 0xCF, 0x9C, 0xA2, 0x89, 0x7E, 0xB2, 0x8A, 0x61, 0x89, 0xEF, 0xA0, 0x7A, 0xB9, 0x9A, 0x8A, 0x7F,
-	0xA9, 0xAE, 0x29, 0x9E, 0xFA, 0x7B, 0xA6, 0x6D, 0xEA, 0xFE, 0xFB, 0xEF, 0xBF, 0x0B, 0x7D, 0x8B
-};
+static const char prime_hex[] =
+    "FBE1022E23D213E8ACFA9AE8B9DFADA3EA6B7AC7A7B7E95AB5EB2DF858921FEADE95E6AC7BE7DE6ADBAB8A783E7AF7A7FA6A2B7B"
+    "EB1E72EAE2B72F9FA2BFB2A2EFBEFAC868BADB3E828FA8BADFADA3E4CC1BE7E8AFE85E9698A783EB68FA07A77AB6AD7BEB618ACF"
+    "9CA2897EB28A6189EFA07AB99A8A7FA9AE299EFA7BA66DEAFEFBEFBF0B7D8B";
 
-static DH *g_dh;
+/* Its base64 has no '=': an 'A' at the end says there would have been none. */
+static char *encode(const unsigned char *data, size_t len) {
+    char *b64 = base64_encode(data, len);
+    char *pad = strchr(b64, '=');
 
-int
-dh1080_init (void)
-{
-	g_return_val_if_fail (g_dh == NULL, 0);
-
-	if ((g_dh = DH_new()))
-	{
-		int codes;
-		BIGNUM *p, *g;
-
-		p = BN_bin2bn (prime1080, DH1080_PRIME_BYTES, NULL);
-		g = BN_new ();
-
-		if (p == NULL || g == NULL)
-			return 1;
-
-		BN_set_word (g, 2);
-
-		if (!DH_set0_pqg (g_dh, p, NULL, g))
-			return 1;
-
-		if (DH_check (g_dh, &codes))
-			return codes == 0;
-	}
-
-	return 0;
+    if (pad) {
+        *pad = '\0';
+        return b64;
+    }
+    pad = str_printf("%sA", b64);
+    free(b64);
+    return pad;
 }
 
-void
-dh1080_deinit (void)
-{
-	g_clear_pointer (&g_dh, DH_free);
+/* The number in such a string, NULL if it isn't one */
+static BIGNUM *decode(const char *b64) {
+    size_t len = strlen(b64), bytes_len;
+    unsigned char *bytes;
+    BIGNUM *number;
+
+    if (len % 4 == 1 && b64[len - 1] == 'A')
+        len--;
+    if (len == 0 || strspn(b64, BASE64_CHARS) < len)
+        return NULL;
+
+    bytes = base64_decode(b64, len, &bytes_len);
+    number = BN_bin2bn(bytes, bytes_len, NULL);
+    OPENSSL_cleanse(bytes, bytes_len);
+    free(bytes);
+    return number;
 }
 
-static inline int
-DH_verifyPubKey (BIGNUM *pk)
-{
-	int codes;
-	return DH_check_pub_key (g_dh, pk, &codes) && codes == 0;
+bool dh1080_generate_key(char **priv_key, char **pub_key) {
+    unsigned char bytes[KEY_BYTES];
+    BN_CTX *ctx = BN_CTX_new();
+    BIGNUM *p = NULL, *g = BN_new(), *priv = BN_new(), *pub = BN_new();
+    bool ok = false;
+
+    if (ctx && g && priv && pub && BN_hex2bn(&p, prime_hex) && BN_set_word(g, 2) && BN_priv_rand_range(priv, p)) {
+        BN_set_flags(priv, BN_FLG_CONSTTIME);
+        /* always all 135 bytes: other clients refuse a public key that came out shorter */
+        if (BN_mod_exp(pub, g, priv, p, ctx) && BN_bn2binpad(pub, bytes, KEY_BYTES) == KEY_BYTES) {
+            *pub_key = encode(bytes, KEY_BYTES);
+            BN_bn2binpad(priv, bytes, KEY_BYTES);
+            *priv_key = encode(bytes, KEY_BYTES);
+            OPENSSL_cleanse(bytes, KEY_BYTES);
+            ok = true;
+        }
+    }
+
+    BN_free(pub);
+    BN_clear_free(priv);
+    BN_free(g);
+    BN_free(p);
+    BN_CTX_free(ctx);
+    return ok;
 }
 
-static guchar *
-dh1080_decode_b64 (const char *data, gsize *out_len)
-{
-	GString *str = g_string_new (data);
+bool dh1080_compute_key(const char *priv_key, const char *pub_key, char **secret_key) {
+    unsigned char bytes[KEY_BYTES], hash[SHA256_DIGEST_LENGTH];
+    BN_CTX *ctx = BN_CTX_new();
+    BIGNUM *p = NULL, *top = NULL, *shared = BN_new();
+    BIGNUM *priv = decode(priv_key), *pub = decode(pub_key);
+    bool ok = false;
 
-	if (str->len % 4 == 1 && str->str[str->len - 1] == 'A')
-		g_string_truncate (str, str->len - 1);
+    /* 0, 1 and p-1 would make a secret anyone can guess */
+    if (ctx && shared && priv && pub && BN_hex2bn(&p, prime_hex) && (top = BN_dup(p)) && BN_sub_word(top, 1)
+        && BN_cmp(pub, BN_value_one()) > 0 && BN_cmp(pub, top) < 0) {
+        BN_set_flags(priv, BN_FLG_CONSTTIME);
+        if (BN_mod_exp(shared, pub, priv, p, ctx)) {
+            SHA256(bytes, BN_bn2bin(shared, bytes), hash);
+            *secret_key = encode(hash, sizeof(hash));
+            OPENSSL_cleanse(bytes, sizeof(bytes));
+            OPENSSL_cleanse(hash, sizeof(hash));
+            ok = true;
+        }
+    }
 
-	while (str->len % 4 != 0)
-		g_string_append_c (str, '=');
-
-	/* decodes in place, so the result is str's own buffer */
-	g_base64_decode_inplace (str->str, out_len);
-	return (guchar *) g_string_free (str, FALSE);
-}
-
-static char *
-dh1080_encode_b64 (const guchar *data, gsize data_len)
-{
-	char *ret = g_base64_encode (data, data_len);
-	char *p;
-
-	if (!(p = strchr (ret, '=')))
-	{
-		char *new_ret = g_new(char, strlen(ret) + 2);
-		strcpy (new_ret, ret);
-		strcat (new_ret, "A");
-		g_free (ret);
-		ret = new_ret;
-	}
-	else
-	{
-		*p = '\0';
-	}
-
-  	return ret;
-}
-
-int
-dh1080_generate_key (char **priv_key, char **pub_key)
-{
-	guchar buf[DH1080_PRIME_BYTES];
-	int len;
-	DH *dh;
-	const BIGNUM *dh_priv_key, *dh_pub_key;
-
-  	g_assert (priv_key != NULL);
-	g_assert (pub_key != NULL);
-
-  	dh = DHparams_dup (g_dh);
-	if (!dh)
-		return 0;
-
-	if (!DH_generate_key (dh))
-	{
-		DH_free (dh);
-		return 0;
-	}
-
-	DH_get0_key (dh, &dh_pub_key, &dh_priv_key);
-
-	MEMZERO (buf);
-	len = BN_bn2bin (dh_priv_key, buf);
-	*priv_key = dh1080_encode_b64 (buf, len);
-
-	MEMZERO (buf);
-	len = BN_bn2bin (dh_pub_key, buf);
-	*pub_key = dh1080_encode_b64 (buf, len);
-
-	OPENSSL_cleanse (buf, sizeof (buf));
-	DH_free (dh);
-	return 1;
-}
-
-int
-dh1080_compute_key (const char *priv_key, const char *pub_key, char **secret_key)
-{
-	char *pub_key_data;
-	gsize pub_key_len;
-	BIGNUM *pk;
-	DH *dh;
-	BIGNUM *temp_pub_key = BN_new();
-
-	g_assert (secret_key != NULL);
-
-	/* Verify base64 strings */
-	if (strspn (priv_key, B64ABC) != strlen (priv_key)
-	    || strspn (pub_key, B64ABC) != strlen (pub_key))
-		return 0;
-
-	dh = DHparams_dup (g_dh);
-
-	pub_key_data = dh1080_decode_b64 (pub_key, &pub_key_len);
-	pk = BN_bin2bn (pub_key_data, pub_key_len, NULL);
-
-	if (DH_verifyPubKey (pk))
-	{
-		guchar shared_key[DH1080_PRIME_BYTES] = { 0 };
-		guchar sha256[SHA256_DIGEST_LENGTH] = { 0 };
-		char *priv_key_data;
-		gsize priv_key_len;
-		int shared_len;
-		BIGNUM *priv_key_num;
-
-		priv_key_data = dh1080_decode_b64 (priv_key, &priv_key_len);
-		priv_key_num = BN_bin2bn(priv_key_data, priv_key_len, NULL);
-		DH_set0_key (dh, temp_pub_key, priv_key_num);
-
-		shared_len = DH_compute_key (shared_key, pk, dh);
-		SHA256(shared_key, shared_len, sha256);
-		*secret_key = dh1080_encode_b64 (sha256, sizeof(sha256));
-
-		OPENSSL_cleanse (priv_key_data, priv_key_len);
-		g_free (priv_key_data);
-	}
-
-	BN_free (pk);
-	DH_free (dh);
-	g_free (pub_key_data);
-	return 1;
+    BN_free(pub);
+    BN_clear_free(priv);
+    BN_clear_free(shared);
+    BN_free(top);
+    BN_free(p);
+    BN_CTX_free(ctx);
+    return ok;
 }

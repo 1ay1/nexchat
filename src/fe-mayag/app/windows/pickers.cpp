@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // pickers.cpp: what opens over a window to choose something: a dropdown (with
 // a search, and each name in its own typeface, it's the font picker) and the
 // colour picker. One at a time.
@@ -120,7 +121,7 @@ void open_font_picker(std::uint64_t window, Vec2 at, float width, std::vector<st
     static std::map<std::string, typo::system::LoadedFamily> read;
     if (shown != families) {
         faces.clear();
-        typo::FontStack& stack = *ircpp::app::app_fonts();
+        typo::FontStack& stack = *nx::kit::app::app_fonts();
         for (std::size_t i = 0; i < families.size() && i < custom_family_count; ++i) {
             auto it = read.find(families[i]);
             if (it == read.end()) it = read.emplace(families[i], typo::system::load_family(families[i], false)).first;

@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=nexchat
+GenericName=IRC Chat
+Comment=Talk on IRC networks, in channels and in private
+Exec=@command@ %U
+Icon=io.github.nexchat
+Categories=Network;IRCClient;Chat;
+Keywords=irc;chat;channel;bouncer;hexchat;
+MimeType=x-scheme-handler/ircs;x-scheme-handler/irc;
+StartupWMClass=nexchat
+StartupNotify=true
+X-GNOME-UsesNotifications=true
+Actions=plain;
+
+[Desktop Action plain]
+Name=Start Without Plugins or Connecting
+Exec=nexchat --no-plugins --no-auto

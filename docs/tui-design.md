@@ -1,9 +1,8 @@
 # nexchat TUI — design
 
-> [architecture.md](architecture.md) has the layout of the source. The `.c`
-> files named here as the GUI's (`setup.c`, `fkeys.c`, …) are HexChat's.
+> [architecture.md](architecture.md) has the layout of the source.
 
-`nexchat --tui` runs nexchat in the terminal: the same core (src/common:
+`nexchat --tui` runs nexchat in the terminal: the same core (src/app:
 servers, sessions, text events, logging, plugins, bouncers, config), drawn
 with maya instead of mayag. It is the GUI's equal, not a stripped-down
 `nexchat-text`: everything the main window does, with the keyboard AND the
@@ -16,8 +15,8 @@ Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
 ### Done so far
 
 * One binary: `nexchat --tui`, or its link `nexchat-tui`.
-* fe-core implements every fe_* in fe.h; the TUI is a jaal program that
-  maya draws, with GLib's loop as one of its streams.
+* The TUI is a jaal program that
+  maya draws, with the core as its child.
 * Window: menu bar, topic, tree, chat, user list (the GUI's
   gui_ulist_sort order), status, input with the nick as prompt.
 * Keys: §5's set, the GUI's formatting keys, Alt-1…9, F1/F2/F3/F10, Ctrl-G
@@ -30,14 +29,14 @@ Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
   menus, middle-click paste), dividers (drag to resize, double-click to
   hide), status (click "↓ N more", click to toggle away), input (click to
   place the caret, right-click menu, middle-click paste, wheel history).
-* Dialogs: fe_get_str/int/bool/file, fe_confirm, error messages; themes
+* Dialogs: prompts, questions, files, error messages; themes
   pickable from View → Theme (all of maya's schemes, saved in tui.conf).
 * Windows (src/fe-maya/app/windows/*.cpp, each a widgets/Panel over the bridge):
-  - Network List (netlist.cpp + networks.c): the networks and the global
+  - Network List (netlist.cpp): the networks and the global
     user info; servers / autojoin / connect commands as editable lists,
     login method, TLS and the other flags; Connect, Add, Remove. Opens at
     startup unless gui_slist_skip, and on Ctrl-S.
-  - Preferences (prefs.cpp): setup.c's pages minus what a terminal owns
+  - Preferences (prefs.cpp): the window's pages minus what a terminal owns
     (fonts, zoom, opacity, tray, spell check, icons); 85 settings by their
     hexchat.conf names, applied live, saved on close.
   - Channel List (chanlist.cpp): /list as a table, type to filter, click
@@ -48,8 +47,7 @@ Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
     Resume, Abort, Clear; opens itself on offers (gui_autoopen_*).
   - Raw Log: a buffer of its own under the network (Window → Raw Log).
   - Window → URL Grabber, Mentions, Plugins and Scripts, Ban List
-    (tools.cpp over tools.c, the GUI's urlgrab.c, mentions.c,
-    plugingui.c, banlist.c): a table each, the GUI's buttons. The Ban
+    (tools.cpp): a table each, the GUI's buttons. The Ban
     List lists the kinds the server has (+b/+e/+I/+q), Space marks rows,
     Remove / Crop / Clear -mode them.
 * Tests: tui-widgets (the kit); in a pty against fake_ircd, keys and mouse:
@@ -77,11 +75,11 @@ Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
 
  main thread: jaal's loop
    ├─ the terminal (maya): keys, mouse, resize → events → Ui
-   ├─ GLib is ready  → nx_loop_run: the core's sockets, timers, DNS, …
-   │                     src/common ──fe_*()──► fe-core ──► Ui state
+   ├─ the core's messages: connections, timers, files → Core::update
+   │                     src/app/shell ──nx_ui_*()──► Ui state
    └─ Ui is dirty    → view() → maya draws one frame   ← coalesced
 
- helper thread: nx_loop_wait, only waits on GLib's descriptors
+ other threads: jaal's streams and tasks (a connection, a file); they only send messages
 ```
 
 * **One binary, two UIs.** Both UIs implement the same C functions, `nx_ui_*`
@@ -89,13 +87,12 @@ Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
   each UI's functions get names of their own (`nx_gui_ui_print`,
   `nx_tui_ui_print`), and the `nx_ui_print` the core calls passes it on to the
   one that's running. `--tui`, or being run as `nexchat-tui` (a link to
-  `nexchat`), chooses the terminal (src/nexchat/launch.c), before anything
+  `nexchat`), chooses the terminal (src/next/main.cpp), before anything
   touches a display.
   A headless server can leave the window out: `-Dgui=disabled`.
-* **One loop.** jaal runs the main thread, and GLib's main context is one
-  of its streams (fe-core/runtime/loop.h): the core, and everything that
+* **One loop.** jaal runs the main thread: the core, and everything that
   changes the Ui, runs on that thread only.
-* **Redraws are coalesced.** A `fe_*` callback only changes state and
+* **Redraws are coalesced.** A `nx_ui_*` call only changes state and
   calls `ui_dirty()`, which marks the Ui for the next frame. A burst of 500
   lines of scrollback replay costs one frame. maya's frame acks come back
   as empty `read()`s and must never cause a redraw (learned in the
@@ -107,9 +104,9 @@ Status: the widget kit (src/fe-maya/widgets) and step 1 of §9 are done:
 
 See [architecture.md](architecture.md).
 
-The rule: **a UI never includes a core header, fe-core never includes
-maya or mayag's drawing.** The core's structs (`session`, `server`, `struct User`) cross the
-bridge as opaque keys plus the values the UI shows, the same way the
+The rule: **a UI never includes a core header, the core never includes
+maya's or mayag's drawing.** What the core knows (a network, a tab, who is in it) crosses the
+bridge (src/fe-core/bridge.h) as opaque keys plus the values the UI shows, the same way the
 widgets already take `ChanEntry` / `UserEntry`. So the UI is testable
 without a server (unit tests drive `Ui` with fake events), and core
 changes don't ripple into drawing code.
@@ -185,7 +182,7 @@ layout: Ui keeps a `HitMap` (rect → target) filled in `view()`.
 | tree row | switch to it | — | context menu (close, detach, channel list, auto-join…) | close (like a middle-clicked tab) | scroll tree |
 | tree ▾/▸ | collapse/expand network | | | | |
 | chat: nick | select the nick in the user list | open query (`hex_gui_ulist_doubleclick`) | nick menu (`popup_list`) | | scroll chat |
-| chat: URL | open (`fe_open_url`) when `hex_gui_url_mod` is satisfied, else select | | URL menu (open, copy) | | |
+| chat: URL | open when `hex_gui_url_mod` is satisfied, else select | | URL menu (open, copy) | | |
 | chat: #channel | join | | channel menu (join, part…) | | |
 | chat: text | start selection (drag) | select word | text menu (copy, clear, search) | paste selection | |
 | user list row | select (Ctrl: toggle, Shift: range) | `hex_gui_ulist_doubleclick` command | nick menu (multi-select aware) | | scroll list |
@@ -197,22 +194,22 @@ layout: Ui keeps a `HitMap` (rect → target) filled in `view()`.
 | menu bar | open menu | | | | |
 | dialog / menu | the obvious | | | | scroll |
 
-* **Selection and copy.** The chat view owns selection, as xtext does:
+* **Selection and copy.** The chat view owns selection, as in the window:
   it's drawn in the Selection role and copied on release
   (`hex_text_autocopy_text`) to the system clipboard through OSC 52, and
   kept for middle-click paste. Shift+drag hands selection back to the
   terminal for users who want native selection.
 * **Word types** come from the core (`url_check_word`: URL, channel,
-  nick, host, email), the same classification xtext's clicks use. The
+  nick, host, email), the same classification the window's clicks use. The
   chat view keeps, per drawn row, the byte span of each word, so a click
   maps to (line, word).
 * **Hover:** with a menu open, the item under the pointer is highlighted.
   URLs underline on hover only while 1003 is on (menu open); otherwise a
-  URL is drawn underlined all the time, as xtext does.
+  URL is drawn underlined all the time, as in the window.
 
 ## 5. Keyboard — the GUI's keys, plus a terminal's
 
-The GUI's defaults (HexChat's fkeys.c, `default_kb_cfg`) apply verbatim where
+The GUI's defaults apply verbatim where
 a terminal can deliver the key:
 
 * Alt-1…9 / Alt-` (auto) change buffer; Ctrl-PgUp/PgDn previous/next;
@@ -230,7 +227,7 @@ a terminal can deliver the key:
   the status row, every match painted, Up/Enter older, Down newer, both
   wrap; Alt-C/R/A toggle the GUI's text_search_* prefs; chat.cpp's
   ChatView::set_find / find_step);
-  the GUI's keybindings.conf (keys.c reads it as fkeys.c does; with a
+  the GUI's keybindings.conf (with a
   file its bindings come before the TUI's own keys, with none the TUI's
   keys are the GUI's defaults): Run Command, Change Page (n, Relative,
   auto), Insert in Buffer, Set Buffer, Scroll Page, Last / Next Command,
@@ -241,8 +238,7 @@ a terminal can deliver the key:
 * F10 / Alt-F etc. open the menus; Ctrl-G the switcher; Ctrl-P the
   command palette (every menu action as "Menu › Item", every tab, every
   /command, fuzzy, the matched letters lit).
-* Typing "/" opens the command popup over the input (the GUI's
-  cmdpopup.c, cmds.c over common/cmdinfo.c): commands grouped (Most used
+* Typing "/" opens the command popup over the input (cmdpop.cpp): commands grouped (Most used
   first) with what to type after them and what they do, the selected one's
   details and example; once the command is in, its usage with the argument
   under the caret stressed and values for it (people by who spoke last,
@@ -250,7 +246,7 @@ a terminal can deliver the key:
   fills in a partly typed command or sends a whole one, Esc closes it for
   that command, a click fills in. gui_input_cmdhelp turns it off.
 * keybindings.conf: the user's own bindings from the GUI's file are
-  loaded too (same parser, fkeys.c's actions), where they map to
+  loaded too (same parser, same actions), where they map to
   keys a terminal sends.
 
 ## 6. Everything else the GUI has
@@ -260,19 +256,19 @@ with its own focus, Esc to close) or a special buffer:
 
 | GUI | TUI |
 |---|---|
-| Network List (servlistgui.c) | dialog: networks list + edit pane (servers, nick, login, auto-join), connect |
-| Channel List (chanlist.c) | special buffer: sortable table, filter, double-click to join |
-| Preferences (setup.c) | dialog: the same sections, live-applied like the GUI's; plus **TUI: theme** (a maya scheme name or native, picked with live preview) |
+| Network List  | dialog: networks list + edit pane (servers, nick, login, auto-join), connect |
+| Channel List | special buffer: sortable table, filter, double-click to join |
+| Preferences | dialog: the same sections, live-applied like the GUI's; plus **TUI: theme** (a maya scheme name or native, picked with live preview) |
 | Ban List, Ignore List, Friends List | dialogs over the core's lists |
-| File Transfers (dccgui.c) | dialog: transfers table, accept / abort / open; `fe_confirm` for incoming offers |
-| Raw Log | special buffer per server (`fe_add_rawlog`) |
+| File Transfers | dialog: transfers table, accept / abort / open; a question for incoming offers |
+| Raw Log | special buffer per server |
 | URL Grabber, Mentions | panels (tables): Open / Copy / Clear / Save As…; Go to / Clear |
 | Plugins and Scripts | panel: list, Load… (a path prompt in addons/), Unload, Reload |
 | Search (Ctrl-F) | find bar over the chat |
-| `fe_get_str/int/bool/file` | prompt dialogs (file: a path entry with completion) |
-| `fe_message` | a toast; FE_MSG_ERROR/WAIT as a modal message box |
+| Prompts | prompt dialogs (file: a path entry with completion) |
+| Messages | a toast; an error as a modal message box |
 | tray / notifications | terminal bell + OSC 9/777 notifications where supported; title activity mark |
-| Bouncer (bncwin/bncsetup) | Server → Bouncer…: the same window and Stay online setup (windows/bouncer.cpp over bridge-bnc.h); detection and probing shared via common/bncprobe.c |
+| Bouncer | Server → Bouncer…: the same window and Stay online setup (windows/bouncer.cpp over bridge-bnc.h); detection and probing are the core's (src/bouncer/probe.cpp) |
 
 Not in the TUI: the character chart (a terminal has its own input
 method), image previews, the spell checker.

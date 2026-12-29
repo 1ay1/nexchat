@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // tools.hpp: the windows of HexChat's Settings and Window menus
 //

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // prefs.cpp: Preferences: HexChat's pages and options (prefs_table.hpp), with
 // a search over all of them, the themes as pictures, and a picker for whatever
 // is chosen rather than typed.
@@ -136,8 +137,8 @@ struct Font { std::string family; int size; };
 constexpr const char* font_conf[] = {"text_font", "gui_font"};
 /// The window's font when none is chosen: the desktop's, as it's drawn now.
 std::string system_font_name() {
-    const std::string& now = ircpp::app::ui_font_now();
-    return now.empty() ? ircpp::app::default_ui_font() : now;
+    const std::string& now = nx::kit::app::ui_font_now();
+    return now.empty() ? nx::kit::app::default_ui_font() : now;
 }
 int system_font_size() { return static_cast<int>(std::lround(look().ui_size * 3.0f / 4.0f)); }
 Font font_now(int k = 0) {
@@ -154,12 +155,12 @@ void set_font(const Font& f, int k = 0) {
 }
 const std::vector<std::string>& font_names(int k = 0) {
     static const auto chat = [] {
-        std::vector<std::string> v = ircpp::app::chat_font_families();
+        std::vector<std::string> v = nx::kit::app::chat_font_families();
         v.front() = "Default (" + v.front() + ")";
         return v;
     }();
     static const auto ui = [] {
-        std::vector<std::string> v = ircpp::app::ui_font_families();
+        std::vector<std::string> v = nx::kit::app::ui_font_families();
         v.insert(v.begin(), "System (" + system_font_name() + ")");
         return v;
     }();
@@ -197,7 +198,7 @@ std::vector<Node> theme_rows(const Ui& u) {
         }
         flush();
     };
-    const auto ours = [](const Skin& s) { return s.id == "ircpp" || s.id == "indigo"; };
+    const auto ours = [](const Skin& s) { return s.id == "frost" || s.id == "indigo"; };
     group("Classic HexChat", [&](const Skin& s) { return !s.from_scheme && !s.neon; });
     group("Modern", ours);
     group("Editor color schemes", [&](const Skin& s) { return s.from_scheme && !s.neon && !ours(s); });
@@ -357,7 +358,8 @@ void sections(const Ui& u, std::vector<Node>& out, Take take, Title title) {
     std::string at;
     const auto flush = [&] {
         if (!rows.empty() || table) {
-            out.push_back(card_title(u, at, out.empty()));
+            // "User list", and under it "User List"
+            if (!out.empty() || !g.find.empty() || lower(at) != lower(page_name())) out.push_back(card_title(u, at, out.empty()));
             if (table) out.push_back(alert_table(u));
             if (!rows.empty()) out.push_back(form_box(u, std::move(rows)));
         }

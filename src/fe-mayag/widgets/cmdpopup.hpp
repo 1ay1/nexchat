@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/cmdpopup.hpp — the "/" command list over the input box
+// cmdpopup.hpp — the "/" command list over the input box
 //
 //   the list            @theme_base_color, 1px alpha(currentColor, .3), square
 //   rows                  padding 2px 6px: the name in bold, what to type
@@ -17,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct CmdItem {
     std::string name, middle, desc;
@@ -77,8 +78,9 @@ inline void cmd_reveal(CmdPopupState& s, float fs) {
     }
     const float natural = 2 * inset + 2 * cell_pad + name_w + col_gap + mid_w + col_gap + desc_w + 12;
     const float w = std::clamp(natural, std::min(440.0f, width_px), std::max(width_px, 200.0f));
-    // a narrow popup gives the arguments up to a third, the description the rest
-    mid_w = std::min(mid_w, std::max((w - 2 * inset - 2 * cell_pad - name_w - 2 * col_gap) * 0.4f, 60.0f));
+    // a narrow popup gives the arguments what the descriptions leave, or 40%
+    const float cells = w - 2 * inset - 2 * cell_pad - name_w - 2 * col_gap;
+    mid_w = std::min(mid_w, std::max({cells - desc_w, cells * 0.4f, 60.0f}));
     std::vector<Node> col;
     if (!s.hint.empty()) {
         std::vector<Node> parts;
@@ -135,4 +137,4 @@ inline void cmd_reveal(CmdPopupState& s, float fs) {
     return (v_list(std::move(col)) | width(w) | bg(k.base) | border(1, k.fg.fade(0.3f))).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

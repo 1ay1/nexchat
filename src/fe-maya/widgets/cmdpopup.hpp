@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// nx::tui CmdPopup — the command popup over the input (HexChat's cmdpopup.c):
+// nx::tui CmdPopup — the command popup over the input (as in the window):
 // while "/..." is typed, the commands that match (name, what to type after
 // it, what it does), grouped when nothing is typed yet; once the command is
 // in, its usage with the argument under the caret stressed and values for

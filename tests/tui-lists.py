@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's Ignore List and Friends List: Add, edit the mask / nick,
 toggle what's ignored with the mouse, Remove; saved to ignore.conf /
 notify.conf, and the core acts on it (an ignored nick's message is dropped).

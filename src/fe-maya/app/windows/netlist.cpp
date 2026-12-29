@@ -1,9 +1,9 @@
+// SPDX-License-Identifier: MIT
 // nexchat TUI — the Network List window (see windows.hpp).
 
 #include <cstring>
 #include <sstream>
 
-#include <glib.h>
 
 #include "bridge.h"
 #include "windows.hpp"
@@ -70,7 +70,7 @@ void NetworkList::load(int i) {
             {K::Heading, "Startup"},
             {K::Toggle, "Skip this list", "", nx_core_slist_skip() != 0, {}, 0, {}, 0, F_SKIP},
         });
-        g_free(n1); g_free(n2); g_free(n3); g_free(u);
+        nx_core_gfree(n1); nx_core_gfree(n2); nx_core_gfree(n3); nx_core_gfree(u);
         return;
     }
     nx_net net;
@@ -174,7 +174,7 @@ bool NetworkList::handle(Panel::Outcome o) {
             reload_list(std::max(0, panel_.list_sel() - 1));
             return false;
         case B_BOUNCER:
-            // servlistgui.c servlist_stayonline_cb: the selected network's
+            // the selected network's
             // address and login are the starting point
             save();
             bouncer_from = cur_;

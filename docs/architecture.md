@@ -13,52 +13,66 @@ third_party/
   mayag/           draws in a window
 
 src/
-  common/          the core, HexChat's: servers, sessions, text events, plugins
-  fe-core/         what both UIs share, and nothing that draws
+  irc/             the protocol: parsing, capabilities, logging in. No socket, no clock
+  net/             a connection, as a jaal stream; proxies, TLS, web fetches, identd
+  client/          networks, tabs, people, messages and commands: a pure model
+  store/           the config files, HexChat's
+  bouncer/         a soju of our own, and finding out what a server is
+  dcc/             file transfers and direct chats
+  dbus/            as much D-Bus as a Linux desktop needs asked
+  app/             Core: all of it as one jaal program, the UIs' child
+    shell/           between Core and bridge.h: what it says, told to the UI; what the UI asks
+  plugin/          hexchat-plugin.h, and who runs the plugins
+  next/            the program
+    main.cpp         chooses the window, or the terminal with --tui
+    window.*         the window's jaal program, with Core as its child
+    terminal.cpp     the terminal's
+    text.cpp         nexchat-text, without a screen, for the tests
+    desktop-*        the tray, notifications and file chooser of each system
+    remote.*         one instance, and scripts from outside (D-Bus)
+  fe-core/         what both UIs share
     bridge.h         the C ABI: nx_ui_* (core tells UI), nx_core_* (UI asks core)
     bridge-bnc.h     the same for the bouncer window
     lists.h          the editable lists, sounds, colours
-    glue/            fe.h's fe_* functions, and nx_core_*
-    runtime/         GLib's loop as a jaal stream; the start and the end
-    notify/          when to show a desktop notification
-    image/           link previews: fetch and decode
+    image/           link previews: decoding
     gen-ui.py        gives each UI's nx_ui_* names of their own, for one binary
-  nexchat/         the program: chooses the window, or the terminal with --tui
-  fe-mayag/        the window
-  fe-maya/         the terminal
-    app/             the program: app.hpp / ui.hpp say what's in each file
-      launch.c         before the UI starts
+  fe-mayag/        what's in the window
+  fe-maya/         what's in the terminal
+    app/             app.hpp / ui.hpp say what's in each file
       keys.cpp mouse.cpp menus.cpp ...
       macmenu.cpp      the same menus, in the Mac's menu bar
       hooks.cpp        nx_ui_*: what the core tells it
       windows/         Preferences, the Network List, the tools
     widgets/         its kit; knows maya or mayag, not nexchat
-    platform/        (the window) macOS, Windows, the Linux desktop
-  fe-text/         nexchat-text, a bare line client for tests
+plugins/           Lua, Python, Perl, FiSH and the small ones: hexchat-plugin.h is all they know
 ```
 
 ## The rules
 
-- **A UI never includes a core header.** A tab is an opaque `nx_key`, and
-  everything shown crosses `bridge.h` by value. `fe-core` never draws.
+- **What's in a UI never includes a core header.** A tab is an opaque `nx_key`,
+  and everything shown crosses `bridge.h` by value.
+- **`irc`, `client` and `dcc`'s model do nothing by themselves.** Lines and
+  typed text go in; lines to send and events to show come out. Their tests need
+  no network and no waiting.
 - **One jaal.** maya and mayag each carry a jaal submodule of their own; it
   isn't checked out. Both build on `third_party/jaal`.
-- **The core runs on the main thread**, inside `update`. Nothing else touches
-  it.
+- **One thread.** Everything that changes the model runs in `update`, on the
+  main thread. What takes time is jaal's: a connection is a stream, the clock a
+  timer, a file is read or written in a task, and each comes back as a message.
+- **Plugins run in the middle of an update** (`src/app/hooks.hpp`): when a
+  function of theirs returns, what it did is done.
 
-## GLib's loop inside jaal's
+## From a line to the screen
 
-The core is written for GLib's main loop, and jaal owns the thread. So GLib is
-one more source of messages (`fe-core/runtime`):
-
-1. A helper thread waits on GLib's file descriptors and timers.
-2. When something is ready it sends `CoreReady`, and holds off.
-3. `update(CoreReady)` dispatches GLib on the main thread. The core calls
-   `nx_ui_*`, which change the model.
-4. jaal draws once, however much came in.
-
-The main thread owns GLib's context the whole time, or GLib wouldn't wake the
-helper for work that another thread adds (`tests/loop-wake.c`).
+```
+net::run_link (its own thread) ─ FromLink ─► Core::update
+   plugins see the line first          src/plugin
+   Hub::on_link                        src/client: events come out
+   Core tells what happened            src/app/shell/show.cpp
+   narrate() makes the text event      src/app
+   nx_ui_print()                       src/fe-maya or src/fe-mayag
+jaal draws once, however much came in
+```
 
 ## Building
 

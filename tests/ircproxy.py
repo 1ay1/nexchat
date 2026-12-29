@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """A TCP proxy that writes down both directions (C: / S:), for looking at
 what a real server says. usage: ircproxy.py LISTEN_PORTFILE UPSTREAM_PORT LOG [times]
 (times: each line begins with the seconds since the client connected)"""

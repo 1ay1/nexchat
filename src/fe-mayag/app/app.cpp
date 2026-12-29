@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // app.cpp: the program: start, update, and what each window shows
 
 #include "app.hpp"
@@ -38,6 +39,9 @@ Look look() {
     for (int i = 0; i < NX_COLORS; ++i)
         if (const int c = trying && trying->first == i ? trying->second : nx_color_get(i); c >= 0) L.pal.c[static_cast<std::size_t>(i)] = hex(static_cast<std::uint32_t>(c));
     L.settle();
+    static Look last;
+    L.rev = last.rev;
+    if (!(L == last)) { ++L.rev; last = L; }
     return L;
 }
 Palette look_palette() { return look().pal; }
@@ -128,6 +132,7 @@ Node App::window_view(const Model&, std::uint64_t id) {
         L.ui.bg.a = std::max(L.ui.bg.a, 0.94f);
         L.ui.base.a = std::max(L.ui.base.a, 0.94f);
         L.pal.c[COL_BG].a = std::max(L.pal.c[COL_BG].a, 0.94f);
+        L.rev |= std::uint64_t{1} << 63;    // not the main window's
     }
     Ui u{L, ctx()};
     if (id == netlist_window) return networks_window(u, w().nl);
@@ -146,14 +151,13 @@ Node App::window_view(const Model&, std::uint64_t id) {
     return (box() | fill_both() | bg(L.ui.bg)).build();
 }
 
-App::Sub App::subscribe(const Model&) {
+std::vector<App::Sub> App::timers() {
     std::vector<Sub> subs;
-    subs.push_back(core_stream<Sub, Msg>());
     if (state().focused && w().blinks > 0 && state().prefs.caret_blink) subs.push_back(Sub::every(600ms, msg::Blink{}));
     if (tray_blinks()) subs.push_back(Sub::every(500ms, msg::TrayBlink{}));
     if (state().sending_since.time_since_epoch().count() != 0) subs.push_back(Sub::every(250ms, msg::Sending{}));
     if (w().drag_past) subs.push_back(Sub::every(30ms, msg::Scroll{}));
-    return Sub::batch(std::move(subs));
+    return subs;
 }
 
 Cmd App::handle(msg::Blink) {
@@ -199,30 +203,6 @@ Cmd App::handle(msg::Close c) {
     return {};
 }
 
-std::shared_ptr<typo::FontStack> fonts() { return ircpp::app::app_fonts(); }
-
-extern "C" {
-
-void nx_ui_run(void) {
-    if (const char* png = std::getenv("NEXCHAT_SHOT")) { (void)shot(png); return; }
-    mayag::AppConfig cfg;
-    cfg.title = "nexchat";
-    cfg.app_id = "io.github.nexchat";      // data/misc/io.github.nexchat.desktop: its icon and name in the taskbar
-    const int width = pref("gui_win_width"), height = pref("gui_win_height");
-    cfg.size = {static_cast<float>(width > 200 ? width : 800), static_cast<float>(height > 150 ? height : 500)};
-    cfg.min_size = window_min_size("main");
-    cfg.fonts = fonts();
-    cfg.log_renderer = false;
-    cfg.catch_exceptions = false;
-    if (std::getenv("NEXCHAT_SELFTEST")) {
-        // passed: leave the way the program does, saying QUIT
-        if (const int failed = self_test(std::move(cfg))) std::exit(failed);
-        return;
-    }
-    w().native = true;
-    (void)mayag::run<App>(std::move(cfg));
-}
-
-}  // extern "C"
+std::shared_ptr<typo::FontStack> fonts() { return nx::kit::app::app_fonts(); }
 
 }  // namespace nx::gui

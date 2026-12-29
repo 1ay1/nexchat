@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tray.cpp: the icon in the panel, the menu bar or the notification area. What
 // it says, its menu, and hiding the window behind it.
 
@@ -187,7 +188,7 @@ const nx_tray_item* nx_tray_items(int* n) {
 void nx_tray_picked(int id) {
     if (id == 0) return;
     tray.picked.push_back(id);
-    nx_loop_wake();     // CoreReady comes, and runs it
+    nx_loop_wake();
 }
 int nx_tray_quiet(void) { return state().quiet; }
 void nx_tray_clicked(void) { nx_tray_picked(SHOW); }
@@ -196,9 +197,9 @@ void nx_tray_clicked(void) { nx_tray_picked(SHOW); }
 const unsigned char* nx_tray_pixels(int which, int* size) {
     static constexpr int px = 48;
     static const imageio::DecodedImage icons[] = {
-        ircpp::ui::tray_icon({}, px),
-        ircpp::ui::tray_icon(ircpp::ui::tray_envelope, px),
-        ircpp::ui::tray_icon(ircpp::ui::tray_exclamation, px),
+        nx::kit::ui::tray_icon({}, px),
+        nx::kit::ui::tray_icon(nx::kit::ui::tray_envelope, px),
+        nx::kit::ui::tray_icon(nx::kit::ui::tray_exclamation, px),
     };
     *size = px;
     return icons[which].rgba.data();

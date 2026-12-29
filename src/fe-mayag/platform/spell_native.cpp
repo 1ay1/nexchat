@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // src/spell/native.cpp — the platform's spell checker behind spell::Checker
 //
 // macOS: NSSpellChecker, called through the Objective-C runtime's C API (as
@@ -9,10 +10,10 @@
 // layouts); a word is wrong only if every one of them says so. Its COM
 // interfaces are declared here, as spellcheck.h isn't in every SDK.
 //
-// Elsewhere: Enchant 2, opened with dlopen() so ircpp neither needs it to
+// Elsewhere: Enchant 2, opened with dlopen() so nexchat neither needs it to
 // build nor to run; when it isn't installed spelling is simply off.
 
-#include <ircpp/spell/spell.hpp>
+#include <kit/spell/spell.hpp>
 
 #include <algorithm>
 #include <climits>
@@ -42,7 +43,7 @@ extern "C" void objc_autoreleasePoolPop(void*);
 #include <objidl.h>
 #endif
 
-namespace ircpp::spell {
+namespace nx::kit::spell {
 
 namespace {
 
@@ -221,7 +222,7 @@ private:
                 if (!d.empty()) pick = d;
             }
             msg<void>(rec, "release");
-            if (std::getenv("IRCPP_SPELL_TRACE") != nullptr)
+            if (std::getenv("NEXCHAT_SPELL_TRACE") != nullptr)
                 std::fprintf(stderr, "spell: %s (%.2f) -> %s; yours: %s\n", str(best).c_str(), sure, pick.c_str(), preferred_.front().c_str());
         }
         last_text_ = std::string{text};
@@ -586,4 +587,4 @@ std::unique_ptr<Checker> make_native() {
     return std::make_unique<Off>();
 }
 
-}  // namespace ircpp::spell
+}  // namespace nx::kit::spell

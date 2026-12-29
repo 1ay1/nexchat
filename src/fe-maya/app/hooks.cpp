@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: MIT
 // hooks.cpp: what the core tells the UI (bridge.h's nx_ui_*)
 
 #include "ui.hpp"
+
+#include <algorithm>
 
 namespace nx::tui {
 
@@ -13,20 +16,33 @@ static ChanKind kind_of(int k) {
     }
 }
 
+// NX_LINE_* as the chat has it
+static ChatLine::Kind line_kind_of(int kind) {
+    using K = ChatLine::Kind;
+    return kind & NX_LINE_ACTION ? K::Action
+         : kind & NX_LINE_OWN    ? K::Own
+         : kind & NX_LINE_MSG    ? K::Message
+         : kind & NX_LINE_NOTICE ? K::Notice : K::Status;
+}
+
+// text_max_lines: 0 keeps everything, as in the window
+std::size_t max_lines() {
+    const int n = nx_core_pref_int("text_max_lines");
+    return n <= 0 ? 0 : static_cast<std::size_t>(std::max(100, n));
+}
+
 }  // namespace nx::tui
 
 using namespace nx::tui;
 
 extern "C" {
 
-void ui_dirty(void) { ui().dirty = true; }
 
 void nx_ui_buffer_new(nx_key k, nx_key net, int kind, const char* name, int focus) {
     Ui& u = ui();
     auto b = std::make_unique<Buffer>();
     b->key = k; b->net = net; b->kind = kind_of(kind); b->name = name ? name : "";
-    const int max = nx_core_pref_int("text_max_lines");
-    b->chat.set_max_lines(max > 0 ? static_cast<std::size_t>(max) : 5000);
+    b->chat.set_max_lines(max_lines());
     u.bufs[k] = std::move(b);
     u.buf_order.push_back(k);
     if (!u.nets.count(net)) { u.nets[net] = {}; u.net_order.push_back(net); }
@@ -86,13 +102,11 @@ void nx_ui_buffer_typing(nx_key k, const char* t) { if (Buffer* b = ui().buf(k))
 
 void nx_ui_print(nx_key k, const char* text, time_t stamp, int kind) {
     if (Buffer* b = ui().buf(k)) {
+        const LineId top = b->chat.empty() ? 0 : b->chat[0].id;
+        if (b->view.following()) b->chat.forget_older();
         if (nx_core_pref_int("text_day_sep")) b->chat.add_day_if_new(stamp);
-        using K = ChatLine::Kind;
-        const K lk = kind & NX_LINE_ACTION ? K::Action
-                   : kind & NX_LINE_OWN    ? K::Own
-                   : kind & NX_LINE_MSG    ? K::Message
-                   : kind & NX_LINE_NOTICE ? K::Notice : K::Status;
-        b->chat.add(text ? text : "", stamp, (kind & NX_LINE_HILIGHT) != 0, lk);
+        b->chat.add(text ? text : "", stamp, (kind & NX_LINE_HILIGHT) != 0, line_kind_of(kind));
+        if (top && b->chat[0].id != top) b->older_none = false;     // what went can be asked for again
         // the line a join/part run folds into
         if (b->joinpart.pending) { b->joinpart.pending = false; b->joinpart.line = b->chat[b->chat.size() - 1].id; }
         ui().dirty = true;
@@ -119,8 +133,8 @@ int nx_ui_react(nx_key k, const char* who, const char* text, const char* summary
     return 1;
 }
 
-void nx_ui_print_older(nx_key k, const char* text, time_t stamp) {
-    if (Buffer* b = ui().buf(k)) b->older.emplace_back(text ? text : "", stamp);
+void nx_ui_print_older(nx_key k, const char* text, time_t stamp, int kind) {
+    if (Buffer* b = ui().buf(k)) b->older.push_back({text ? text : "", stamp, kind});
 }
 
 void nx_ui_older_done(nx_key k, int n) {
@@ -128,9 +142,20 @@ void nx_ui_older_done(nx_key k, int n) {
     if (!b) return;
     b->older_asked = false;
     if (n <= 0 || b->older.empty()) { b->older_none = true; b->older.clear(); ui().dirty = true; return; }
-    // newest of the batch first, each on top of the last
-    for (auto it = b->older.rbegin(); it != b->older.rend(); ++it)
-        if (!b->chat.add_older(it->first, it->second)) { b->older_none = true; break; }
+    // newest of the batch first, each on top of the last; a day is said above
+    // its first line, so once the line above that is from another
+    const bool days = nx_core_pref_int("text_day_sep") != 0;
+    std::time_t under = b->chat.empty() ? 0 : b->chat[0].stamp;
+    if (days && under) b->chat.drop_top_day(b->older.back().stamp);
+    bool said = !b->chat.empty() && b->chat[0].day;
+    for (auto it = b->older.rbegin(); it != b->older.rend(); ++it) {
+        if (days && under && !said && !ChatBuffer::same_day(it->stamp, under)) b->chat.add_older_day(under);
+        b->chat.add_older(it->text, it->stamp, line_kind_of(it->kind), (it->kind & NX_LINE_HILIGHT) != 0);
+        under = it->stamp;
+        said = false;
+    }
+    // the top line says its day, unless it's today
+    if (days && !ChatBuffer::same_day(under, std::time(nullptr))) b->chat.add_older_day(under);
     b->older.clear();
     ui().dirty = true;
 }
@@ -158,8 +183,8 @@ const char* nx_ui_line_get(nx_key k, int i, time_t* stamp) {
     return out.c_str();
 }
 
-// Joins, parts and quits in a row fold into one line (the GUI's
-// fe_print_joinpart): "→ alice, bob joined · ← carol left". Anything else
+// Joins, parts and quits in a row fold into one line (as in
+// the window): "→ alice, bob joined · ← carol left". Anything else
 // printed in between starts a new one.
 int nx_ui_joinpart(nx_key k, int kind, const char* nick, time_t stamp) {
     Buffer* b = ui().buf(k);
@@ -215,12 +240,13 @@ void nx_ui_window(int) {}
 int nx_ui_hidden(void) { return 0; }
 void nx_ui_notify(const char* title, const char* body, const char*) {
     auto clean = [](const char* s, std::size_t max) {
-        std::string o;
-        for (const char* p = s ? s : ""; *p && o.size() < max; ++p) {
-            const unsigned char c = static_cast<unsigned char>(*p);
-            if (c < 0x20 || c == 0x7f) continue;          // no ESC/BEL/IRC codes
-            o += (c == ';') ? ',' : static_cast<char>(c);   // ; splits OSC 777 fields
+        std::string_view all = s ? s : "";
+        if (all.size() > max) {
+            while (max > 0 && (static_cast<unsigned char>(all[max]) & 0xC0) == 0x80) --max;   // not in the middle of a character
+            all = all.substr(0, max);
         }
+        auto o = harmless(all);
+        std::ranges::replace(o, ';', ',');   // ; splits OSC 777 fields
         return o;
     };
     const std::string t = clean(title, 80), b = clean(body, 240);
@@ -238,7 +264,7 @@ void nx_ui_notify(const char* title, const char* body, const char*) {
     ui().effects.push_back(Cmd{maya::EmitHostSequence{std::move(seq)}});
 }
 
-// the input box, for scripts (fe_get/set_inputbox_*): the line on screen for
+// the input box, for scripts: the line on screen for
 // the front buffer, the remembered draft for any other; the cursor counts
 // characters, as the GUI's does
 namespace {
@@ -291,7 +317,7 @@ void nx_ui_input_set_cursor(nx_key k, int delta, int pos) {
 }
 
 void nx_ui_users_clear(nx_key k) {
-    if (Buffer* b = ui().buf(k)) { b->users.clear(); b->total = b->ops = 0; if (k == ui().cur) ui().sync_users(); ui().dirty = true; }
+    if (Buffer* b = ui().buf(k)) { b->users.clear(); b->total = b->ops = 0; if (k == ui().cur) ui().users_stale = true; ui().dirty = true; }
 }
 
 void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int me, int pos, const char* display) {
@@ -301,7 +327,7 @@ void nx_ui_user_set(nx_key k, const char* nick, char prefix, int flags, int me, 
                 display ? display : ""};
     if (pos >= 0 && static_cast<std::size_t>(pos) <= b->users.size()) b->users.insert(b->users.begin() + pos, std::move(e));
     else b->users.push_back(std::move(e));
-    if (k == ui().cur) ui().sync_users();
+    if (k == ui().cur) ui().users_stale = true;
     ui().dirty = true;
 }
 
@@ -309,12 +335,12 @@ void nx_ui_user_remove(nx_key k, const char* nick) {
     Buffer* b = ui().buf(k);
     if (!b) return;
     std::erase_if(b->users, [&](const UserEntry& e) { return e.nick == nick; });
-    if (k == ui().cur) ui().sync_users();
+    if (k == ui().cur) ui().users_stale = true;
     ui().dirty = true;
 }
 
 void nx_ui_users_count(nx_key k, int total, int ops) {
-    if (Buffer* b = ui().buf(k)) { b->total = total; b->ops = ops; if (k == ui().cur) ui().sync_users(); ui().dirty = true; }
+    if (Buffer* b = ui().buf(k)) { b->total = total; b->ops = ops; if (k == ui().cur) ui().users_stale = true; ui().dirty = true; }
 }
 
 void nx_ui_network_new(nx_key n, const char* name) {

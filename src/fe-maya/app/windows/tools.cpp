@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: MIT
 // nexchat TUI — the Window menu's tables (see windows.hpp): URL Grabber,
 // Mentions, Plugins and Scripts, Ban List. One table each, buttons under
-// it, the same as the GUI's urlgrab.c, mentions.c, plugingui.c, banlist.c.
+// it, the same as in the window.
 
 #include <algorithm>
 #include <ctime>
@@ -225,7 +226,7 @@ void Tools::remove_bans(bool keep_marked) {
         const bool in = std::find(chosen.begin(), chosen.end(), i) != chosen.end();
         if (in != keep_marked) { masks.push_back(rows_[i].cells[1].c_str()); kinds.push_back(rows_[i].kind); }
     }
-    if (masks.empty()) { flash = "You must select some bans."; return; }
+    if (masks.empty()) { flash = "No bans are selected."; return; }
     nx_core_ban_remove(buf_, masks.data(), kinds.data(), static_cast<int>(masks.size()));
     refresh_bans();
 }

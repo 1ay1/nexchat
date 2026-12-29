@@ -40,7 +40,8 @@ invalid SSL certificates**. For one connection:
 
 With it on, nexchat connects anyway when the certificate is self-signed, has
 expired, comes from an unknown issuer or is for another host name. The server
-tab still shows the problem, marked "Ignored".
+tab still shows the problem, marked "Ignored". A host that asked for TLS only
+([STS](ircv3.md)) is the exception: it needs a valid certificate.
 
 > [!WARNING]
 > The connection is still encrypted, but you no longer know who is at the
@@ -110,6 +111,13 @@ Network List.
 nexchat can answer ident requests, which give a server your user name. This is
 off by default: **Preferences > Network > Identd** (`identd_server`, port
 113).
+
+## Passwords and TLS
+
+A login with SASL PLAIN sends the password itself. nexchat only does that over
+TLS, or to a server on this computer (a bouncer). On any other connection
+without TLS it goes on without logging in, and says so. The SCRAM methods never
+send the password, so they work without TLS too.
 
 ## Ignoring people
 

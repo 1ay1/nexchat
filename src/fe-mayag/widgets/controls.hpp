@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/controls.hpp — classic GTK2-era controls
+// controls.hpp — classic GTK2-era controls
 //
 // The shapes, in GTK CSS terms:
 //
@@ -20,14 +21,17 @@
 
 #include "icons.hpp"
 #include "paint.hpp"
-#include <ircpp/irc/format.hpp>
+#include <kit/irc/format.hpp>
 #include "base.hpp"
 
 #include <mayag/widget/virtual_list.hpp>
 
+#include <bit>
+#include <cmath>
+
 #include <optional>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 inline constexpr std::size_t no_index = static_cast<std::size_t>(-1);
 
@@ -110,6 +114,7 @@ struct EntryOpts {
     bool  bare      = false;   ///< no frame: just the text on its fill (a flush input bar)
     float width     = 0;       ///< 0: grow
     float row_h     = 0;       ///< a row of a taller box: this high
+    bool  elide     = false;   ///< while it's not being edited, what doesn't fit ends in "\u2026"
     bool  no_caret  = false;   ///< it's on another row
     int   caret     = -1;      ///< caret after this many bytes; -1: the end
     int   sel_from  = -1;      ///< a selection [sel_from, sel_to) in bytes
@@ -164,6 +169,9 @@ namespace detail {
     std::vector<Node> kids;
     if (shown.empty() && !o.placeholder.empty() && !focus) {
         kids.push_back((text_owned(o.placeholder) | font(fs) | fg(L.ui.dim)).build());
+    } else if (o.elide && !focus && (o.sel_from < 0 || o.sel_from == o.sel_to)) {
+        auto t = text_owned(shown) | font(fs) | fg(ink) | ellipsis | grow(1, 1) | min_size(0, 0);
+        kids.push_back(is_input ? Node(std::move(t) | monospace) : Node(std::move(t)));
     } else {
         const std::size_t n = shown.size();
         const auto clampi = [&](int x) { return x < 0 ? n : std::min(n, static_cast<std::size_t>(x)); };
@@ -222,6 +230,7 @@ namespace detail {
     }
     std::vector<Node> row;
     Node line = (h_list(std::move(kids)) | align(Align::center)).build();
+    if (o.elide && !focus) { line.style().layout.grow = 1.0f; line.style().layout.shrink = 1.0f; }
     if (o.shift > 0) line.style().layout.margin.left = -o.shift;
     row.push_back((h(node(std::move(line))) | align(Align::center) | grow() | min_size(0, 0) | clip).build());
     if (o.error) row.push_back(error_icon(14));
@@ -456,6 +465,15 @@ namespace detail {
     return bar;
 }
 
+/// `s` scrolls `height` of content: known before layout has measured it, so a
+/// scrollbar drawn now is right, and no second frame has to put it right. (Under
+/// a pixel is layout's rounding, and left alone.)
+inline void foresee(const ScrollState& s, float height) {
+    if (s.viewport.y <= 0 || std::abs(s.content.y - height) < 1.0f) return;
+    s.content.y = height;
+    s.max_offset.y = std::max(height - s.viewport.y, 0.0f);
+}
+
 /// `s`, no further down than `total` rows of `row_h` reach. A list asked for
 /// its end (an offset past it) is built before layout pulls the offset back:
 /// rows picked by the raw offset would be none at all, over and over.
@@ -463,6 +481,23 @@ namespace detail {
     ScrollState at = s;
     at.offset.y = std::clamp(at.offset.y, 0.0f, std::max(static_cast<float>(total) * row_h - at.viewport.y, 0.0f));
     return at;
+}
+
+/// The rows in view of a list of `total` even ones: row(i) makes them. Each is
+/// put where it belongs, and has the same seat among its siblings for as long
+/// as it's in view: a row that only moved is the one that was drawn before
+/// (Ui::memo), which a list closing ranks as it scrolls would lose.
+template <class F>
+[[nodiscard]] Node seated_rows(const ScrollState& s, int total, float row_h, F&& row) {
+    const VisibleRange r = visible_rows(within_rows(s, total, row_h), total, row_h);
+    const auto fit = static_cast<unsigned>(std::max(s.viewport.y, 1.0f) / std::max(row_h, 1.0f)) + 8;
+    std::vector<Node> seats(std::bit_ceil(std::max(fit, static_cast<unsigned>(r.count()))));
+    for (int i = r.first; i < r.last; ++i)
+        seats[static_cast<std::size_t>(i) % seats.size()] =
+            (node(row(i)) | size(pct(100), px(row_h)) | absolute(0, static_cast<float>(i) * row_h)).build();
+    // (in a box of its own: what scrolls is as high as its room, not as this)
+    foresee(s, static_cast<float>(total) * row_h);
+    return v(z(std::move(seats)) | height(static_cast<float>(total) * row_h) | fill_width() | rigid).build();
 }
 
 /// Scroll a list of `n` even rows just enough to show row `at`.
@@ -512,4 +547,4 @@ inline void keep_in_view(ScrollState& s, int at, int n) {
             | pad(2, 1) | fill_width()).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

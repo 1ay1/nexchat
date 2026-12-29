@@ -1,10 +1,8 @@
-/* nexchat TUI — the bouncer's side of the bridge (bridge.h's sibling).
- *
- * The GUI's Server > Bouncer... window and its Stay
- * online setup, as data and actions the TUI's windows
- * use: the same core calls (common/mybouncer.c, bouncer.c, bncprobe.c),
- * so both frontends do exactly the same thing. Implemented in bouncer.c.
- * Strings returned are g_free'd by the caller (nx_core_free), unless said.
+/* SPDX-License-Identifier: MIT */
+/* The bouncer's side of the bridge (bridge.h's sibling): the Server >
+ * Bouncer... window and its Stay online setup, as data and actions both UIs
+ * use. Implemented in src/app/shell/bouncer.cpp. The caller frees the strings
+ * it gets (nx_core_free), unless said.
  */
 #ifndef NEXCHAT_TUI_BRIDGE_BNC_H
 #define NEXCHAT_TUI_BRIDGE_BNC_H
@@ -136,7 +134,7 @@ int  nx_rbnc_sasl (int net, const char *netname, const char *account, const char
 /* the network's tab ("Open"): focuses it, or connects it */
 void nx_rbnc_open (int net, const char *netname);
 
-/* ── Stay online setup (bncsetup.c) ────────────────────────────────── */
+/* ── Stay online setup ─────────────────────────────────────────────── */
 
 /* what this computer has (bncdetect): text lines for the choose page and
    whether ours / a local soju can be used. done once, on the main loop */
@@ -180,7 +178,7 @@ int  nx_bnc_setup_persist (int net, const char *account, const char *password, c
 /* the networks offered on the networks page */
 int  nx_bnc_popular (int i, const char **name, const char **host);
 
-/* the core changed something bouncer-related (fe_bouncer_changed) */
+/* the core changed something bouncer-related */
 void nx_ui_bouncer_changed (void);
 /* open the Bouncer window from network `from` (-1 none) */
 void nx_ui_open_bouncer (int from);

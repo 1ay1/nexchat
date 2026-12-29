@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // state.hpp: everything the GUI shows
 //
@@ -25,7 +26,7 @@
 
 namespace nx::gui {
 
-using namespace ircpp::ui;
+using namespace nx::kit::ui;
 
 struct Network {
     std::string name, nick;
@@ -52,8 +53,11 @@ struct Buffer {
     int draft_caret = -1;
     std::string reply_to;           // the msgid the next line answers
     ScrollState user_scroll{};
+    /// A line of history kept until the page it came in ends.
+    struct Older { std::string text; std::time_t stamp = 0; int kind = 0; };
     // history from before the top line, until its batch ends
-    std::vector<std::pair<std::string, std::time_t>> older;
+    std::vector<Older> older;
+    std::size_t older_kept = 0;     // lines of it in the chat: more than text_max_lines, they were asked for
     bool older_asked = false, older_none = false;
     // the run of joins and parts being folded into one line
     struct JoinPart {
@@ -93,7 +97,7 @@ struct State {
 
     std::deque<Question> questions;     // the first is on screen
     std::map<nx_key, std::deque<RawLine>> raw;
-    std::vector<std::string> notes;     // what fe_message had to say, for tests
+    std::vector<std::string> notes;     // what nx_ui_message had to say, for tests
 
     bool focused = true;                // the window has the keyboard
     std::uint32_t look_rev = 0;         // the theme or a setting changed

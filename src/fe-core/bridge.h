@@ -1,10 +1,12 @@
-/* The C ABI between the core (C) and a UI (C++): fe-maya in the terminal,
- * fe-mayag in a window.
+/* SPDX-License-Identifier: MIT
  *
- * A UI never sees a core struct: a buffer is a `session *` cast to an opaque
- * key, a network a `server *`. Every value the UI shows is passed in by value
- * here (nx_ui_*, which each UI implements). The other direction, the UI
- * asking the core to do something, is nx_core_* (glue/).
+ * The C ABI between the core (../app, through ../app/shell) and a UI: fe-maya
+ * in the terminal, fe-mayag in a window.
+ *
+ * A UI never sees what the core has: a buffer and a network are opaque keys.
+ * Every value the UI shows is passed in by value here (nx_ui_*, which each UI
+ * implements). The other direction, the UI asking the core to do something, is
+ * nx_core_*.
  */
 #ifndef NEXCHAT_BRIDGE_H
 #define NEXCHAT_BRIDGE_H
@@ -20,20 +22,18 @@
 extern "C" {
 #endif
 
-typedef uintptr_t nx_key;   /* a session* (buffer) or server* (network) */
+typedef uintptr_t nx_key;   /* a buffer or a network */
 
 /* What kind of buffer a session is (SESS_* in hexchat.h). */
 enum nx_buf_kind { NX_BUF_SERVER, NX_BUF_CHANNEL, NX_BUF_QUERY, NX_BUF_OTHER };
 
-/* fe_set_tab_color levels. */
+/* What a tab shows of what came, from least to most. */
 enum nx_activity { NX_ACT_NONE, NX_ACT_DATA, NX_ACT_MSG, NX_ACT_HILIGHT };
 
-/* ── core → UI ─────────────────────────────────────────────────────── */
+/* Everything is said and saved: the program may end. */
+int nx_core_done (void);
 
-/* Before the core starts: can this UI run here? Says why not, and exits. */
-void nx_ui_check (void);
-/* Run the UI until the core is done (runtime/loop.h's nx_core_done). */
-void nx_ui_run (void);
+/* ── core → UI ─────────────────────────────────────────────────────── */
 
 void nx_ui_buffer_new (nx_key buf, nx_key net, int kind, const char *name, int focus);
 void nx_ui_buffer_free (nx_key buf);
@@ -95,9 +95,10 @@ int  nx_ui_focused (void);
 void nx_ui_bell (void);
 /* a script added, changed or removed a /MENU item */
 void nx_ui_menus_changed (void);
-/* history from before the top line (oldest first, a batch at a time);
-   older_done puts the batch on top: n lines, 0 = the server has no more */
-void nx_ui_print_older (nx_key buf, const char *text, time_t stamp);
+/* history from before the top line (oldest first, a batch at a time; kind as
+   nx_ui_print's); older_done puts the batch on top: n lines, 0 = the server
+   has no more */
+void nx_ui_print_older (nx_key buf, const char *text, time_t stamp, int kind);
 void nx_ui_older_done (nx_key buf, int n);
 /* scrolled to the top of buf: ask for what came before (oldest: the top
    line's time). 0 if it can't (no chathistory, or nothing more) */
@@ -152,7 +153,7 @@ void nx_ui_network_away (nx_key net, int away);
 
 void nx_ui_message (const char *text, int error);
 
-/* Prompts (fe_get_str / fe_get_int / fe_get_bool / fe_confirm): `done`
+/* Prompts: `done`
  * is called once with the answer (cancelled = 0). */
 typedef void (*nx_str_done) (void *ud, int ok, const char *text);
 void nx_ui_prompt (const char *title, const char *initial, nx_str_done done, void *ud);
@@ -202,6 +203,8 @@ const char *nx_core_ulist_doubleclick (void);
  * 3 host, 4 host6, 5 email, 6 nick. */
 int  nx_core_word_type (nx_key buf, const char *word);
 void nx_core_open_url (const char *url);
+/* The same with a command of urlhandlers.conf (NX_LIST_URLHANDLERS). */
+void nx_core_open_url_with (const char *cmd, const char *url);
 /* Prefs the UI reads (nick column width, stamps …). */
 int  nx_core_pref_int (const char *name);
 const char *nx_core_pref_str (const char *name);
@@ -256,10 +259,10 @@ void nx_core_user_set (const char *nick1, const char *nick2, const char *nick3, 
 int  nx_core_slist_skip (void);
 void nx_core_slist_skip_set (int skip);
 
-/* ── core → UI: open the Network List (fe_serverlist_open) ─────────── */
+/* ── core → UI: open the Network List ─────────── */
 void nx_ui_open_network_list (void);
 
-/* ── the Channel List (/LIST): fe_add_chan_list rows ───────────────── */
+/* ── the Channel List (/LIST): its rows ───────────────── */
 void nx_ui_chanlist_begin (nx_key net);                  /* a /LIST started */
 void nx_ui_chanlist_add (nx_key net, const char *chan, int users, const char *topic);
 void nx_ui_chanlist_end (nx_key net);
@@ -291,7 +294,7 @@ int  nx_core_notify_count (void);
 const char *nx_core_notify_get (int i, const char **networks, int *online, long *seen);
 void nx_core_notify_add (const char *name, const char *networks);
 void nx_core_notify_remove (const char *name);
-/* the core changed the lists (fe_ignore_update, fe_notify_update) */
+/* the core changed the lists */
 void nx_ui_lists_changed (void);
 
 /* ── File Transfers (dcc.c) ───────────────────────────────────────────── */
@@ -315,14 +318,14 @@ void nx_core_dcc_resume (nx_key id);
 void nx_core_dcc_clear (void);
 /* the core added / changed / removed a transfer */
 void nx_ui_dcc_changed (void);
-/* open the File Transfers window; returns whether it was already open
-   (fe_dcc_open_recv_win's contract). passive: don't take the focus. */
+/* open the File Transfers window; returns whether it was already open.
+   passive: don't take the focus. */
 int  nx_ui_open_transfers (int passive);
 
-/* ── Raw Log (fe_add_rawlog): every line to and from a server ──────── */
+/* ── Raw Log: every line to and from a server ──────── */
 void nx_ui_rawlog (nx_key net, const char *line, int outbound);
 
-/* ── the command popup, on common/cmdinfo.c ───────── */
+/* ── the command popup ───────── */
 /* One suggestion: name (bold), middle column, a description (dim), what
    replaces the word being typed, a group heading above it (or ""), and the
    command a row is about. All owned by the list (nx_cmd_list_free). */
@@ -394,9 +397,9 @@ char **nx_core_urls (void);
 void nx_core_strfreev (char **v);
 void nx_core_gfree (void *p);
 void nx_core_urls_clear (void);
-/* write the list to path (url_save_tree); 0 on failure */
+/* write the list to path; 0 on failure */
 int  nx_core_urls_save (const char *path);
-/* the core grabbed one (fe_url_add) */
+/* the core grabbed one */
 void nx_ui_url_added (void);
 
 /* ── Mentions (mentions.c): highlights and private messages ────────── */
@@ -412,7 +415,7 @@ void nx_core_mention_get (int i, nx_mention *out);
 void nx_core_mentions_clear (void);
 void nx_ui_mentions_changed (void);
 
-/* ── Plugins and Scripts (plugingui.c) ─────────────────────────────── */
+/* ── Plugins and Scripts ─────────────────────────────── */
 typedef struct
 {
 	const char *name, *version, *file, *desc, *path;   /* owned by the core */

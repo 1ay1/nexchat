@@ -42,12 +42,15 @@ as SSL). nexchat obeys:
 - It remembers this for as long as the server asked, in `sts.conf` in your
   config folder. Later plain connections to that host go over TLS straight
   away: `* <host> requires TLS (STS): using port <port>`.
+- Such a host needs a valid certificate, even with **Accept a bad
+  certificate** on. If its certificate went bad and you trust it anyway,
+  delete the host's line from `sts.conf` while nexchat is closed.
 
 ## Message times and history
 
 **Server time.** When the server sends the time of each message, nexchat shows
 that time, not the time the line arrived. It is on by default: **Preferences >
-Chatting > Advanced > Use server time if supported** (`irc_cap_server_time`).
+Chatting > Advanced > Use the server's clock** (`irc_cap_server_time`).
 With it off, new lines get your own clock's time. Missed messages the server
 replays keep the time they were said.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Switcher — jump to a buffer by typing part of its name (Ctrl-G).
 //
@@ -7,7 +8,7 @@
 //   │   #nexchat-dev    OFTC       │
 //   ╰──────────────────────────────╯
 //
-// the GUI has HexChat's jumpto.c for the same job. Matching is subsequence,
+// The window has one too (Go to). Matching is subsequence,
 // case-insensitive, scored so a prefix beats a word start beats scattered
 // letters, and active buffers float up on a tie. The switcher owns its own
 // query line (an InputLine) and returns what was picked.

@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/listview.hpp — the multi-column list
+// listview.hpp — the multi-column list
 //
 //   header      buttons padding 4px 6px 5px 6px, bold, square, no fill; a
 //               1px alpha(currentColor, .18) line under the header and right
@@ -16,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct Column {
     std::string title;
@@ -99,9 +100,7 @@ struct ListState {
         lines.push_back((h_list(std::move(heads)) | fill_width()).build());
         lines.push_back(hline(paint::header_rule(u.L)));
     }
-    const auto make_row = [&](std::size_t r) {
-        const bool sel = std::find(s.selected.begin(), s.selected.end(), static_cast<int>(r)) != s.selected.end();
-        const bool hov = u.hov(id, r);
+    const auto draw_row = [&](std::size_t r, bool sel, bool hov) {
         Rgb ink = sel ? k.selected_fg : k.text;
         if (!sel)
             for (const auto& [i, c] : s.row_ink) if (i == static_cast<int>(r)) ink = c;
@@ -150,6 +149,17 @@ struct ListState {
         row.style().id = node_id(id, r);
         return row;
     };
+    const auto make_row = [&](std::size_t r) {
+        const int at = static_cast<int>(r);
+        const auto in = [&](const std::vector<int>& v) { return std::ranges::find(v, at) != v.end(); };
+        const bool sel = in(s.selected), hov = u.hov(id, r);
+        if (at == s.edit_row) return draw_row(r, sel, hov);
+        MemoKey key;
+        key.add(id).add(r).add(sel).add(hov).add(in(s.bold)).add(in(s.indented)).add(s.headers).add(row_h).add(compact).add(s.rows[r]).add(w);
+        for (std::size_t c = 0; c < cols.size(); ++c) key.add(cols[c].expand).add(cols[c].right).add(cols[c].toggle && u.hov(std::string{id} + "-tog", r * 16 + c));
+        for (const auto& [i, c] : s.row_ink) if (i == at) key.add(c);
+        return u.memo(key, [&] { return draw_row(r, sel, hov); });
+    };
     const ScrollState* sc = s.scroll != nullptr ? s.scroll : u.scroll_for(id);
     if (sc == nullptr) {
         for (std::size_t r = 0; r < s.rows.size(); ++r) lines.push_back(make_row(r));
@@ -157,8 +167,7 @@ struct ListState {
     }
     // the scrolled window: rows under a fixed header, a classic scrollbar
     // only when there is something to scroll (policy automatic)
-    Node body = (virtual_list(within_rows(*sc, static_cast<int>(s.rows.size()), row_h), static_cast<int>(s.rows.size()), row_h,
-                              [&](int r) { return make_row(static_cast<std::size_t>(r)); })
+    Node body = (node(seated_rows(*sc, static_cast<int>(s.rows.size()), row_h, [&](int r) { return make_row(static_cast<std::size_t>(r)); }))
                  | scroll(*sc) | grow(1, 1) | min_size(0, 0) | clip).build();
     body.style().id = node_id(std::string{id} + "-area");
     std::vector<Node> area;
@@ -175,4 +184,4 @@ struct ListState {
     return frame(u, (v_list(std::move(lines)) | fill_both() | bg(k.base)).build());
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

@@ -1,5 +1,6 @@
-/* mac.h: how a Mac app behaves. mac.m watches the system, maccore.c does
-   what nexchat does about it. */
+/* SPDX-License-Identifier: MIT */
+/* mac.h: how a Mac app behaves. mac.m watches the system,
+   ../../next/desktop-mac.cpp does what nexchat does about it. */
 #ifndef NEXCHAT_GUI_MAC_H
 #define NEXCHAT_GUI_MAC_H
 
@@ -19,7 +20,7 @@ void nx_mac_unnotify (const char *tab);
 void nx_mac_attention (void);				/* bounce the Dock icon, if we're not in front */
 void nx_mac_choose_file (const char *title, const char *initial, int flags, nx_files_done done, void *ud);
 
-/* maccore.c, called by mac.m */
+/* desktop-mac.cpp, called by mac.m */
 void nx_mac_quit (void);
 void nx_mac_notification (const char *tab, const char *reply);	/* reply NULL: clicked */
 
@@ -43,8 +44,8 @@ void nx_mac_menu_end (void);
 /* macmenu.cpp, called by mac.m */
 void nx_mac_menu_picked (int id);
 
-/* maccore.c, called by mac.m on the main thread: each does its work from
-   GLib's loop, where the UI expects the core to change things */
+/* desktop-mac.cpp, called by mac.m: each does its work as a message of the
+   program, where the UI expects the core to change things */
 void nx_mac_open_url (const char *url);	/* irc:// from another app */
 void nx_mac_network_back (void);			/* woke up, or on another network */
 void nx_mac_locked (int locked);			/* the screen locked, or we're back */

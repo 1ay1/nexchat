@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/chanview.hpp — the channel switcher: tree (the default) or tabs
+// chanview.hpp — the channel switcher: tree (the default) or tabs
 //
 // Tree: servers as parents, their channels and dialogs as
 // children, in the text-box font and colours (gui_ulist_style). Rows are
@@ -20,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 enum class ChanKind { server, channel, dialog, util };
 enum class Activity { none = 0, data = 1, message = 2, highlight = 3 };
@@ -368,4 +369,4 @@ namespace detail {
     return (list(ax, std::move(strip), 4) | align(o.vertical ? Align::stretch : Align::center) | fill_width()).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

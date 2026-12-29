@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* The icon in the panel (Linux), the menu bar (macOS) or the notification
  * area (Windows). tray-*.c and mac.m show it; app/tray.cpp says what it shows. */
 #ifndef NEXCHAT_GUI_TRAY_H
@@ -29,6 +30,9 @@ void nx_window_show (int show);				/* and in front */
    window come to the front (Wayland's activation token); take: "" = none */
 void nx_window_token (const char *token);
 const char *nx_window_token_take (void);
+
+/* something was picked from outside a message: the program comes round to it */
+void nx_loop_wake (void);
 
 /* app/tray.cpp's */
 const nx_tray_item *nx_tray_items (int *n);	/* the menu, as it is now */

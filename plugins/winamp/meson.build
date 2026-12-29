@@ -1,5 +1,5 @@
 shared_module('winamp', 'winamp.c',
-  dependencies: [libgio_dep, hexchat_plugin_dep],
+  include_directories: include_directories('../../src/plugin'),
   install: true,
   install_dir: plugindir,
   name_prefix: '',

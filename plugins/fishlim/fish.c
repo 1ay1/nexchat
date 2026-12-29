@@ -43,7 +43,6 @@
 /* rfc 2812; 512 - CR-LF = 510 */
 static const int MAX_COMMAND_LENGTH = 510;
 static const char fish_base64[] = "./0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-static const char base64_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
 static const signed char fish_unbase64[256] = {
     IB,IB,IB,IB,IB,IB,IB,IB,  IB,IB,IB,IB,IB,IB,IB,IB,
     IB,IB,IB,IB,IB,IB,IB,IB,  IB,IB,IB,IB,IB,IB,IB,IB,
@@ -81,7 +80,7 @@ static const signed char fish_unbase64[256] = {
  * @param int   dest
  */
 #define GET_LONG(dest, source) do { \
-    dest = ((uint8_t)*((source)++) << 24); \
+    dest = ((BF_LONG)(uint8_t)*((source)++) << 24); \
     dest |= ((uint8_t)*((source)++) << 16); \
     dest |= ((uint8_t)*((source)++) << 8); \
     dest |= (uint8_t)*((source)++); \
@@ -155,7 +154,7 @@ char *fish_base64_encode(const char *message, size_t message_len) {
         return NULL;
 
     /* Each 8-byte block becomes 12 bytes (fish base64 format) and add 1 byte for \0 */
-    encoded = g_malloc(((message_len - 1) / 8) * 12 + 12 + 1);
+    encoded = xcalloc(((message_len - 1) / 8) * 12 + 12 + 1);
     end = encoded;
 
     /* Iterate over each 8-byte block (Blowfish block size) */
@@ -208,7 +207,7 @@ char *fish_base64_decode(const char *message, size_t *final_len) {
     /* Each 12 bytes becomes 8-byte block and add 1 byte for \0 */
     *final_len = ((message_len - 1) / 12) * 8 + 8 + 1;
     (*final_len)--; /* We support binary data */
-    bytes = (char *) g_malloc0(*final_len);
+    bytes = xcalloc(*final_len);
     byt = bytes;
 
     msg = (char *) message;
@@ -216,8 +215,8 @@ char *fish_base64_decode(const char *message, size_t *final_len) {
     while (*msg) {
         right = 0;
         left = 0;
-        for (i = 0; i < 6; i++) right |= (uint8_t) fish_unbase64[(int)*msg++] << (i * 6u);
-        for (i = 0; i < 6; i++) left |= (uint8_t) fish_unbase64[(int)*msg++] << (i * 6u);
+        for (i = 0; i < 6; i++) right |= (BF_LONG) (uint8_t) fish_unbase64[(int)*msg++] << (i * 6u);
+        for (i = 0; i < 6; i++) left |= (BF_LONG) (uint8_t) fish_unbase64[(int)*msg++] << (i * 6u);
         GET_BYTES(byt, left);
         GET_BYTES(byt, right);
     }
@@ -250,7 +249,8 @@ char *fish_base64_decode(const char *message, size_t *final_len) {
 char *fish_cipher(const char *plaintext, size_t plaintext_len, const char *key, size_t keylen, int encode, int mode, size_t *ciphertext_len) {
     EVP_CIPHER_CTX *ctx;
     EVP_CIPHER *cipher = NULL;
-    int bytes_written = 0;
+    int bytes_written = 0, final_written = 0;
+    bool ok;
     unsigned char *ciphertext = NULL;
     unsigned char *iv_ciphertext = NULL;
     unsigned char *iv = NULL;
@@ -265,8 +265,11 @@ char *fish_cipher(const char *plaintext, size_t plaintext_len, const char *key, 
 
     if (mode == EVP_CIPH_CBC_MODE) {
         if (encode == 1) {
-            iv = (unsigned char *) g_malloc0(8);
-            RAND_bytes(iv, 8);
+            iv = xcalloc(8);
+            if (RAND_bytes(iv, 8) != 1) {
+                free(iv);
+                return NULL;
+            }
         } else {
             if (plaintext_len <= 8) /* IV + DATA */
                 return NULL;
@@ -297,59 +300,42 @@ char *fish_cipher(const char *plaintext, size_t plaintext_len, const char *key, 
         block_size = block_size + 8 - (block_size % 8);
     }
 
-    ciphertext = (unsigned char *) g_malloc0(block_size);
+    ciphertext = xcalloc(block_size);
     memcpy(ciphertext, plaintext, plaintext_len);
 
-    /* Create and initialise the context */
-    if (!(ctx = EVP_CIPHER_CTX_new()))
-        return NULL;
+    /* Create and initialise the context; the key can have any length; the padding is ours */
+    ctx = EVP_CIPHER_CTX_new();
+    ok = ctx && cipher
+        && EVP_CipherInit_ex(ctx, cipher, NULL, NULL, NULL, encode)
+        && EVP_CIPHER_CTX_set_key_length(ctx, keylen)
+        && EVP_CipherInit_ex(ctx, NULL, NULL, (const unsigned char *) key, iv, encode)
+        && EVP_CIPHER_CTX_set_padding(ctx, 0)
+        && EVP_CipherUpdate(ctx, ciphertext, &bytes_written, ciphertext, block_size)
+        && EVP_CipherFinal_ex(ctx, ciphertext + bytes_written, &final_written);
 
-    /* Initialise the cipher operation only with mode */
-    if (!EVP_CipherInit_ex(ctx, cipher, NULL, NULL, NULL, encode))
-        return NULL;
-
-    /* Set custom key length */
-    if (!EVP_CIPHER_CTX_set_key_length(ctx, keylen))
-        return NULL;
-
-    /* Finish the initiation the cipher operation */
-    if (1 != EVP_CipherInit_ex(ctx, NULL, NULL, (const unsigned char *) key, iv, encode))
-        return NULL;
-
-    /* We will manage this */
-    EVP_CIPHER_CTX_set_padding(ctx, 0);
-
-    /* Do cipher operation */
-    if (1 != EVP_CipherUpdate(ctx, ciphertext, &bytes_written, ciphertext, block_size))
-        return NULL;
-
-    *ciphertext_len = bytes_written;
-
-    /* Finalise the cipher. Further ciphertext bytes may be written at this stage */
-    if (1 != EVP_CipherFinal_ex(ctx, ciphertext + bytes_written, &bytes_written))
-        return NULL;
-
-    *ciphertext_len += bytes_written;
-
-    /* Clean up */
     EVP_CIPHER_CTX_free(ctx);
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+    EVP_CIPHER_free(cipher);
+#endif
 
+    if (ok) {
+        *ciphertext_len = bytes_written + final_written;
 
-    if (mode == EVP_CIPH_CBC_MODE && encode == 1) {
-        /* Join IV + DATA */
-        iv_ciphertext = g_malloc0(8 + *ciphertext_len);
-
-        memcpy(iv_ciphertext, iv, 8);
-        memcpy(&iv_ciphertext[8], ciphertext, *ciphertext_len);
-        *ciphertext_len += 8;
-
-        g_free(ciphertext);
-        g_free(iv);
-
-        return (char *) iv_ciphertext;
-    } else {
-        return (char *) ciphertext;
+        if (mode == EVP_CIPH_CBC_MODE && encode == 1) {
+            /* Join IV + DATA */
+            iv_ciphertext = xcalloc(8 + *ciphertext_len);
+            memcpy(iv_ciphertext, iv, 8);
+            memcpy(&iv_ciphertext[8], ciphertext, *ciphertext_len);
+            *ciphertext_len += 8;
+        }
     }
+
+    if (encode == 1)
+        free(iv);
+    if (ok && !iv_ciphertext)
+        return (char *) ciphertext;
+    free(ciphertext);
+    return (char *) iv_ciphertext;
 }
 
 /**
@@ -378,14 +364,14 @@ char *fish_encrypt(const char *key, size_t keylen, const char *message, size_t m
 
     switch (mode) {
         case FISH_CBC_MODE:
-            b64 = g_base64_encode((const unsigned char *) ciphertext, ciphertext_len);
+            b64 = base64_encode((const unsigned char *) ciphertext, ciphertext_len);
             break;
 
         case FISH_ECB_MODE:
             b64 = fish_base64_encode((const char *) ciphertext, ciphertext_len);
     }
 
-    g_free(ciphertext);
+    free(ciphertext);
 
     if (b64 == NULL)
         return NULL;
@@ -416,9 +402,9 @@ char *fish_decrypt(const char *key, size_t keylen, const char *data, enum fish_m
 
     switch (mode) {
         case FISH_CBC_MODE:
-            if (strspn(data, base64_chars) != strlen(data))
+            if (strspn(data, BASE64_CHARS "=") != strlen(data))
                 return NULL;
-            ciphertext = (char *) g_base64_decode(data, &ciphertext_len);
+            ciphertext = (char *) base64_decode(data, strlen(data), &ciphertext_len);
             break;
 
         case FISH_ECB_MODE:
@@ -429,7 +415,7 @@ char *fish_decrypt(const char *key, size_t keylen, const char *data, enum fish_m
         return NULL;
 
     plaintext = fish_cipher(ciphertext, ciphertext_len, key, keylen, 0, mode, final_len);
-    g_free(ciphertext);
+    free(ciphertext);
 
     if (*final_len == 0)
         return NULL;
@@ -456,8 +442,8 @@ char *fish_decrypt_str(const char *key, size_t keylen, const char *data, enum fi
     if (decrypted == NULL || decrypted_len == 0)
         return NULL;
 
-    plaintext_str = g_strndup(decrypted, decrypted_len);
-    g_free(decrypted);
+    plaintext_str = str_ndup(decrypted, decrypted_len);
+    free(decrypted);
 
     return plaintext_str;
 }
@@ -466,20 +452,21 @@ char *fish_decrypt_str(const char *key, size_t keylen, const char *data, enum fi
  * Determine if a nick have a key
  *
  * @param [in] nick  Nickname
- * @return TRUE if have a key or FALSE if not
+ * @return true if it has a key, also one that can't be used
  */
-gboolean fish_nick_has_key(const char *nick) {
-    gboolean has_key = FALSE;
-    char *key;
-    enum fish_mode mode;
+bool fish_nick_has_key(const char *nick) {
+    return keystore_has_key(nick);
+}
 
-    key = keystore_get_key(nick, &mode);
-    if (key) {
-        has_key = TRUE;
-        g_free(key);
-    };
+/**
+ * Free what fish_encrypt_for_nick returned
+ */
+void fish_free_list(char **list) {
+    char **item;
 
-    return has_key;
+    for (item = list; item && *item; item++)
+        free(*item);
+    free(list);
 }
 
 /**
@@ -489,14 +476,15 @@ gboolean fish_nick_has_key(const char *nick) {
  * @param [in] data         Plaintext to encrypt
  * @param [out] omode       Mode of encryption
  * @param [in] command_len  Length of command to use without the message part
- * @return A list of encoded strings with the message encrypted or NULL if any error occurred
+ * @return Encoded strings with the message encrypted, NULL after the last, or NULL if any error occurred
  */
-GSList *fish_encrypt_for_nick(const char *nick, const char *data, enum fish_mode *omode, size_t command_len) {
+char **fish_encrypt_for_nick(const char *nick, const char *data, enum fish_mode *omode, size_t command_len) {
     char *key;
-    GSList *encrypted_list = NULL;
+    char **encrypted_list = NULL;
     char *encrypted = NULL;
     enum fish_mode mode;
     int max_len, max_chunks_len, chunks_len;
+    size_t count = 0;
 
     /* Look for key */
     key = keystore_get_key(nick, &mode);
@@ -513,21 +501,36 @@ GSList *fish_encrypt_for_nick(const char *nick, const char *data, enum fish_mode
 
     const char *data_chunk = data;
 
-    while(foreach_utf8_data_chunks(data_chunk, max_chunks_len, &chunks_len)) {
+    /* No room for one character: the chunks would be empty forever */
+    if (max_chunks_len < 4 || !*data) {
+        free(key);
+        return NULL;
+    }
+
+    /* A chunk is only shorter than the most when a character didn't fit */
+    encrypted_list = xcalloc((strlen(data) / (max_chunks_len - 3) + 2) * sizeof(char *));
+
+    while (foreach_utf8_data_chunks(data_chunk, max_chunks_len, &chunks_len)) {
         encrypted = fish_encrypt(key, strlen(key), data_chunk, chunks_len, mode);
+        if (!encrypted) {
+            fish_free_list(encrypted_list);
+            free(key);
+            return NULL;
+        }
 
         if (mode == FISH_CBC_MODE) {
             /* Add '*' for CBC */
-            encrypted_list = g_slist_append(encrypted_list, g_strdup_printf("*%s", encrypted));
-            g_free(encrypted);
+            encrypted_list[count++] = str_printf("*%s", encrypted);
+            free(encrypted);
         } else {
-            encrypted_list = g_slist_append(encrypted_list, encrypted);
+            encrypted_list[count++] = encrypted;
         }
 
         /* Next chunk */
         data_chunk += chunks_len;
     }
 
+    free(key);
     return encrypted_list;
 }
 
@@ -550,14 +553,12 @@ char *fish_decrypt_from_nick(const char *nick, const char *data, enum fish_mode 
 
     *omode = mode;
 
-    if (mode == FISH_CBC_MODE)
+    if (mode == FISH_CBC_MODE && *data == '*')
         ++data;
 
     /* Decrypt */
     decrypted = fish_decrypt_str(key, strlen(key), data, mode);
-    g_free(key);
+    free(key);
 
     return decrypted;
 }
-
-

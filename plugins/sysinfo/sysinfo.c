@@ -1,249 +1,297 @@
-/*
- * SysInfo - sysinfo plugin for HexChat
- * Copyright (c) 2012 Berke Viktor.
+/* SPDX-License-Identifier: MIT
  *
- * xsys.c - main functions for X-Sys 2
- * by mikeshoup
- * Copyright (C) 2003, 2004, 2005 Michael Shoup
- * Copyright (C) 2005, 2006, 2007 Tony Vroon
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ * /SYSINFO: says what this computer is. What it is comes from linux.c, mac.c
+ * or windows.c.
  */
-
-#include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <glib.h>
 
 #include "hexchat-plugin.h"
-#include "sysinfo-backend.h"
 #include "sysinfo.h"
 
-#define _(x) hexchat_gettext(ph,x)
-#define DEFAULT_ANNOUNCE TRUE
+#ifdef _WIN32
+#define EXPORT /* sysinfo.def */
+#define strcasecmp _stricmp
+#define strncasecmp _strnicmp
+#else
+#include <strings.h>
+#define EXPORT __attribute__ ((visibility ("default")))
+#endif
 
 static hexchat_plugin *ph;
 
-static char name[] = "Sysinfo";
-static char desc[] = "Display info about your hardware and OS";
-static char version[] = "1.0";
-static char sysinfo_help[] = "SysInfo Usage:\n  /SYSINFO [-e|-o] [CLIENT|OS|CPU|RAM|DISK|VGA|SOUND|ETHERNET|UPTIME], print various details about your system or print a summary without arguments\n  /SYSINFO SET <variable>\n";
+static const char usage[] =
+	"Usage: SYSINFO [-o|-e] [client|os|cpu|ram|disk|vga|sound|ethernet|uptime], tells what this computer is; without a word, the main things on one line. -o says it in the channel, -e shows it to you only\n"
+	"       SYSINFO LIST, the settings\n"
+	"       SYSINFO SET <setting> [<value>], shows or changes one\n";
 
-typedef struct
+static int
+sysinfo_client (char *out)
 {
-	const char *name; /* Lower case name used for prefs */
-	const char *title; /* Used for the end formatting */
-	char *(*callback) (void);
-	gboolean def; /* Hide by default? */
-} hwinfo;
-
-static char *
-get_client (void)
-{
-	return g_strdup_printf ("nexchat %s", hexchat_get_info(ph, "version"));
+	snprintf (out, INFO_SIZE, "nexchat %s", hexchat_get_info (ph, "version"));
+	return 1;
 }
 
-static hwinfo hwinfos[] = {
-	{"client", "Client", get_client},
-	{"os", "OS", sysinfo_backend_get_os},
-	{"cpu", "CPU", sysinfo_backend_get_cpu},
-	{"memory", "Memory", sysinfo_backend_get_memory},
-	{"storage", "Storage", sysinfo_backend_get_disk},
-	{"vga", "VGA", sysinfo_backend_get_gpu},
-	{"sound", "Sound", sysinfo_backend_get_sound, TRUE},
-	{"ethernet", "Ethernet", sysinfo_backend_get_network, TRUE},
-	{"uptime", "Uptime", sysinfo_backend_get_uptime},
-	{NULL, NULL},
+static const struct
+{
+	const char *name, *alias, *label;
+	int (*get) (char *out);
+	int hidden; /* not in the summary unless hide_<name> is set to 0 */
+} infos[] = {
+	{"client", NULL, "Client", sysinfo_client, 0},
+	{"os", NULL, "OS", sysinfo_os, 0},
+	{"cpu", NULL, "CPU", sysinfo_cpu, 0},
+	{"memory", "ram", "Memory", sysinfo_memory, 0},
+	{"storage", "disk", "Storage", sysinfo_storage, 0},
+	{"vga", NULL, "VGA", sysinfo_vga, 0},
+	{"sound", NULL, "Sound", sysinfo_sound, 1},
+	{"ethernet", NULL, "Ethernet", sysinfo_ethernet, 1},
+	{"uptime", NULL, "Uptime", sysinfo_uptime, 0},
 };
+#define INFOS (sizeof (infos) / sizeof (*infos))
 
-static gboolean sysinfo_get_bool_pref (const char *pref, gboolean def);
+/* ── for the systems' files ── */
 
-static gboolean
-should_show_info (hwinfo info)
+void
+add_text (char *out, const char *separator, const char *text)
 {
-	char hide_pref[32];
+	size_t len = strlen (out);
 
-	g_snprintf (hide_pref, sizeof(hide_pref), "hide_%s", info.name);
-	return !sysinfo_get_bool_pref (hide_pref, info.def);
+	snprintf (out + len, INFO_SIZE - len, "%s%s", len ? separator : "", text);
+}
+
+/* unit is 1000 for disks, as they're sold, and 1024 for memory */
+static void
+put_size (char *out, size_t size, double bytes, int unit)
+{
+	static const char *const names[2][6] = {
+		{"B", "kB", "MB", "GB", "TB", "PB"},
+		{"B", "KiB", "MiB", "GiB", "TiB", "PiB"},
+	};
+	int i = 0;
+
+	while (bytes >= unit && i < 5)
+	{
+		bytes /= unit;
+		i++;
+	}
+	snprintf (out, size, "%.1f %s", bytes, names[unit == 1024][i]);
+}
+
+int
+put_cpu (char *out, const char *model, double mhz)
+{
+	if (mhz >= 1000)
+		snprintf (out, INFO_SIZE, "%s, %.2f GHz", model, mhz / 1000);
+	else if (mhz > 0)
+		snprintf (out, INFO_SIZE, "%s, %.0f MHz", model, mhz);
+	else
+		snprintf (out, INFO_SIZE, "%s", model);
+	return *model != 0;
+}
+
+int
+put_memory (char *out, double total, double available, double swap_total, double swap_free)
+{
+	char a[32], b[32];
+
+	put_size (a, sizeof (a), total, 1024);
+	put_size (b, sizeof (b), available, 1024);
+	snprintf (out, INFO_SIZE, "%s, %s free", a, b);
+	if (swap_total > 0)
+	{
+		put_size (a, sizeof (a), swap_total, 1024);
+		put_size (b, sizeof (b), swap_free, 1024);
+		snprintf (out + strlen (out), INFO_SIZE - strlen (out), "; swap %s, %s free", a, b);
+	}
+	return total > 0;
+}
+
+int
+put_storage (char *out, double total, double available)
+{
+	char used[32], all[32], left[32];
+
+	put_size (used, sizeof (used), total - available, 1000);
+	put_size (all, sizeof (all), total, 1000);
+	put_size (left, sizeof (left), available, 1000);
+	snprintf (out, INFO_SIZE, "%s of %s used, %s free", used, all, left);
+	return total > 0;
+}
+
+int
+put_uptime (char *out, long long seconds)
+{
+	long long days = seconds / 86400;
+	int h = seconds / 3600 % 24, m = seconds / 60 % 60, s = seconds % 60;
+
+	if (days >= 7)
+		snprintf (out, INFO_SIZE, "%lldw %lldd %dh %dm %ds", days / 7, days % 7, h, m, s);
+	else if (days)
+		snprintf (out, INFO_SIZE, "%lldd %dh %dm %ds", days, h, m, s);
+	else if (h)
+		snprintf (out, INFO_SIZE, "%dh %dm %ds", h, m, s);
+	else
+		snprintf (out, INFO_SIZE, "%dm %ds", m, s);
+	return seconds > 0;
+}
+
+/* ── settings ── */
+
+/* The value of "announce" or "hide_<name>", -1 if there's no such setting */
+static int
+get_setting (const char *var)
+{
+	int value = hexchat_pluginpref_get_int (ph, var), preset = -1;
+	size_t i;
+
+	if (!strcmp (var, "announce"))
+		preset = 1;
+	for (i = 0; i < INFOS; i++)
+	{
+		if (!strncmp (var, "hide_", 5) && !strcmp (var + 5, infos[i].name))
+			preset = infos[i].hidden;
+	}
+	return preset == -1 || value == -1 ? preset : value != 0;
 }
 
 static void
-print_summary (gboolean announce)
+show_setting (const char *var)
 {
-	char **strings = g_new0 (char*, G_N_ELEMENTS(hwinfos));
-	int i, x;
-	char *output;
-
-	for (i = 0, x = 0; hwinfos[i].name != NULL; i++)
-	{
-		if (should_show_info (hwinfos[i]))
-		{
-			char *str = hwinfos[i].callback();
-			if (str)
-			{
-				strings[x++] = g_strdup_printf ("\002%s\002: %s", hwinfos[i].title, str);
-				g_free (str);
-			}
-		}
-	}
-
-	output = g_strjoinv (" \002\342\200\242\002 ", strings);
-	hexchat_commandf (ph, "%s %s", announce ? "SAY" : "ECHO", output);
-
-	g_strfreev (strings);
-	g_free (output);
+	hexchat_printf (ph, "Sysinfo: %s = %d\n", var, get_setting (var));
 }
 
 static void
-print_info (char *info, gboolean announce)
+list_settings (void)
 {
-	int i;
+	char var[32];
+	size_t i;
 
-	for (i = 0; hwinfos[i].name != NULL; i++)
+	show_setting ("announce");
+	for (i = 0; i < INFOS; i++)
 	{
-		if (!g_ascii_strcasecmp (info, hwinfos[i].name))
-		{
-			char *str = hwinfos[i].callback();
-			if (str)
-			{
-				hexchat_commandf (ph, "%s \002%s\002: %s", announce ? "SAY" : "ECHO",
-									hwinfos[i].title, str);
-				g_free (str);
-			}
-			else
-				hexchat_print (ph, _("Sysinfo: Failed to get info. Either not supported or error."));
-			return;
-		}
+		snprintf (var, sizeof (var), "hide_%s", infos[i].name);
+		show_setting (var);
 	}
-
-	hexchat_print (ph, _("Sysinfo: No info by that name\n"));
-}
-
-static gboolean
-sysinfo_get_bool_pref (const char *pref, gboolean def)
-{
-	int value = hexchat_pluginpref_get_int (ph, pref);
-
-	if (value != -1)
-		return value;
-
-	return def;
 }
 
 static void
-sysinfo_set_pref_real (const char *pref, char *value, gboolean def)
+set_setting (const char *word, const char *value)
 {
-	if (value && value[0])
-	{
-		guint64 i = g_ascii_strtoull (value, NULL, 0);
-		hexchat_pluginpref_set_int (ph, pref, i != 0);
-		hexchat_printf (ph, _("Sysinfo: %s is set to: %d\n"), pref, i != 0);
-	}
+	char var[32];
+	size_t i;
+
+	for (i = 0; word[i] && i < sizeof (var) - 1; i++)
+		var[i] = word[i] >= 'A' && word[i] <= 'Z' ? word[i] | 32 : word[i];
+	var[i] = 0;
+
+	if (!*var)
+		hexchat_print (ph, "Sysinfo: the settings are announce (1: say it in the channel) and hide_os, hide_cpu and so on (1: leave it out of the summary). /SYSINFO LIST shows them all.\n");
+	else if (get_setting (var) == -1)
+		hexchat_print (ph, "Sysinfo: there is no such setting\n");
 	else
 	{
-		hexchat_printf (ph, _("Sysinfo: %s is set to: %d\n"), pref,
-						sysinfo_get_bool_pref(pref, def));
+		if (*value)
+			hexchat_pluginpref_set_int (ph, var, atoi (value) != 0 || !strcasecmp (value, "on") || !strcasecmp (value, "true") || !strcasecmp (value, "yes"));
+		show_setting (var);
 	}
 }
 
+/* ── the command ── */
+
 static void
-sysinfo_set_pref (char *key, char *value)
+say (const char *text, int announce)
 {
-	if (!key || !key[0])
-	{
-		hexchat_print (ph, _("Sysinfo: Valid settings are: announce and hide_* for each piece of information. e.g. hide_os. Without a value it will show current (or default) setting.\n"));
-		return;
-	}
+	/* only a channel or a private chat has someone to say it to */
+	int type = hexchat_list_int (ph, NULL, "type");
 
-	if (!strcmp (key, "announce"))
-	{
-		sysinfo_set_pref_real (key, value, DEFAULT_ANNOUNCE);
-		return;
-	}
-	else if (g_str_has_prefix (key, "hide_"))
-	{
-		int i;
-		for (i = 0; hwinfos[i].name != NULL; i++)
-		{
-			if (!strcmp (key + 5, hwinfos[i].name))
-			{
-				sysinfo_set_pref_real (key, value, hwinfos[i].def);
-				return;
-			}
-		}
-	}
+	if (announce && (type == 2 || type == 3))
+		hexchat_commandf (ph, "SAY %s", text);
+	else
+		hexchat_printf (ph, "%s\n", text);
+}
 
-	hexchat_print (ph, _("Sysinfo: Invalid variable name\n"));
+static void
+say_summary (int announce)
+{
+	char all[INFOS * (INFO_SIZE + 16)] = "", info[INFO_SIZE], var[32];
+	size_t i, len;
+
+	for (i = 0; i < INFOS; i++)
+	{
+		snprintf (var, sizeof (var), "hide_%s", infos[i].name);
+		*info = 0;
+		if (get_setting (var) || !infos[i].get (info))
+			continue;
+		len = strlen (all);
+		snprintf (all + len, sizeof (all) - len, "%s%s: %s", len ? " \xE2\x80\xA2 " : "", infos[i].label, info);
+	}
+	say (all, announce);
 }
 
 static int
 sysinfo_cb (char *word[], char *word_eol[], void *userdata)
 {
-	gboolean announce = sysinfo_get_bool_pref("announce", DEFAULT_ANNOUNCE);
-	int offset = 0, channel_type;
-	char *cmd;
+	int announce = get_setting ("announce"), at = 2;
+	char info[INFO_SIZE] = "", line[INFO_SIZE + 16];
+	const char *what;
+	size_t i;
 
-	/* Allow overriding global announce setting */
-	if (!strcmp ("-e", word[2]))
+	if (!strcasecmp (word[at], "-e") || !strcasecmp (word[at], "-o"))
 	{
-		announce = FALSE;
-		offset++;
+		announce = !strcasecmp (word[at], "-o");
+		at++;
 	}
-	else if (!strcmp ("-o", word[2]))
-	{
-		announce = TRUE;
-		offset++;
-	}
+	what = word[at];
 
-	/* Cannot send to server tab */
-	channel_type = hexchat_list_int (ph, NULL, "type");
-	if (channel_type != 2 /* SESS_CHANNEL */ && channel_type != 3 /* SESS_DIALOG */)
-		announce = FALSE;
-
-	cmd = word[2+offset];
-	if (!g_ascii_strcasecmp ("SET", cmd))
-		sysinfo_set_pref (word[3+offset], word_eol[4+offset]);
-	else if (!cmd || !cmd[0])
-		print_summary (announce);
+	if (!*what)
+		say_summary (announce);
+	else if (!strcasecmp (what, "HELP"))
+		hexchat_print (ph, usage);
+	else if (!strcasecmp (what, "LIST"))
+		list_settings ();
+	else if (!strcasecmp (what, "SET"))
+		set_setting (word[at + 1], word[at + 2]);
 	else
-		print_info (cmd, announce);
-
+	{
+		for (i = 0; i < INFOS; i++)
+		{
+			if (!strcasecmp (what, infos[i].name) || (infos[i].alias && !strcasecmp (what, infos[i].alias)))
+				break;
+		}
+		if (i == INFOS)
+			hexchat_print (ph, "Sysinfo: that is nothing I can look up\n");
+		else if (!infos[i].get (info))
+			hexchat_print (ph, "Sysinfo: this system doesn't tell\n");
+		else
+		{
+			snprintf (line, sizeof (line), "%s: %s", infos[i].label, info);
+			say (line, announce);
+		}
+	}
 	return HEXCHAT_EAT_ALL;
 }
 
-int
-hexchat_plugin_init (hexchat_plugin *plugin_handle, char **plugin_name, char **plugin_desc, char **plugin_version, char *arg)
+EXPORT int
+hexchat_plugin_init (hexchat_plugin *plugin_handle, char **name, char **desc, char **version, char *arg)
 {
 	ph = plugin_handle;
-	*plugin_name = name;
-	*plugin_desc = desc;
-	*plugin_version = version;
+	*name = "Sysinfo";
+	*desc = "/SYSINFO tells what your computer is";
+	*version = "2.0";
 
-	hexchat_hook_command (ph, "SYSINFO", HEXCHAT_PRI_NORM, sysinfo_cb, sysinfo_help, NULL);
-
-	hexchat_command (ph, "MENU ADD \"Window/Send System Info\" \"SYSINFO\"");
-	hexchat_printf (ph, _("%s plugin loaded\n"), name);
+	hexchat_hook_command (ph, "SYSINFO", HEXCHAT_PRI_NORM, sysinfo_cb, usage, NULL);
+	hexchat_command (ph, "MENU ADD \"Window/Tell About This Computer\" \"SYSINFO\"");
+	hexchat_print (ph, "Sysinfo is loaded: /SYSINFO\n");
 	return 1;
 }
 
-int
+EXPORT int
 hexchat_plugin_deinit (void)
 {
-	hexchat_command (ph, "MENU DEL \"Window/Display System Info\"");
-	hexchat_printf (ph, _("%s plugin unloaded\n"), name);
+	hexchat_command (ph, "MENU DEL \"Window/Tell About This Computer\"");
+	hexchat_print (ph, "Sysinfo is unloaded\n");
 	return 1;
 }

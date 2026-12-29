@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Every glyph the TUI draws under a maya scheme is in that scheme's colours.
 
     tui-theme-check.py GALLERY [THEME...]

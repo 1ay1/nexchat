@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's File Transfers and Raw Log, against fake_ircd and a real DCC
 sender (a socket here that serves a file):
 

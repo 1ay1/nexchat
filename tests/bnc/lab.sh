@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Start real bouncers for tests: Ergo (the IRC network, with always-on),
 # soju and ZNC in front of it, all on loopback, in a private dir.
 # usage: . tests/bnc/lab.sh; bnc_start DIR; ...; bnc_stop

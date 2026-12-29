@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Pack PNGs into a Windows .ico (PNG-compressed entries, Vista and later).
 
 usage: make-ico.py out.ico in16.png in32.png in48.png in256.png ...

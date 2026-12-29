@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # ZNC and Ergo, the real ones (tests/bnc/lab.sh): ZNC detected, its networks
 # managed through *controlpanel and its playback marked; Ergo's always-on
 # (draft/persistence) turned on; a plain server explained.
@@ -90,7 +91,7 @@ fake=$!
 i=0; while [ ! -s "$tmp/fakeport" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
 run plain "127.0.0.1/$(cat "$tmp/fakeport")" ayush "" 0 0 "/bouncer"
 kill $fake 2>/dev/null || true
-has 'This is a plain IRC server' "plain: explained"
+has '\[the Bouncer window\]' "plain: its window explains"
 grep -q 'Connected through' "$tmp/out" && bad "plain: taken for a bouncer" || ok "plain: not taken for a bouncer"
 
 if [ $fail -ne 0 ]; then

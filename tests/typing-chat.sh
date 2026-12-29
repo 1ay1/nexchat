@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Typing in the chat itself (gui_typing_chat): "bob started typing" when he
 # starts, "bob stopped typing" when he says done or goes quiet (6 s), and
 # nothing extra when his line comes (the line says it). Both go in the

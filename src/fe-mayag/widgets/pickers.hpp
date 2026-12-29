@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // pickers.hpp: the controls of Preferences and the dialogs that choose something
 //
@@ -26,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 [[nodiscard]] inline float small_font(const Ui& u) { return std::round(u.L.ui_size * 0.87f); }
 /// Secondary text: the text colour let down to `a`, but never past reading
@@ -447,4 +448,4 @@ struct AlertButton { std::string label; bool is_default = false; };
     return 18 + std::max(48.0f, lines * 18 + 8 + (with_entry ? 40.0f : 0.0f)) + 14 + 30 + 18;
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

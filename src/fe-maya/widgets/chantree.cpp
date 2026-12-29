@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::ChanTree — see chantree.hpp.
 
 #include "chantree.hpp"

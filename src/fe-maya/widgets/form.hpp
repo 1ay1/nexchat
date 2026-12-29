@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Form — a column of labelled fields: the body of a settings
 // dialog (Network List's edit pane, Preferences).

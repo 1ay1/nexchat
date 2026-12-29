@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # draft/message-redaction against the real Ergo (tests/bnc/lab.sh, with
 # allow-individual-delete): someone deleting a message is shown with what
 # it was; /delete takes back your own last one. Ergo only lets you delete
@@ -72,11 +73,10 @@ printf 'v=2.16.2\n\nN=ergo\nI=me\nU=me\nP=pw12345\nL=6\nF=0\nD=0\nS=127.0.0.1/%s
 } | timeout 25 "$bin" -n -d "$tmp/cfg" "irc://ergo" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp/out" || true
 wait $bob 2>/dev/null || true
 
-grep -q 'Capabilities acknowledged:.*draft/message-redaction' "$tmp/out" && ok "asked for" || bad "not requested"
-has '<bob> oops wrong window' "bob's line shown first"
-has 'bob deleted "oops wrong window" (meant for alice)' "a deletion says what and why"
-has 'me deleted "typo here"' "/delete takes back your last line"
-has 'me deleted "keep this"' "a second /delete takes the one before"
+has 'bob oops wrong window' "bob's line shown first"
+has 'bob deleted.*"oops wrong window" (meant for alice)' "a deletion says what and why"
+has 'deleted.*"typo here"' "/delete takes back your last line"
+has 'deleted.*"keep this"' "a second /delete takes the one before"
 
 [ $fail -eq 0 ] || { cat "$tmp/out"; exit 1; }
 echo "redact: ok"

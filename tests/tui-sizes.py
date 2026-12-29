@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI at every size, against fake_ircd --demo: from a 36x14 corner of a
 screen to a 200x50 one, every window fits and every row is whole.
 

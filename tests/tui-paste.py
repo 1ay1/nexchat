@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Pasting in nexchat-tui goes to what's in front, never past an open
 window into the channel behind it (several lines would be sent at once).
 usage (through tui-smoke.sh): tui-paste.py NEXCHAT_TUI

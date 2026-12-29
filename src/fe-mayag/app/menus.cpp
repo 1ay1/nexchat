@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // menus.cpp: the menus' items and what they do
 
 #include "app.hpp"
@@ -67,8 +68,8 @@ Cmd App::right_click(const msg::Click& c) {
     MainWindowState& m = s.win;
     const Vec2 at = w().pointer;
     const auto open = [&](std::vector<MenuEntry> items) { nav::open_popup(m, std::move(items), at); };
-    if (const int k = which(c.node, "chat-url", m.sess.chat.urls.size()); k >= 0) {
-        const std::string& what = m.sess.chat.urls[static_cast<std::size_t>(k)].second;
+    if (const ChatLink* on = m.sess.chat.link_at(c.node)) {
+        const std::string what = on->what;
         if (link_kind(what) == link_nick) { chat_nick_menu(what.substr(1)); return {}; }
         if (link_kind(what) == link_channel) {
             w().popup_for = Windows::link;
@@ -79,14 +80,22 @@ Cmd App::right_click(const msg::Click& c) {
         }
         w().popup_for = Windows::link;
         w().popup_text = what;
-        open(url_menu(w().popup_text, {}));
+        std::vector<MenuEntry> handlers;
+        for (int i = 0; i < nx_list_count(NX_LIST_URLHANDLERS); ++i) {
+            const char *name = nullptr, *cmd = nullptr;
+            nx_list_get(NX_LIST_URLHANDLERS, i, &name, &cmd);
+            if (!*name || !*cmd) continue;
+            handlers.push_back(MenuEntry{MenuEntry::item, name});
+            handlers.back().cmd = cmd;
+        }
+        open(url_menu(w().popup_text, std::move(handlers)));
     } else if (c.node == node_id("input")) {
         w().popup_for = Windows::input;
         w().bad_word = {-1, -1};
         w().suggestions.clear();
         std::string word;
         const InputState& in = m.sess.input;
-        if (const auto* bad = ircpp::spell::range_at(in.misspelled, edit::caret_from_x(in, c.local.x))) {
+        if (const auto* bad = nx::kit::spell::range_at(in.misspelled, edit::caret_from_x(in, c.local.x))) {
             w().bad_word = *bad;
             word = in.text.substr(static_cast<std::size_t>(bad->first), static_cast<std::size_t>(bad->second - bad->first));
             w().suggestions = w().spell->suggest(in.text, *bad);
@@ -254,6 +263,7 @@ Cmd App::popup_action(const MenuEntry& e) {
             else if (l == "Open Avatar") nx_core_open_url(nx_core_user_meta(s.cur, w().popup_text.c_str(), "avatar"));
             return {};
         case Windows::link:
+            if (!e.cmd.empty()) { nx_core_open_url_with(e.cmd.c_str(), w().popup_text.c_str()); return {}; }
             if (l == "Copy Selected Link" || l == "Copy Channel Name") return Cmd{WriteClipboard{w().popup_text}};
             // a channel named in the chat: gone to (joined, if we aren't in it)
             if (l.starts_with("Join ")) { nx_core_command(s.cur, ("join " + w().popup_text).c_str()); return {}; }

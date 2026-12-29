@@ -3,8 +3,8 @@
 
 #include <string_view>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 inline constexpr std::string_view logo_svg = R"nexchat_svg(@NEXCHAT_LOGO_SVG@)nexchat_svg";
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/main_window.hpp — the whole main window
+// main_window.hpp — the whole main window
 //
 //   ┌ menu bar ─────────────────────────────────────────────┐  3px under it
 //   │ tree    │ topic bar [modes]                  │ 3 ops… │
-//   │ (left   │ chat (xtext)                       │ user   │
+//   │ (left   │ chat                               │ user   │
 //   │  pane)  │ [search bar] [reply bar]           │ list   │
 //   │         │ [nick] [input box             ]    │ meters │
 //   │         │ typing…                            │ buttons│
@@ -26,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct SessionView {
     enum Type { server, channel, dialog } type = channel;
@@ -390,4 +391,4 @@ namespace detail {
     return (z(std::move(layers)) | fill_both()).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

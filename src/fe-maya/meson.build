@@ -5,7 +5,7 @@
 #               windows/ has the ones it opens (Preferences, Network List, ...)
 #   widgets/    the kit
 
-if tui_opt.disabled() or not fe_core_ok
+if tui_opt.disabled()
   subdir_done()
 endif
 # POSIX only for now
@@ -32,6 +32,7 @@ maya_opts.add_cmake_defines({
 })
 # the same language and C++ library as the rest; its warnings are its own
 maya_opts.append_compile_args('cpp', fe_cpp_args + '-w', target: 'maya')
+maya_opts.set_install(false)
 maya_proj = cmake.subproject('maya', options: maya_opts)
 # Its include dirs by hand: an older meson's cmake module also lists
 # third_party/maya/__CMake_build in the source tree, which doesn't exist, and
@@ -86,7 +87,6 @@ executable('tui-gallery', 'widgets/gallery.cpp',
 )
 
 nexchat_tui_lib = static_library('nexchat_tui',
-  'app/launch.c',
   'app/windows/netlist.cpp',
   'app/windows/prefs.cpp',
   'app/windows/chanlist.cpp',
@@ -95,7 +95,6 @@ nexchat_tui_lib = static_library('nexchat_tui',
   'app/windows/tools.cpp',
   'app/windows/bouncer.cpp',
   'app/ui.cpp',
-  'app/program.cpp',
   'app/view.cpp',
   'app/keys.cpp',
   'app/mouse.cpp',
@@ -106,10 +105,8 @@ nexchat_tui_lib = static_library('nexchat_tui',
   'app/hooks.cpp',
   include_directories: include_directories('app', 'app/windows'),
   dependencies: [ui_dep, tui_widgets_dep],
-  c_args: '-DNX_UI_TUI',
   cpp_args: tui_cpp_args + ['-DNX_UI_TUI', '-DNX_VERSION="' + meson.project_version() + '"'],
   # as the window is: both have jaal's inline functions, and one copy is kept
   override_options: ['cpp_std=none', 'optimization=2', 'b_ndebug=true'],
 )
-ui_libs += declare_dependency(link_with: nexchat_tui_lib, dependencies: tui_widgets_dep)
-ui_defs += '-DHAVE_TUI'
+have_tui = true

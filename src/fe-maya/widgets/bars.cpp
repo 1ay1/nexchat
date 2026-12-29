@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui bars — see bars.hpp.
 
 #include "bars.hpp"

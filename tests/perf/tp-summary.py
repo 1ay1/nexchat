@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Summarise an xctrace time-profile export (xcrun xctrace export --xpath
 '.../table[@schema="time-profile"]'): where the main thread spent its
 samples, by function and by library, self and inclusive.

@@ -22,7 +22,7 @@ In **Preferences > Chatting > Logging**:
 
 | Preference | Setting | Default |
 |---|---|---|
-| Display scrollback from previous session | `text_replay` | on |
+| Start with the last conversation shown | `text_replay` | on |
 | Scrollback lines | `text_max_lines` | 5000 |
 
 With `text_replay` off, nexchat neither saves nor replays scrollback. A
@@ -34,7 +34,7 @@ that.
 
 ## Logs
 
-**Preferences > Chatting > Logging > Enable logging of conversations to disk**
+**Preferences > Chatting > Logging > Keep logs of conversations**
 (`irc_logging`) turns logs on or off for everything. To set one channel apart
 from the rest, use `/chanopt` with the variable `text_logging` in that tab.
 
@@ -73,7 +73,7 @@ second, `%b` the month's name, `%d` the day.
 | | Preference | Setting | Default format |
 |---|---|---|---|
 | On screen | Interface > Appearance > Enable timestamps | `stamp_text`, `stamp_text_format` | `%H:%M ` |
-| In logs | Chatting > Logging > Insert timestamps in logs | `stamp_log`, `stamp_log_format` | `%b %d %H:%M:%S ` |
+| In logs | Chatting > Logging > Write the time in logs | `stamp_log`, `stamp_log_format` | `%b %d %H:%M:%S ` |
 
 Where the server sends the time of each message, that time is shown. See
 server time in [IRCv3 and modern IRC](ircv3.md).
@@ -131,8 +131,8 @@ In **Preferences > Chatting > Logging > URLs**:
 
 | Preference | Setting | Default |
 |---|---|---|
-| Enable URL grabber | `url_grabber` | on |
-| Maximum number of URLs to grab | `url_grabber_limit` | 100 (0 means no limit) |
-| Enable logging of URLs to disk | `url_logging` | off |
+| Collect links | `url_grabber` | on |
+| Links to keep | `url_grabber_limit` | 100 (0 means no limit) |
+| Keep a log of links | `url_logging` | off |
 
 `/url <url>` opens a link in your browser.

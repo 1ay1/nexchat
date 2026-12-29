@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Smoke test: connect the text frontend to the fake ircd, join, talk, quit.
 # usage: tests/smoke-text.sh path/to/hexchat-text
 set -eu

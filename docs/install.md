@@ -10,9 +10,9 @@ One line installs the latest release. Run the same line again to update. None of
 |---|---|
 | macOS (Apple Silicon, macOS 11 or later) | `curl -fsSL https://1ay1.github.io/nexchat/install.sh \| sh` |
 | macOS, with Homebrew | `brew install --cask 1ay1/nexchat/nexchat` |
-| Linux (x86_64) | `curl -fsSL https://1ay1.github.io/nexchat/install.sh \| sh` |
+| Linux (x86_64, aarch64) | `curl -fsSL https://1ay1.github.io/nexchat/install.sh \| sh` |
 | Arch Linux | `yay -S nexchat-git` |
-| Windows (64-bit), in PowerShell | `irm https://1ay1.github.io/nexchat/install.ps1 \| iex` |
+| Windows (64-bit, x64 or Arm), in PowerShell | `irm https://1ay1.github.io/nexchat/install.ps1 \| iex` |
 
 The two scripts check what they download against the release's `SHA256SUMS.txt` and stop if it doesn't match.
 
@@ -50,13 +50,13 @@ curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh
 On Linux nexchat comes as a Flatpak, a package format that runs the same on every distribution. The script:
 
 - needs the `flatpak` command. If it's missing, the script prints the command that installs it on your distribution and stops. Install it, then run the script again.
-- downloads `nexchat-<version>-linux-x86_64.flatpak` and checks it,
+- downloads `nexchat-<version>-linux-x86_64.flatpak` (`-linux-aarch64` on ARM) and checks it,
 - adds the Flathub remote for your user (if you don't have it) and installs the Flatpak for your user only. The first time, this also fetches the runtime the package needs, which is a large download.
 - writes a `nexchat` command to `~/.local/bin` that runs `flatpak run io.github.nexchat`.
 
 Start it with `nexchat` or from your app menu. The window needs a Wayland session.
 
-Only x86_64 has a package. On other machines use the AUR package or [build from source](building.md).
+The aarch64 package is there from 0.5.0 on. On other machines [build from source](building.md).
 
 > [!NOTE]
 > The Flatpak is built without the terminal client. For `nexchat --tui` on Linux, use the Arch package or build from source.
@@ -84,7 +84,7 @@ yay -S nexchat-git
 irm https://1ay1.github.io/nexchat/install.ps1 | iex
 ```
 
-The script downloads `nexchat-<version>-windows-x64-setup.exe`, checks it, and runs it silently for your user. You get a Start menu entry, `irc://` and `ircs://` links that open in nexchat, and an uninstaller in Settings > Apps. If nexchat is running, it is closed and reopened.
+The script downloads `nexchat-<version>-windows-x64-setup.exe` (`-windows-arm64` on Windows on Arm, from 0.5.0 on), checks it, and runs it silently for your user. You get a Start menu entry, `irc://` and `ircs://` links that open in nexchat, and an uninstaller in Settings > Apps. If nexchat is running, it is closed and reopened.
 
 To install a certain version:
 
@@ -94,7 +94,7 @@ $env:NEXCHAT_VERSION = '0.3.1'; irm https://1ay1.github.io/nexchat/install.ps1 |
 
 ### By hand
 
-[GitHub Releases](https://github.com/1ay1/nexchat/releases/latest) has two Windows downloads:
+[GitHub Releases](https://github.com/1ay1/nexchat/releases/latest) has two Windows downloads, each for x64 and, from 0.5.0 on, for Windows on Arm (`arm64` in the name):
 
 | File | What it is |
 |---|---|

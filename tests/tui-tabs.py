@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's channel switcher as the GUI's prefs say (gui_tab_layout,
 gui_tab_pos), against fake_ircd --demo, keys and mouse:
 

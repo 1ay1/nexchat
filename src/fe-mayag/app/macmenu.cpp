@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // macmenu.cpp: the window's menus (menu.hpp), in the Mac's own menu bar
 
 #include "app.hpp"
@@ -74,7 +75,7 @@ Cmd App::mac_menu_run() {
 extern "C" void nx_mac_menu_picked(int id) {
     if (id < 0 || id >= static_cast<int>(items.size())) return;
     picked.push_back(items[static_cast<std::size_t>(id)]);
-    nx_loop_wake();     // CoreReady comes, and runs it
+    nx_loop_wake();     // msg::MenuPicked comes, and runs it
 }
 
 }  // namespace nx::gui

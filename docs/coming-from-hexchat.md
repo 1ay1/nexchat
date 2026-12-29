@@ -1,7 +1,7 @@
 # Coming from HexChat
 
-nexchat is HexChat 2.16.2 with its windows drawn by mayag instead of GTK2. Menus, dialogs, keys, text events
-and config files are the same. This page is what you need to know when you
+nexchat looks and works like HexChat 2.16.2, on code of its own. Menus, dialogs, keys, text events and
+config files are the same. This page is what you need to know when you
 switch.
 
 ## Your settings
@@ -45,9 +45,9 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
   `io.github.nexchat`, for the taskbar's icon and for window rules.
 - **Themes**: nexchat starts in Clearlooks, HexChat's own look. Preferences >
   Theme has the others. Each theme is light and dark.
-- **Files**: the Mac has its usual file chooser, and Linux the desktop's own
-  (through its portal). On Windows, and on a Linux with no portal, you type the
-  path for now.
+- **Files**: Windows and the Mac have their usual file chooser, and Linux the
+  desktop's own (through its portal). On a Linux with no portal you type the
+  path.
 - **Tray icon**: nexchat's, with an envelope for messages and a ! for you.
   On Linux it has its menu, but can't hide the window. On a Mac it's in the
   menu bar.
@@ -57,6 +57,8 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
   with that chat in front, its notifications are taken down.
 - **Middle click**: on Linux, what you select in the chat pastes with a middle
   click, as in HexChat, and a middle click in the input box pastes.
+- **Preferences** has HexChat's pages and settings, some in other words: each
+  setting has the same name for `/set`.
 - **Dialogs**: Preferences, the Network List and the others are windows of
   their own. In a tiling window manager they float above the main window.
   More about all of this: [Linux and BSD](linux.md).
@@ -80,6 +82,13 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 - **No window of its own** for each tab yet.
 - **Screen readers** can't read the window yet. The
   terminal UI (`nexchat --tui`) works with your terminal's.
+- **English only.** HexChat's translations belonged to its code. nexchat has
+  none of its own yet.
+- **Passwords need TLS.** A SASL PLAIN login isn't sent over a connection
+  without TLS, except to this computer. nexchat says so when it happens. See
+  [Security and privacy](security.md#passwords-and-tls).
+- **Perl's old `IRC::` module** (from before X-Chat 2) isn't there. `Xchat::`
+  and `HexChat::` are.
 
 ## What's new
 

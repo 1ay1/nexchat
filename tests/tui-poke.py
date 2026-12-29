@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Poke nexchat-tui by hand: tui-poke.py BIN -- step... ; each step is
 keys (with <esc> <enter> <tab> <c-x> <a-x>), click:X,Y[,button], wheel:X,Y,up|down,
 sleep:S, or show (print the screen). Against fake_ircd --demo."""

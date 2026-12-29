@@ -1,7 +1,7 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Dialog — a modal card over the window: a message, a yes/no
-// question, or a one-line text prompt (fe_message, fe_confirm,
-// fe_get_str / fe_get_int / fe_get_file).
+// question, or a one-line text prompt.
 //
 //   ╭ Change nick ──────────────────────────╮
 //   │ Enter new nickname:                    │

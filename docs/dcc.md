@@ -59,8 +59,15 @@ accept file offers**):
 Even with 2, nexchat asks first when a file offered on a public server points
 at an address on your own network.
 
-**Resume.** If part of the file is already in the download folder, nexchat
+While it comes in, the file is called `name.size.part`. It gets its own name
+when all of it is there. If there is a file of that name already, a number is
+added: nothing is ever overwritten.
+
+**Resume.** If a part of the same file is in the download folder, nexchat
 continues from where it stopped (`dcc_auto_resume`, on by default).
+
+At most 8 offers from one person wait at a time, and 64 in all. The oldest
+make room.
 
 ## Where files go
 
@@ -70,7 +77,7 @@ continues from where it stopped (`dcc_auto_resume`, on by default).
 |---|---|---|
 | Download files to | `dcc_dir` | at first your Downloads folder |
 | Move completed files to | `dcc_completed_dir` | empty at first |
-| Save nick name in filenames | `dcc_save_nick` | the file is named `nick.filename` |
+| Put the sender's nick in the file name | `dcc_save_nick` | the file is named `nick.filename` |
 
 Received files are created readable only by you.
 
@@ -92,9 +99,9 @@ Waiting, Connecting, Active, Done, Failed or Aborted. Its buttons are
 **Abort**, **Accept**, **Resume** and **Clear**. **Window > Direct Chat**
 lists direct chats, with **Abort** and **Accept**.
 
-By default these windows open by themselves when a transfer or chat starts.
-The switches are under **Auto Open DCC Windows**: `gui_autoopen_send`,
-`gui_autoopen_recv` and `gui_autoopen_chat`.
+By default the window opens by itself when a transfer starts. The switches are
+under **Open the File Transfers Window**: `gui_autoopen_send` and `gui_autoopen_recv`.
+A direct chat opens a tab of its own.
 
 A transfer that moves no data for 60 seconds (`dcc_stall_timeout`) is aborted.
 With `dcc_remove` on, finished and failed transfers leave the list by
@@ -128,18 +135,22 @@ and you connect to them. It works when they are reachable and you are not.
 /dcc pchat alice
 ```
 
+`/send` does this by itself when your address is a private one and the IRC
+server's is not.
+
 **Open a port.** Tell nexchat which ports to use, and forward those on your
 router to this computer. In **Preferences > Network > Network setup > File
 Transfers**:
 
 | Preference | Setting | What it is for |
 |---|---|---|
-| Get my address from the IRC server | `dcc_ip_from_server` | use it if your computer has a private address such as 192.168.x.x |
+| Ask the IRC server for my address | `dcc_ip_from_server` | use it if your computer has a private address such as 192.168.x.x |
 | DCC IP address | `dcc_ip` | the address to tell others, if you'd rather type it |
 | First DCC listen port, Last DCC listen port | `dcc_port_first`, `dcc_port_last` | leave at zero for the full range |
 
 DCC can also go through a proxy: see **Use proxy for** in
-[Security and privacy](security.md).
+[Security and privacy](security.md). Nobody can connect to you through one, so
+your offers are passive then, and you can't accept a passive offer.
 
 ## Commands
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Drive a TUI in a pty and print what's on screen (pyte as the terminal).
 
     tui-shot.py [--size COLSxROWS] [--wait S] BIN [ARGS...] -- KEYS...

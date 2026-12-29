@@ -25,8 +25,24 @@
 #ifndef PLUGIN_HEXCHAT_FISHLIM_UTILS_H
 #define PLUGIN_HEXCHAT_FISHLIM_UTILS_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include "fish.h"
+
+#ifdef __GNUC__
+#define PRINTF_LIKE(f, a) __attribute__ ((format (printf, f, a)))
+#else
+#define PRINTF_LIKE(f, a)
+#endif
+
+#define BASE64_CHARS "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+/* these give memory to free(); without memory they end the program */
+void *xcalloc(size_t size);
+char *str_ndup(const char *str, size_t len);
+char *str_printf(const char *format, ...) PRINTF_LIKE(1, 2);
+char *base64_encode(const unsigned char *data, size_t len);
+unsigned char *base64_decode(const char *b64, size_t len, size_t *out_len);
 
 unsigned long base64_len(size_t plaintext_len);
 unsigned long base64_fish_len(size_t plaintext_len);

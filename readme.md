@@ -7,9 +7,9 @@
   <img alt="nexchat: the channel tree on the left, a conversation with timestamps and coloured nicks in the middle, the user list with op and voice icons on the right" src="docs/screenshots/nexchat-light.png">
 </picture>
 
-nexchat is an IRC client for Linux, BSD, Windows and macOS. It's a continuation of [HexChat](https://github.com/hexchat/hexchat), which was archived in 2024.
+nexchat is an IRC client for Linux, BSD, Windows and macOS. It continues where [HexChat](https://github.com/hexchat/hexchat), which was archived in 2024, left off.
 
-That's the whole idea: the same HexChat you know, with the same layout, menus, dialogs and keybindings, with its windows drawn by [mayag](https://github.com/1ay1/mayag) instead of GTK (Metal on macOS, Direct3D on Windows; on Linux, under Wayland, the CPU draws it for now), and kept working. Nothing is redesigned for its own sake. See [ROADMAP.md](ROADMAP.md) for the plan and [docs/ux-reference](docs/ux-reference) for the screenshots every change is checked against.
+That's the whole idea: the same HexChat you know, with the same layout, menus, dialogs and keybindings, on code of its own, with its windows drawn by [mayag](https://github.com/1ay1/mayag) instead of GTK (Metal on macOS, Direct3D on Windows; on Linux, under Wayland, the CPU draws it for now), and kept working. Nothing is redesigned for its own sake. See [ROADMAP.md](ROADMAP.md) for the plan.
 
 Coming from HexChat:
 - On first start, nexchat copies `~/.config/hexchat` (or `%APPDATA%\HexChat`) to `~/.config/nexchat`. Your HexChat folder is left as it is.
@@ -58,7 +58,7 @@ yay -S nexchat-git
 
 No admin rights needed; run the same line again to update. The scripts check every download against the release's `SHA256SUMS.txt`. On Linux it installs the Flatpak (and tells you how to get `flatpak` if you don't have it).
 
-Or download by hand from the [Releases page](https://github.com/1ay1/nexchat/releases/latest): Windows installer or portable zip, macOS `.dmg` (Apple Silicon), Linux `.flatpak`.
+Or download by hand from the [Releases page](https://github.com/1ay1/nexchat/releases/latest): Windows installer or portable zip (x64, Arm), macOS `.dmg` (Apple Silicon), Linux `.flatpak` (x86_64, aarch64).
 
 ## Building
 
@@ -66,10 +66,10 @@ Or download by hand from the [Releases page](https://github.com/1ay1/nexchat/rel
 git submodule update --init
 meson setup build
 ninja -C build
-meson test -C build   # needs -Dtext-frontend=true for the smoke tests
+meson test -C build
 ```
 
-The graphical interface is C++26: it needs GCC 16 or clang 22. On macOS that's Homebrew's clang (`brew install meson llvm glib openssl@3`, then `CXX=$(brew --prefix llvm)/bin/clang++ meson setup build`). Without such a compiler, `-Dgui=disabled` builds the terminal UI alone. On Linux the window needs Wayland.
+nexchat is C++26: it needs GCC 16 or clang 22, CMake and OpenSSL 3. On macOS that's Homebrew's clang (`brew install meson cmake llvm openssl@3`, then `CXX=$(brew --prefix llvm)/bin/clang++ meson setup build`). `-Dgui=disabled` builds the terminal UI alone, `-Dtui=disabled` the window. On Linux the window needs Wayland.
 
 On macOS, `ninja -C build app` also makes a self-contained `build/nexchat.app` you can drag to Applications.
 
@@ -91,19 +91,8 @@ git tag v0.1.0 && git push origin v0.1.0
 
 `.github/workflows/release.yml` builds every package (`osx/make-dmg.sh`, `win32/package.sh` for the installer and the portable zip, the Flatpak and a source tarball) and publishes them as a GitHub Release with checksums.
 
-`NEXCHAT_SHOT=out.png build/src/nexchat/nexchat ...` draws the window into a file instead of opening it.
+`NEXCHAT_SHOT=out.png build/src/next/nexchat ...` draws the window into a file instead of opening it.
 
----
+## License
 
-<sub>
-X-Chat ("xchat") Copyright (c) 1998-2010 By Peter Zelezny.  
-HexChat ("hexchat") Copyright (c) 2009-2014 By Berke Viktor.
-</sub>
-
-<sub>
-This program is released under the GPL v2 with the additional exemption
-that compiling, linking, and/or using OpenSSL is allowed. You may
-provide binary packages linked to the OpenSSL libraries, provided that
-all other requirements of the GPL are met.
-See file COPYING for details.
-</sub>
+MIT: see [LICENSE](LICENSE). nexchat looks and works like [HexChat](https://github.com/hexchat/hexchat) (Berke Viktor and others) and X-Chat (Peter Zelezny) before it, and takes their plugins, scripts and settings. The program is new code. Four of the plugins (FiSH, Lua, checksum and exec) are HexChat's, under the MIT license of their authors: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Versions up to 0.4.4 ran on HexChat's code: those stay under the GPL, version 2 or later.

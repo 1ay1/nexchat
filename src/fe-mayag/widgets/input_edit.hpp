@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/ui/input_edit.hpp — editing the input box, as pure functions
+// input_edit.hpp — editing the input box, as pure functions
 //
 // InputState is a value (text, caret, selection); these are the edits a key
 // makes to it. Offsets are bytes, always on UTF-8 character boundaries.
@@ -17,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace ircpp::ui::edit {
+namespace nx::kit::ui::edit {
 
 [[nodiscard]] constexpr int prev_char(std::string_view t, int at) noexcept {
     if (at <= 0) return 0;
@@ -274,4 +275,4 @@ inline void complete(InputState& in, Completion& c, const std::vector<std::strin
     set_caret(in, c.start + static_cast<int>(with.size()));
 }
 
-}  // namespace ircpp::ui::edit
+}  // namespace nx::kit::ui::edit

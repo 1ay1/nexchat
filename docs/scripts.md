@@ -20,13 +20,13 @@ This is what each package is built with:
 | Language | File endings | Linux (Arch package) | Flatpak | macOS app | Windows |
 |---|---|---|---|---|---|
 | Python 3 | `.py` | yes | yes | no | yes |
-| Lua | `.lua`, `.luac` | yes (LuaJIT) | yes (Lua 5.3) | no | yes (LuaJIT) |
+| Lua | `.lua`, `.luac` | yes (LuaJIT) | yes (LuaJIT) | no | yes (LuaJIT) |
 | Perl | `.pl` | yes | no | no | no |
 | C (compiled plugins) | `.so`, `.dylib` on macOS, `.dll` on Windows | yes | yes | yes | yes |
 
 On Arch the interpreters are optional dependencies of the package. Install
-`python` and `python-cffi` for Python scripts, `luajit` for Lua scripts and
-`perl` for Perl scripts.
+`python` for Python scripts, `luajit` for Lua scripts and `perl` for Perl
+scripts.
 
 When you build nexchat yourself, all three are on. `-Dwith-python=false`,
 `-Dwith-lua=false` and `-Dwith-perl=false` leave one out. See
@@ -87,8 +87,7 @@ By command:
 
 `<file>` is a file name or a path, and its ending decides which plugin loads
 it. A name with no folder is looked for in `addons`. `~` stands for your home
-folder. Perl is the exception: give a Perl script its path, because a bare
-name is not looked for in `addons`.
+folder.
 
 `<name>` is the file name of what you loaded, as in the examples. A compiled
 plugin can also be given by the name it registered, without a file ending.
@@ -111,7 +110,7 @@ Python, `/py`:
 | `/py list` | lists the loaded scripts |
 | `/py exec <command>` | runs one line of Python |
 | `/py console` | opens a tab named `>>python<<`: what you type there is run as Python |
-| `/py about` | shows the version of the Python plugin |
+| `/py about` | shows the versions of the Python plugin and of Python |
 
 Lua, `/lua` (write the second word in lower case):
 

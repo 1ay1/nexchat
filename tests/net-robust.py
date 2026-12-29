@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The connection when the other end misbehaves, with fe-text:
+# SPDX-License-Identifier: MIT
+"""The connection when the other end misbehaves, with nexchat-text:
 1. a server that stops reading for a while: a big paste arrives whole and in
    order afterwards, and the client keeps answering meanwhile
 2. a line that closes the connection (STS: "come back over TLS"): what came
@@ -109,7 +110,7 @@ except (OSError, socket.timeout):
     pass
 check(got == N and bad == 0, f"a paste the server was slow to take arrives whole and in order ({got} of {N}, {bad} wrong)")
 c.sendall(b":srv NOTICE me :" + b"z" * 300000 + b"\r\n:srv NOTICE me :after-the-long-one\r\n")
-check(cl.wait("after-the-long-one") is not None, "a line of 300 KB is cut and the next one is read")
+check(cl.wait("line that is too long") is not None, "a line of 300 KB isn't IRC: it hangs up")
 cl.close()
 
 # ── the rest needs a certificate ──
@@ -136,7 +137,7 @@ check("left-over" not in cl.text(), "nothing is read after the line that closed 
 # ── 3: that connection now says hello over TLS ──
 c2.recv(65536)
 c2.close()
-t = cl.wait("(?i)connection failed|reset", 10)
+t = cl.wait("(?i)Disconnected: .*(TLS|closed|reset|hung up)", 10)
 check(t is not None, "a server gone in the middle of the TLS handshake is said at once" + (f" ({t * 1000:.0f} ms)" if t is not None else ""))
 cl.close()
 

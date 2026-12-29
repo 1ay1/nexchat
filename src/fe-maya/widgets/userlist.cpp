@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::UserList — see userlist.hpp.
 
 #include "userlist.hpp"

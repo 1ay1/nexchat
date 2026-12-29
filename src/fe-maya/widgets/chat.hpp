@@ -1,12 +1,13 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::chat — the text box: a session's lines, and the view of them.
 //
-// ChatBuffer is the model (the GUI's xtext_buffer): printed lines with their
+// ChatBuffer is the model: printed lines with their
 // time, a cap on how many are kept, and the read marker. ChatView is what's
 // on screen: where it's scrolled to, drawn into whatever rectangle the
 // layout gives it.
 //
-// The layout is xtext's with indenting on:
+// The layout, with indenting on:
 //
 //   [12:01]      alice │ hello there, this is a long line that wraps and
 //                      │ hangs under the text column, not under the nick
@@ -85,16 +86,25 @@ public:
     /// `summary` ("" takes it off). False when that line isn't here.
     bool react(std::string_view who, std::string_view text, std::string_view summary);
     /// A line older than all the others (history fetched while scrolled
-    /// up): on top. Its id is one below the top line's, so ids stay dense
-    /// and the view's anchor keeps it where it was. False when full.
-    bool add_older(std::string_view text, std::time_t stamp, ChatLine::Kind kind = ChatLine::Kind::Message);
+    /// up): on top. Its id is one below the top line's, so the view's anchor
+    /// keeps it where it was. They're kept over the limit, as they were asked
+    /// for, until forget_older().
+    void add_older(std::string_view text, std::time_t stamp, ChatLine::Kind kind = ChatLine::Kind::Message, bool hilight = false);
+    /// The day separator for `stamp`'s day, on top as well.
+    void add_older_day(std::time_t stamp);
+    /// Nobody reads those now: the next line may push them out.
+    void forget_older() noexcept { older_ = 0; }
+    /// Take that off again: a line of the same day goes above it.
+    void drop_top_day(std::time_t stamp);
+    /// Are these the same day here?
+    [[nodiscard]] static bool same_day(std::time_t a, std::time_t b);
     /// A day separator before the first line of a new day (the GUI's
     /// text_day_sep): "── Tuesday, 14 October ──" across the view.
     /// Adds nothing when `stamp` is the same day as the last line's.
     void add_day_if_new(std::time_t stamp);
     void clear();
     /// Remove `n` lines from the top (n > 0) or the bottom (n < 0), as
-    /// fe_text_clear does; n = 0 clears.
+    /// /clear does; n = 0 clears.
     void trim(int n);
 
     void set_max_lines(std::size_t n);
@@ -119,8 +129,12 @@ public:
     [[nodiscard]] int widest_left(bool brackets) const;
 
 private:
+    void pop_top();
+    void fit();                 ///< to max_, and the older ones
+
     std::deque<ChatLine>   lines_;
     std::size_t            max_;
+    std::size_t            older_ = 0;
     // ids count up from here, and down from the top line for older history
     LineId                 next_id_ = LineId{1} << 40;
     std::optional<LineId>  marker_;
@@ -205,12 +219,12 @@ public:
     [[nodiscard]] static std::optional<Word> word_at(const ChatBuffer& buf, const Hit& h);
 
     /// The word under the pointer (a link, nick, channel): underlined, as
-    /// xtext does. Returns true when it changed (the owner redraws).
+    /// the window does. Returns true when it changed (the owner redraws).
     bool set_hover(const ChatBuffer& buf, std::optional<Hit> h, bool linkish);
     void clear_hover() { hover_.reset(); }
     [[nodiscard]] bool hovering() const noexcept { return hover_.has_value(); }
 
-    /// Mouse selection over lines (xtext's): from where the drag began to
+    /// Mouse selection over lines (as in the window): from where the drag began to
     /// where it is now, drawn in the Selection role.
     void select_begin(const Hit& h) { sel_a_ = sel_b_ = h; }
     void select_extend(const Hit& h) { if (sel_a_) sel_b_ = h; }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Sheet — see sheet.hpp.
 
 #include "sheet.hpp"

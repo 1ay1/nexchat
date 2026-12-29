@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/menu.hpp — the menu bar and its menus
+// menu.hpp — the menu bar and its menus
 //
 //   popovermenubar > item        padding 4px 7px, square; the open one has
 //                                GTK's inset 0 -3px accent under it
@@ -21,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct MenuEntry {
     enum Kind { item, check, radio, separator, submenu } kind = item;
@@ -92,7 +93,7 @@ inline std::string acc(const MenuState& s, std::string_view k) {
             E::sep(), E{E::item, "Edit This Menu\u2026"}};
 }
 
-/// The main menu, HexChat's (docs/ux-reference/surface/menus.txt).
+/// The main menu, HexChat's.
 [[nodiscard]] inline std::vector<Menu> main_menu(const MenuState& s) {
     using E = MenuEntry;
     const auto a = [&](std::string_view k) { return detail::acc(s, k); };
@@ -325,4 +326,4 @@ struct MenuPaint {
                                  | min_size(160, 0) | pad(inset - 1)).build());
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

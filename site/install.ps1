@@ -31,21 +31,27 @@ if (-not $version) {
 $version = "$version".TrimStart('v')
 if ($version -notmatch '^\d+\.\d+') { Fail "couldn't find the latest release ($version)" }
 $dl = "$repo/releases/download/v$version"
-$file = "nexchat-$version-windows-x64-setup.exe"
+# the machine's own, whatever this PowerShell was built for
+$machine = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "nexchat-install-$([Guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $tmp | Out-Null
 
 try {
     Write-Host "nexchat $version" -ForegroundColor White
-    Write-Host "==> Downloading $file"
-    Invoke-WebRequest -UseBasicParsing -Uri "$dl/$file" -OutFile "$tmp\$file"
     # to a file and read back: served as octet-stream, .Content would be bytes
     Invoke-WebRequest -UseBasicParsing -Uri "$dl/SHA256SUMS.txt" -OutFile "$tmp\SHA256SUMS.txt"
-    $want = Get-Content "$tmp\SHA256SUMS.txt" | ForEach-Object {
+    $sums = @{}
+    Get-Content "$tmp\SHA256SUMS.txt" | ForEach-Object {
         $f = -split $_
-        if ($f.Count -ge 2 -and ($f[1] -replace '^\./', '') -eq $file) { $f[0] }
-    } | Select-Object -First 1
+        if ($f.Count -ge 2) { $sums[($f[1] -replace '^\./', '')] = $f[0] }
+    }
+    $file = "nexchat-$version-windows-arm64-setup.exe"
+    # up to 0.4.4 there's only x64, which Windows on Arm runs as well
+    if ($machine -ne 'ARM64' -or -not $sums[$file]) { $file = "nexchat-$version-windows-x64-setup.exe" }
+    $want = $sums[$file]
     if (-not $want) { Fail "$file isn't in SHA256SUMS.txt" }
+    Write-Host "==> Downloading $file"
+    Invoke-WebRequest -UseBasicParsing -Uri "$dl/$file" -OutFile "$tmp\$file"
     $got = (Get-FileHash -Algorithm SHA256 "$tmp\$file").Hash.ToLower()
     if ($got -ne $want.ToLower()) { Fail "checksum mismatch (got $got, want $want)" }
 

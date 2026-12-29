@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Menu — a dropdown / context menu, and the menu bar.
 //

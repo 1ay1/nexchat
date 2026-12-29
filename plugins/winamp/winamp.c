@@ -1,154 +1,117 @@
-/********************* Winamp Plugin 0.3******************************
+/* SPDX-License-Identifier: MIT
  *
- *   Distribution: GPL
- *
- *   Originally written by: Leo - leo.nard@free.fr
- *   Modified by: SilvereX - SilvereX@karklas.mif.vu.lt
- *   Modified again by: Derek Buitenhuis - daemon404@gmail.com
- *   Modified yet again by: Berke Viktor - berkeviktor@aol.com
- *********************************************************************/
+ * /WINAMP: Winamp's buttons, and what it's playing. It has a window of the
+ * class "Winamp v1.x" that takes the messages of its SDK (wa_ipc.h).
+ */
 
-#include "windows.h"
-
-#include <stdio.h>
-#include <stdlib.h>
+#include <windows.h>
 #include <string.h>
-#include <glib.h>
 
 #include "hexchat-plugin.h"
 
-#define PLAYING 1
-#define PAUSED 3
+#define WM_WA_IPC     WM_USER
+#define IPC_ISPLAYING 104 /* 1: playing, 3: paused, 0: stopped */
 
-static hexchat_plugin *ph;   /* plugin handle */
+static hexchat_plugin *ph;
+
+static const char usage[] = "Usage: WINAMP [play|pause|stop|next|prev|start], presses that button; without a word, says what is playing\n";
+
+static const struct
+{
+	const char *word;
+	int command; /* WM_COMMAND */
+	const char *said;
+} buttons[] = {
+	{"PREV", 40044, "Winamp: back one song"},
+	{"PLAY", 40045, "Winamp: on"},
+	{"PAUSE", 40046, NULL},
+	{"STOP", 40047, "Winamp: off"},
+	{"NEXT", 40048, "Winamp: on to the next song"},
+	{"START", 40154, "Winamp: from the first song"},
+};
+
+static void
+say_song (HWND winamp)
+{
+	wchar_t title[1024], *start, *end, *next;
+	char song[3072];
+
+	if (!SendMessageW (winamp, WM_WA_IPC, 0, IPC_ISPLAYING))
+	{
+		hexchat_print (ph, "Winamp isn't playing anything");
+		return;
+	}
+	if (!GetWindowTextW (winamp, title, 1024))
+	{
+		hexchat_print (ph, "Winamp doesn't say what it is playing");
+		return;
+	}
+
+	/* "12. Artist - Song - Winamp [Paused]" */
+	start = wcsstr (title, L". ");
+	start = start ? start + 2 : title;
+	for (end = NULL, next = start; (next = wcsstr (next, L" - Winamp")); next++)
+		end = next;
+	if (end)
+		*end = 0;
+
+	if (*start && WideCharToMultiByte (CP_UTF8, 0, start, -1, song, sizeof (song), NULL, NULL))
+		hexchat_commandf (ph, "me is listening to %s", song);
+	else
+		hexchat_print (ph, "Winamp has no title for this song");
+}
 
 static int
-winamp(char *word[], char *word_eol[], void *userdata)
+winamp_cb (char *word[], char *word_eol[], void *userdata)
 {
-	HWND hwndWinamp = FindWindowW(L"Winamp v1.x",NULL);
+	HWND winamp = FindWindowW (L"Winamp v1.x", NULL);
+	size_t i;
 
-	if (hwndWinamp)
+	if (!winamp)
 	{
-		if (!stricmp("PAUSE", word[2]))
-		{
-			if (SendMessage(hwndWinamp,WM_USER, 0, 104))
-			{
-				SendMessage(hwndWinamp, WM_COMMAND, 40046, 0);
-			
-				if (SendMessage(hwndWinamp, WM_USER, 0, 104) == PLAYING)
-					hexchat_printf(ph, "Winamp: playing");
-				else
-					hexchat_printf(ph, "Winamp: paused");
-			}
-		}
-		else if (!stricmp("STOP", word[2]))
-		{
-			SendMessage(hwndWinamp, WM_COMMAND, 40047, 0);
-			hexchat_printf(ph, "Winamp: stopped");
-		}
-		else if (!stricmp("PLAY", word[2]))
-		{
-			SendMessage(hwndWinamp, WM_COMMAND, 40045, 0);
-			hexchat_printf(ph, "Winamp: playing");
-		}
-		else if (!stricmp("NEXT", word[2]))
-		{
-			SendMessage(hwndWinamp, WM_COMMAND, 40048, 0);
-			hexchat_printf(ph, "Winamp: next playlist entry");
-		}
-		else if (!stricmp("PREV", word[2]))
-		{
-			SendMessage(hwndWinamp, WM_COMMAND, 40044, 0);
-			hexchat_printf(ph, "Winamp: previous playlist entry");
-		}
-		else if (!stricmp("START", word[2]))
-		{
-			SendMessage(hwndWinamp, WM_COMMAND, 40154, 0);
-			hexchat_printf(ph, "Winamp: playlist start");
-		}
-		else if (!word_eol[2][0])
-		{
-			wchar_t wcurrent_play[2048];
-			char *current_play, *p;
-			int len = GetWindowTextW(hwndWinamp, wcurrent_play, G_N_ELEMENTS(wcurrent_play));
-
-			current_play = g_utf16_to_utf8 (wcurrent_play, len, NULL, NULL, NULL);
-			if (!current_play)
-			{
-				hexchat_print (ph, "Winamp: Error getting song information.");
-				return HEXCHAT_EAT_ALL;
-			}
-
-			if (strchr(current_play, '-'))
-			{
-				/* Remove any trailing text and whitespace */
-				p = current_play + strlen(current_play) - 8;
-				while (p >= current_play)
-				{
-					if (!strnicmp(p, "- Winamp", 8))
-						break;
-					p--;
-				}
-
-				if (p >= current_play)
-					p--;
-
-				while (p >= current_play && *p == ' ')
-					p--;
-				*++p = '\0';
-
-				/* Ignore any leading track number */
-				p = strstr (current_play, ". ");
-				if (p)
-					p += 2;
-				else
-					p = current_play;
-
-				if (*p != '\0')
-					hexchat_commandf (ph, "me is now playing: %s", p);
-				else
-					hexchat_print (ph, "Winamp: No song information found.");
-				g_free (current_play);
-			}
-			else
-				hexchat_print(ph, "Winamp: Nothing being played.");
-		}
-		else
-			hexchat_printf(ph, "Usage: /WINAMP [PAUSE|PLAY|STOP|NEXT|PREV|START]\n");
+		hexchat_print (ph, "Winamp isn't running\n");
+		return HEXCHAT_EAT_ALL;
 	}
-	else
+	if (!*word[2])
 	{
-		hexchat_print(ph, "Winamp not found.\n");
+		say_song (winamp);
+		return HEXCHAT_EAT_ALL;
 	}
+
+	for (i = 0; i < sizeof (buttons) / sizeof (*buttons); i++)
+	{
+		if (_stricmp (buttons[i].word, word[2]))
+			continue;
+		SendMessageW (winamp, WM_COMMAND, buttons[i].command, 0);
+		if (buttons[i].said)
+			hexchat_print (ph, buttons[i].said);
+		else /* PAUSE also goes on again */
+			hexchat_print (ph, SendMessageW (winamp, WM_WA_IPC, 0, IPC_ISPLAYING) == 1 ? "Winamp: on" : "Winamp: on pause");
+		return HEXCHAT_EAT_ALL;
+	}
+
+	hexchat_print (ph, usage);
 	return HEXCHAT_EAT_ALL;
 }
 
 int
-hexchat_plugin_init(hexchat_plugin *plugin_handle,
-					  char **plugin_name,
-					  char **plugin_desc,
-					  char **plugin_version,
-					  char *arg)
+hexchat_plugin_init (hexchat_plugin *plugin_handle, char **name, char **desc, char **version, char *arg)
 {
-	/* we need to save this for use with any hexchat_* functions */
 	ph = plugin_handle;
+	*name = "Winamp";
+	*desc = "Winamp plugin for nexchat";
+	*version = "1.0";
 
-	*plugin_name = "Winamp";
-	*plugin_desc = "Winamp plugin for HexChat";
-	*plugin_version = "0.6";
-
-	hexchat_hook_command (ph, "WINAMP", HEXCHAT_PRI_NORM, winamp, "Usage: /WINAMP [PAUSE|PLAY|STOP|NEXT|PREV|START] - control Winamp or show what's currently playing", 0);
-   	hexchat_command (ph, "MENU -ishare\\music.png ADD \"Window/Display Current Song (Winamp)\" \"WINAMP\"");
-
-	hexchat_print (ph, "Winamp plugin loaded\n");
-
-	return 1;	   /* return 1 for success */
+	hexchat_hook_command (ph, "WINAMP", HEXCHAT_PRI_NORM, winamp_cb, usage, NULL);
+	hexchat_command (ph, "MENU ADD \"Window/Tell the Song in Winamp\" \"WINAMP\"");
+	hexchat_print (ph, "Winamp is ready: /WINAMP\n");
+	return 1;
 }
 
 int
-hexchat_plugin_deinit(void)
+hexchat_plugin_deinit (void)
 {
-	hexchat_command (ph, "MENU DEL \"Window/Display Current Song (Winamp)\"");
-	hexchat_print (ph, "Winamp plugin unloaded\n");
+	hexchat_command (ph, "MENU DEL \"Window/Tell the Song in Winamp\"");
+	hexchat_print (ph, "The Winamp plugin is unloaded\n");
 	return 1;
 }

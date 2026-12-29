@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // tray_icons.hpp: nexchat's icon as the tray shows it: plain, with HexChat's
 // envelope on it for messages, or its ! when one is for you (red here: HexChat's
@@ -8,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 /// Drawn over the logo, in its 64 x 64.
 inline constexpr std::string_view tray_envelope = R"svg(
@@ -26,4 +27,4 @@ inline constexpr std::string_view tray_exclamation = R"svg(
     return imageio::render_svg(svg, px, px);
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

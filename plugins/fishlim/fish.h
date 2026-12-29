@@ -26,9 +26,8 @@
 #ifndef FISH_H
 #define FISH_H
 
+#include <stdbool.h>
 #include <stddef.h>
-
-#include <glib.h>
 
 enum fish_mode {
   FISH_ECB_MODE = 0x1,
@@ -42,10 +41,9 @@ char *fish_base64_decode(const char *message, size_t *final_len);
 char *fish_encrypt(const char *key, size_t keylen, const char *message, size_t message_len, enum fish_mode mode);
 char *fish_decrypt(const char *key, size_t keylen, const char *data, enum fish_mode mode, size_t *final_len);
 char *fish_decrypt_str(const char *key, size_t keylen, const char *data, enum fish_mode mode);
-gboolean fish_nick_has_key(const char *nick);
-GSList *fish_encrypt_for_nick(const char *nick, const char *data, enum fish_mode *omode, size_t command_len);
+bool fish_nick_has_key(const char *nick);
+char **fish_encrypt_for_nick(const char *nick, const char *data, enum fish_mode *omode, size_t command_len);
+void fish_free_list(char **list);
 char *fish_decrypt_from_nick(const char *nick, const char *data, enum fish_mode *omode);
 
 #endif
-
-

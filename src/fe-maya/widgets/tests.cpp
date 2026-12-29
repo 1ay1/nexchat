@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Unit tests for nexchat's TUI widgets. No terminal: rows are checked as
 // text (and a few styles), and the full layout through maya's
 // render_to_string. Run: meson test -C build tui-widgets
@@ -118,7 +119,7 @@ static void test_ircfmt() {
     CHECK_EQ(std::string(rr), std::string("hello"));
     CHECK(split_columns("no tab").left.empty());
 
-    // The same nick colours as common/text.c text_color_of: "alice" sums
+    // The same nick colours as the core's: "alice" sums
     // to 510, 510 % 9 = 6, rcolors[6] = 27.
     CHECK_EQ(nick_color_index("alice"), 27);
 }
@@ -513,6 +514,56 @@ static std::string joined(const std::vector<Rich>& rows) {
 }
 
 static void test_chat() {
+    {
+        // /clear -N takes lines off the end; the ones after it are still found
+        ChatBuffer b;
+        for (int i = 0; i < 6; ++i) b.add("<a>\tline " + std::to_string(i));
+        b.trim(-2);
+        const LineId id = b.add("<a>\tafter");
+        CHECK_EQ(b.size(), std::size_t{5});
+        CHECK(b.index_of(id) == std::optional<std::size_t>{4});
+        CHECK(b.index_of(b[3].id) == std::optional<std::size_t>{3});
+        CHECK(!b.index_of(id - 1));
+        b.mark_read();
+        b.add("<a>\tnew");
+        b.trim(-1);
+        b.add("<a>\tnew again");
+        CHECK(b.marker_index() == std::optional<std::size_t>{5});
+    }
+    {
+        // history on top: its kind, and a day said once, above its first line
+        const std::time_t day1 = 1700000000, day2 = day1 + 3 * 86400;
+        ChatBuffer b;
+        b.add("<a>\tnow", day2);
+        b.add_older_day(day2);
+        CHECK(b[0].day && b[0].left.empty() && !b[0].right.empty());
+        b.drop_top_day(day1);
+        CHECK_EQ(b.size(), std::size_t{2});         // another day's: stays
+        b.drop_top_day(day2);
+        CHECK_EQ(b.size(), std::size_t{1});
+        b.add_older("*\tbob joined", day1, ChatLine::Kind::Status, true);
+        CHECK(b[0].kind == ChatLine::Kind::Status && b[0].hilight);
+        CHECK(b.index_of(b[0].id) == std::optional<std::size_t>{0});
+        CHECK(b.index_of(b[1].id) == std::optional<std::size_t>{1});
+    }
+    {
+        // history on top of a full buffer stays while it's read, and then goes
+        ChatBuffer b{3};
+        for (const char* s : {"1", "2", "3"}) b.add(s);
+        b.add_older("0", 0);
+        b.add_older("-1", 0);
+        const LineId top = b[0].id;
+        b.add("4");
+        CHECK_EQ(b.size(), std::size_t{5});
+        CHECK(b[0].right == "0" && b[0].id == top + 1);
+        b.trim(1);
+        CHECK_EQ(b.size(), std::size_t{4});
+        b.add("5");
+        CHECK(b.size() == 4 && b[0].right == "2");
+        b.forget_older();
+        b.add("6");
+        CHECK(b.size() == 3 && b[0].right == "4" && b.back().right == "6");
+    }
     {
         // what people put on a message is shown after it, and comes off again
         ChatBuffer b;

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Scrolled up to the first line, the TUI asks the server for what came
 before it (CHATHISTORY BEFORE) and puts it on top, a page at a time, until
 the server has nothing older:

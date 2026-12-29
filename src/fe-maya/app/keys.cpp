@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // keys.cpp: keys, keybindings.conf, and sending a line
 
 #include "ui.hpp"
@@ -330,7 +331,7 @@ bool Ui::keybinding(const maya::KeyEvent& k) {
     return false;
 }
 
-// fkeys.c's return values: 0 handled, 1 not (the key carries on)
+// 0 handled, 1 not (the key carries on)
 int Ui::run_binding(const nx_keybind& kb) {
     Buffer* b = current();
     const std::string d1 = kb.d1 ? kb.d1 : "", d2 = kb.d2 ? kb.d2 : "";
@@ -393,7 +394,7 @@ void Ui::submit(bool sure) {
     if (line.empty()) return;
     int lines = 0;
     for (std::size_t i = 0; i < line.size(); ++i) lines += line[i] != '\n' && (i == 0 || line[i - 1] == '\n');
-    if (const int max = nx_core_pref_int("gui_input_paste_max"); !sure && max > 0 && lines > max && line[0] != nx_core_cmd_char()) {
+    if (const int max = nx_core_pref_int("gui_input_paste_max"); !sure && max > 0 && lines > max) {
         PendingDialog d{1, "Send", "Send these " + std::to_string(lines) + " lines to " + (b ? b->name : std::string("the server")) + "?"};
         d.on_yes = [this, to = cur] { if (cur == to) submit(true); };
         queue_dialog(std::move(d));

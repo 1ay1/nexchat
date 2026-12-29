@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's Channel List: /list opens it, typing filters, clicking the
 Channel heading sorts by name, a double-click joins.
 

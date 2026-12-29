@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """How nexchat holds up under a busy network, without a window: a server that
 sends a channel of many people, then lines as fast as they're taken, with a
 PING now and then.

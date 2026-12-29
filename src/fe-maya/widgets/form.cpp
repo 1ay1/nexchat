@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Form — see form.hpp.
 
 #include "form.hpp"

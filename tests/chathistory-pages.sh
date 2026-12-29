@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Catching up after being away: everything missed comes in, however many
 # messages, not just the first page. On rejoining, the client asks
 # CHATHISTORY AFTER the last line it has, as many as the server allows

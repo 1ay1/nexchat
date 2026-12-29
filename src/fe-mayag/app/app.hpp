@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // app.hpp: nexchat's windows, as a mayag program
 //
@@ -27,12 +28,11 @@
 
 #include "lists.h"
 #include "tray.h"
-#include "program.hpp"
 #ifdef __APPLE__
 #include "mac.h"
 #endif
 
-#include <ircpp/spell/spell.hpp>
+#include <kit/spell/spell.hpp>
 
 #include <mayag/backend/tiled.hpp>
 #include <mayag/mayag.hpp>
@@ -95,9 +95,9 @@ struct Windows {
     bool zoom = false;                  // Ctrl is held on the wheel
     int blinks = 16;                    // left before the caret rests
     // spelling: the platform's checker, and the word a right click was on
-    std::unique_ptr<ircpp::spell::Checker> spell = ircpp::spell::make_native();
+    std::unique_ptr<nx::kit::spell::Checker> spell = nx::kit::spell::make_native();
     std::vector<std::string> spell_ignored;
-    ircpp::spell::Range bad_word{-1, -1};
+    nx::kit::spell::Range bad_word{-1, -1};
     std::vector<std::string> suggestions;
     bool eat_text = false;              // the key was a shortcut: not what it types too
 };
@@ -119,6 +119,7 @@ struct TrayBlink {};
 struct Compose { std::string text; int caret = 0; };      // an input method at work; empty: done
 struct Sending {};                       // something said is still on its way
 struct Line {};                          // the pointer is on another line of the chat
+struct MenuPicked {};                    // from the Mac's menu bar
 struct Wheel { std::uint64_t node; Vec2 delta; bool zoom = false; };
 struct KeyDown { std::uint64_t window; Key key; Mods mods; };
 struct Typed { std::uint64_t window; std::string text; };
@@ -128,8 +129,12 @@ struct Released {};                      // the button came up after a press in 
 struct CloseTab { std::uint64_t node; };  // a middle click
 struct Close { std::uint64_t window; };
 }  // namespace msg
-using Msg = std::variant<CoreReady, msg::Blink, msg::Click, msg::Press, msg::Drag, msg::Over, msg::Wheel,
-                         msg::KeyDown, msg::Typed, msg::Pasted, msg::Focus, msg::Close, msg::Released, msg::CloseTab, msg::Scroll, msg::Sending, msg::TrayBlink, msg::Compose, msg::Line>;
+using Msg = std::variant<msg::Blink, msg::Click, msg::Press, msg::Drag, msg::Over, msg::Wheel,
+                         msg::KeyDown, msg::Typed, msg::Pasted, msg::Focus, msg::Close, msg::Released, msg::CloseTab, msg::Scroll, msg::Sending, msg::TrayBlink, msg::Compose, msg::Line
+#ifdef __APPLE__
+                         , msg::MenuPicked
+#endif
+                         >;
 using Cmd = mayag::Cmd<Msg, set_title, write_clipboard, read_clipboard, write_primary, read_primary, window_action, set_fullscreen, upload_image, mayag::focus>;
 
 Look look();
@@ -222,8 +227,6 @@ struct App {
             s.win.sess.chat.hover_line = l;
             s.win.sess.chat.can_reply = l >= 0 && !line_msgid(l).empty();
         }
-        // what the click just asked of the core (a socket, a timer) is GLib's
-        if constexpr (!std::is_same_v<M, CoreReady>) nx_loop_wake();
 #ifdef __APPLE__
         // what's for you and unread, on the Dock icon: mentions and private messages
         const int waiting = mentions_waiting();
@@ -257,6 +260,7 @@ struct App {
     static std::vector<WindowSpec> windows(const Model&);
     static Node window_view(const Model&, std::uint64_t id);
     static Sub subscribe(const Model&);
+    static std::vector<Sub> timers();       // what subscribe() has besides the core
 
     // ── events → messages ───────────────────────────────────────────────
     static std::optional<Msg> on(const Model&, const MouseMove& e) {
@@ -297,14 +301,9 @@ struct App {
         return std::nullopt;
     }
 
-    static Cmd handle(CoreReady) {
-        run_core();
 #ifdef __APPLE__
-        return mac_menu_run();
-#else
-        return {};
+    static Cmd handle(msg::MenuPicked) { return mac_menu_run(); }
 #endif
-    }
     static Cmd handle(msg::Blink);
     static Cmd handle(msg::Focus f);
     static Cmd handle(msg::Close c);
@@ -357,10 +356,5 @@ struct App {
 };
 
 std::shared_ptr<typo::FontStack> fonts();
-
-/// NEXCHAT_SHOT: run the core for a while without a window, then draw one.
-int shot(const char* png);
-/// NEXCHAT_SELFTEST: the real program driven headless; how many checks failed.
-int self_test(mayag::AppConfig cfg);
 
 }  // namespace nx::gui

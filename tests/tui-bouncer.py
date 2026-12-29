@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's bouncer windows against real bouncers (tests/bnc/lab.sh: Ergo,
 soju, ZNC on loopback), the same scenarios as the GUI's tests
 (tests/ux/bncwin.sh, bncremote.sh, stayonline.sh), keys and mouse:

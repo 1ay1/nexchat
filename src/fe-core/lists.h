@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* lists.h: the conf files HexChat's Settings menu edits, for tools.cpp */
 #ifndef NEXCHAT_GUI_LISTS_H
 #define NEXCHAT_GUI_LISTS_H

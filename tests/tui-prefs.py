@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's Preferences: settings apply live (timestamps go from the
 chat as soon as they're switched off) and are saved to hexchat.conf.
 
@@ -89,7 +90,7 @@ def main():
         q = t.find("User list")
         if q:
             t.click(q[0] + 1, q[1])
-        q = t.find("Execute command")
+        q = t.find("Command to run")
         check(q is not None, "User list shows the double-click command")
         if q:
             t.click(q[0] + 45, q[1])

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Every window of the real app (nexchat-tui) under a light and a dark maya
 scheme and native: no glyph in the terminal's own colours, no reverse video
 on a scheme, nothing unreadable. tui-theme-check.py does the gallery; this

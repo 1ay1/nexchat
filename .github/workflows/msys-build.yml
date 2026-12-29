@@ -18,8 +18,14 @@ concurrency:
 
 jobs:
   msys2_build:
-    runs-on: windows-latest
-    name: msys2_build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest, msystem: UCRT64, packages: mingw-w64-ucrt-x86_64, compiler: gcc }
+          - { arch: arm64, runner: windows-11-arm, msystem: CLANGARM64, packages: mingw-w64-clang-aarch64, compiler: clang }
+    runs-on: ${{ matrix.runner }}
+    name: msys2_build (${{ matrix.arch }})
     defaults:
       run:
         shell: msys2 {0}
@@ -31,26 +37,22 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
+          msystem: ${{ matrix.msystem }}
           install: >-
             p7zip
-            mingw-w64-ucrt-x86_64-ntldd
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-pkg-config
-            mingw-w64-ucrt-x86_64-python-cffi
-            mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-luajit
-            mingw-w64-ucrt-x86_64-gettext
-            mingw-w64-ucrt-x86_64-openssl
-            mingw-w64-ucrt-x86_64-gdb
+            ${{ matrix.packages }}-ntldd
+            ${{ matrix.packages }}-${{ matrix.compiler }}
+            ${{ matrix.packages }}-pkgconf
+            ${{ matrix.packages }}-python
+            ${{ matrix.packages }}-meson
+            ${{ matrix.packages }}-cmake
+            ${{ matrix.packages }}-luajit
+            ${{ matrix.packages }}-openssl
 
       - name: Configure
         run: >-
           meson build
           -Dgui=enabled
-          -Dtext-frontend=true
           -Ddbus=disabled
           -Dwith-perl=false
 

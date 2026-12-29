@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # The newer corners of IRCv3, against the fake server:
 #   +draft/react            shown with who did; /react, /unreact send the tags
 #   draft/channel-rename    the tab follows RENAME
@@ -65,17 +66,17 @@ config
 	sleep 0.5; echo "/quit bye"; sleep 1
 } | timeout 20 "$bin" -n -d "$tmp/cfg" "irc://fake" > "$tmp/client.log" 2>&1 || true
 
-client 'bob reacted 👍 to alice: is the release out yet?' "a reaction says who, what and to which message"
-client 'carol reacted 👍 to alice' "a second person's too"
-[ "$(grep -c 'carol reacted 👍' "$tmp/client.log")" = 1 ] && ok "the same one twice is said once" || bad "a repeated reaction is shown twice"
+client 'bob reacted with 👍 to alice' "a reaction says who, what and to which message"
+client 'carol reacted with 👍 to alice' "a second person's too"
+[ "$(grep -c 'carol reacted with 👍' "$tmp/client.log")" = 1 ] && ok "the same one twice is said once" || bad "a repeated reaction is shown twice"
 client 'bob took back 👍 from alice' "taking one back"
-client 'carol reacted 🎉 to an earlier message' "a reaction to a message we don't have"
+client 'carol reacted with 🎉' "a reaction to a message we don't have"
 client 'bot.*your build passed' "a private line with a channel context is shown"
 client 'op renamed #t to #team (tidier)' "RENAME is said, with why"
 server '^@+draft/react=👍;+draft/reply=m2 TAGMSG #team' "/react +1: the newest message, in the channel's new name"
 server '^@+draft/react=❤️;+draft/reply=m1 TAGMSG #team' "/react alice heart: her last message"
 server '^@+draft/unreact=❤️;+draft/reply=m1 TAGMSG #team' "/unreact takes it off"
-client 'Nothing from nobody here to react to' "/react someone who said nothing"
+client "There's no message of nobody's here" "/react someone who said nothing"
 server '^@+draft/reply=m1 PRIVMSG #team :thanks' "a reply is still sent as one (only typing is denied)"
 server '^REGISTER \* me@example.org hunter22' "/register asks the server"
 client 'type /verify and the code' "a code is needed: it says how"
@@ -106,10 +107,11 @@ python3 "$here/fake_ircd.py" --log "$tmp/server2.log" --portfile "$tmp/port2" \
 	--caps "message-tags draft/pre-away" &
 ircd2=$!
 i=0; while [ ! -s "$tmp/port2" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+printf 'net_reconnect_delay = 1\n' >> "$tmp/cfg/hexchat.conf"
+printf 'v=2.16.2\n\nN=fake\nF=1\nD=0\nS=127.0.0.1/%s\nS=127.0.0.1/%s\n\n' "$(cat "$tmp/port")" "$(cat "$tmp/port2")" > "$tmp/cfg/servlist.conf"
 {
 	sleep 1; echo "/away lunch"; sleep 0.7
-	kill $ircd; sleep 0.7
-	echo "/server -insecure 127.0.0.1 $(cat "$tmp/port2")"; sleep 2
+	kill $ircd; sleep 6
 	echo "/quit bye"; sleep 1
 } | timeout 20 "$bin" -n -d "$tmp/cfg" "irc://fake" > "$tmp/client.log" 2>&1 || true
 kill $ircd2 2>/dev/null || true
@@ -132,7 +134,7 @@ config
 	sleep 1.5; echo "/setname Rep R. Esentative"
 	sleep 0.5; echo "/quit bye"; sleep 1
 } | timeout 20 "$bin" -n -d "$tmp/cfg" "irc://fake" > "$tmp/client.log" 2>&1 || true
-server '^CHATHISTORY TARGETS timestamp=20.*Z timestamp=20.*Z 20' "on connecting: who wrote since we were last here?"
+server '^CHATHISTORY TARGETS timestamp=20.*Z timestamp=20.*Z 50' "on connecting: who wrote since we were last here?"
 server '^CHATHISTORY LATEST dave ' "each one's history is asked for"
 no_server '^CHATHISTORY LATEST #t' "not a channel's (it asks when it's joined)"
 client 'history-line-one' "and shown"

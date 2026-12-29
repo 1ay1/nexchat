@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // keys.cpp: keys, typing, and keybindings.conf
 
 #include "app.hpp"

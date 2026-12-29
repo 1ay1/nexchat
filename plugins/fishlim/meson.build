@@ -14,10 +14,19 @@ fishlim_sources = [
   'plugin_hexchat.c'
 ]
 
-shared_module('fishlim', fishlim_sources,
-  dependencies: [libgio_dep, hexchat_plugin_dep, libssl_dep],
+fishlim_plugin = shared_module('fishlim', fishlim_sources,
+  include_directories: include_directories('../../src/plugin'),
+  dependencies: libssl_dep,
+  gnu_symbol_visibility: 'hidden',
   install: true,
   install_dir: plugindir,
   name_prefix: '',
   vs_module_defs: 'fishlim.def',
 )
+
+if have_tui and system != 'windows'
+  test('plugin-fish', find_program('sh'),
+    args: [files('../../tests/tui-smoke.sh'), nexchat_tui, 'plugin-fish.py', fishlim_plugin],
+    timeout: 120,
+  )
+endif

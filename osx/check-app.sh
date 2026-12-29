@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Check a nexchat.app is self-contained: copy it somewhere else, run it
 # with an empty environment, and fail if it loaded anything from outside
 # the bundle and the system, or didn't get a window up.

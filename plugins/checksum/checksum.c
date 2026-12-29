@@ -20,9 +20,21 @@
  * THE SOFTWARE.
  */
 
-#include "config.h"
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <openssl/evp.h>
 
-#include <gio/gio.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <process.h>
+#define EXPORT /* checksum.def */
+#else
+#include <pthread.h>
+#define EXPORT __attribute__ ((visibility ("default")))
+#endif
 
 #include "hexchat-plugin.h"
 
@@ -31,16 +43,110 @@ static char name[] = "Checksum";
 static char desc[] = "Calculate checksum for DCC file transfers";
 static char version[] = "4.0";
 
-
-typedef struct {
-	gboolean send_message;
+/* A file being summed in a thread. Only `done` is shared while it runs: a timer
+ * looks at it, because the plugin's functions are for the program's thread. */
+typedef struct Job {
+	struct Job *next;
+	bool send_message;
 	char *servername;
 	char *channel;
-} ChecksumCallbackInfo;
+	char *filename;
+	char checksum[2 * EVP_MAX_MD_SIZE + 1];
+	int error;									/* an errno */
+#ifdef _WIN32
+	HANDLE thread;
+#else
+	pthread_t thread;
+#endif
+	int done, stop;
+} Job;
 
+#ifdef _WIN32
+#define get_flag(f) InterlockedCompareExchange ((volatile LONG *) (f), 0, 0)
+#define set_flag(f) InterlockedExchange ((volatile LONG *) (f), 1)
+#else
+#define get_flag(f) __atomic_load_n (f, __ATOMIC_ACQUIRE)
+#define set_flag(f) __atomic_store_n (f, 1, __ATOMIC_RELEASE)
+#endif
+
+static Job *jobs;
+static hexchat_hook *timer;
+
+static char *
+copy (const char *str)
+{
+	size_t len = str ? strlen (str) + 1 : 0;
+	char *out = str ? malloc (len) : NULL;
+
+	return out ? memcpy (out, str, len) : NULL;
+}
+
+static FILE *
+open_file (const char *filename)
+{
+#ifdef _WIN32
+	wchar_t wide[4096];
+
+	if (!MultiByteToWideChar (CP_UTF8, 0, filename, -1, wide, 4096))
+	{
+		errno = ENAMETOOLONG;
+		return NULL;
+	}
+	return _wfopen (wide, L"rb");
+#else
+	return fopen (filename, "rbe");
+#endif
+}
 
 static void
-print_sha256_result (ChecksumCallbackInfo *info, const char *checksum, const char *filename, GError *error)
+sha256_file (Job *job)
+{
+	unsigned char buffer[32768], hash[EVP_MAX_MD_SIZE];
+	unsigned int i, hash_len = 0;
+	size_t len;
+	EVP_MD_CTX *ctx;
+	FILE *file = open_file (job->filename);
+
+	if (!file)
+	{
+		job->error = errno;
+		return;
+	}
+
+	ctx = EVP_MD_CTX_new ();
+	if (!ctx || !EVP_DigestInit_ex (ctx, EVP_sha256 (), NULL))
+		job->error = ENOMEM;
+
+	errno = 0;
+	while (!job->error && !get_flag (&job->stop) && (len = fread (buffer, 1, sizeof (buffer), file)) > 0)
+		EVP_DigestUpdate (ctx, buffer, len);
+	if (!job->error && ferror (file))
+		job->error = errno ? errno : EIO;
+
+	if (!job->error && EVP_DigestFinal_ex (ctx, hash, &hash_len))
+	{
+		for (i = 0; i < hash_len; i++)
+			sprintf (job->checksum + 2 * i, "%02x", hash[i]);
+	}
+
+	EVP_MD_CTX_free (ctx);
+	fclose (file);
+}
+
+#ifdef _WIN32
+static unsigned __stdcall
+#else
+static void *
+#endif
+run_job (void *job)
+{
+	sha256_file (job);
+	set_flag (&((Job *) job)->done);
+	return 0;
+}
+
+static void
+print_sha256_result (Job *info)
 {
 	// So then we get the next best available channel, since we always want to print at least somewhere, it's fine
 	hexchat_context *ctx = hexchat_find_context(ph, info->servername, info->channel);
@@ -60,127 +166,130 @@ print_sha256_result (ChecksumCallbackInfo *info, const char *checksum, const cha
 
 	hexchat_set_context(ph, ctx);
 
-	if (error) {
-		hexchat_printf (ph, "Failed to create checksum for %s: %s\n", filename, error->message);
+	if (info->error) {
+		hexchat_printf (ph, "Failed to create checksum for %s: %s\n", info->filename, strerror (info->error));
 	} else if (info->send_message) {
-		hexchat_commandf (ph, "quote PRIVMSG %s :SHA-256 checksum for %s (remote): %s", hexchat_get_info (ph, "channel"), filename, checksum);
+		hexchat_commandf (ph, "quote PRIVMSG %s :SHA-256 checksum for %s (remote): %s", hexchat_get_info (ph, "channel"), info->filename, info->checksum);
 	} else {
-		hexchat_printf (ph, "SHA-256 checksum for %s (local): %s\n", filename, checksum);
+		hexchat_printf (ph, "SHA-256 checksum for %s (local): %s\n", info->filename, info->checksum);
 	}
 }
 
 static void
-file_sha256_complete (GFile *file, GAsyncResult *result, gpointer user_data)
-{	
-	ChecksumCallbackInfo * callback_info = user_data;
-	GError *error = NULL;
-	char *sha256 = NULL;
-	const char *filename = g_task_get_task_data (G_TASK (result));
-
-	sha256 = g_task_propagate_pointer (G_TASK (result), &error);
-	print_sha256_result (callback_info, sha256, filename, error);
-
-	g_free(callback_info->servername);
-	g_free(callback_info->channel);
-	g_free(callback_info);
-	g_free (sha256);
-	g_clear_error (&error);
-}
-
-static void
-thread_sha256_file (GTask *task, GFile *file, gpointer task_data, GCancellable *cancellable)
+free_job (Job *job)
 {
-	GChecksum *checksum;
-	GFileInputStream *istream;
-	guint8 buffer[32768];
-	GError *error = NULL;
-	gssize ret;
+	free (job->servername);
+	free (job->channel);
+	free (job->filename);
+	free (job);
+}
 
-	istream = g_file_read (file, cancellable, &error);
-	if (error) {
-		g_task_return_error (task, error);
+/* Waits for its thread, which is over or about to be */
+static void
+end_job (Job *job)
+{
+#ifdef _WIN32
+	WaitForSingleObject (job->thread, INFINITE);
+	CloseHandle (job->thread);
+#else
+	pthread_join (job->thread, NULL);
+#endif
+	free_job (job);
+}
+
+static int
+check_jobs (void *userdata)
+{
+	hexchat_context *before = hexchat_get_context (ph);
+	Job **link = &jobs;
+
+	while (*link)
+	{
+		Job *job = *link;
+
+		if (!get_flag (&job->done))
+		{
+			link = &job->next;
+			continue;
+		}
+		*link = job->next;
+		print_sha256_result (job);
+		end_job (job);
+	}
+	hexchat_set_context (ph, before);
+
+	if (!jobs)
+		timer = NULL;
+	return jobs != NULL;
+}
+
+/* Takes filename */
+static void
+start_job (char *filename, bool send_message)
+{
+	Job *job = calloc (1, sizeof (Job));
+	bool started;
+
+	if (!job || !filename)
+	{
+		free (job);
+		free (filename);
+		return;
+	}
+	job->filename = filename;
+	job->servername = copy (hexchat_get_info (ph, "server"));
+	job->channel = copy (hexchat_get_info (ph, "channel"));
+	job->send_message = send_message;
+
+#ifdef _WIN32
+	job->thread = (HANDLE) _beginthreadex (NULL, 0, run_job, job, 0, NULL);
+	started = job->thread != NULL;
+#else
+	started = pthread_create (&job->thread, NULL, run_job, job) == 0;
+#endif
+	if (!started)
+	{
+		job->error = EAGAIN;
+		print_sha256_result (job);
+		free_job (job);
 		return;
 	}
 
-	checksum = g_checksum_new (G_CHECKSUM_SHA256);
-
-	while ((ret = g_input_stream_read (G_INPUT_STREAM (istream), buffer, sizeof(buffer), cancellable, &error)) > 0)
-		g_checksum_update (checksum, buffer, ret);
-
-	if (error) {
-		g_checksum_free (checksum);
-		g_task_return_error (task, error);
-		return;
-	}
-
-	g_task_return_pointer (task, g_strdup (g_checksum_get_string (checksum)), g_free);
-	g_checksum_free (checksum);
+	job->next = jobs;
+	jobs = job;
+	if (!timer)
+		timer = hexchat_hook_timer (ph, 100, check_jobs, NULL);
 }
 
 static int
 dccrecv_cb (char *word[], void *userdata)
 {
-	GTask *task;
-	char *filename_fs;
-	GFile *file;
-	const char *dcc_completed_dir;
+	const char *dir;
 	char *filename;
+	size_t size;
 
-	if (hexchat_get_prefs (ph, "dcc_completed_dir", &dcc_completed_dir, NULL) == 1 && dcc_completed_dir[0] != '\0')
-		filename = g_build_filename (dcc_completed_dir, word[1], NULL);
-	else
-		filename = g_strdup (word[2]);
-
-	filename_fs = g_filename_from_utf8 (filename, -1, NULL, NULL, NULL);
-	if (!filename_fs) {
-		hexchat_printf (ph, "Checksum: Invalid filename (%s)\n", filename);
-		g_free (filename);
-		return HEXCHAT_EAT_NONE;
+	if (hexchat_get_prefs (ph, "dcc_completed_dir", &dir, NULL) == 1 && dir[0] != '\0')
+	{
+		size = strlen (dir) + strlen (word[1]) + 2;
+		filename = malloc (size);
+		if (filename)
+			snprintf (filename, size, "%s%s%s", dir, strchr ("/\\", dir[strlen (dir) - 1]) ? "" : "/", word[1]);
 	}
+	else
+		filename = copy (word[2]);
 
-	ChecksumCallbackInfo *callback_data = g_new (ChecksumCallbackInfo, 1);
-	callback_data->servername = g_strdup(hexchat_get_info(ph, "server"));
-	callback_data->channel = g_strdup(hexchat_get_info(ph, "channel"));
-	callback_data->send_message = FALSE;
-
-
-	file = g_file_new_for_path (filename_fs);
-	task = g_task_new (file, NULL, (GAsyncReadyCallback) file_sha256_complete, (gpointer)callback_data);
-	g_task_set_task_data (task, filename, g_free);
-	g_task_run_in_thread (task, (GTaskThreadFunc) thread_sha256_file);
-
-	g_free (filename_fs);
-	g_object_unref (file);
-	g_object_unref (task);
-
+	start_job (filename, false);
 	return HEXCHAT_EAT_NONE;
 }
 
 static int
 dccoffer_cb (char *word[], void *userdata)
 {
-	GFile *file;
-	GTask *task;
-	char *filename;
-
-	ChecksumCallbackInfo *callback_data = g_new (ChecksumCallbackInfo, 1);
-	callback_data->servername = g_strdup(hexchat_get_info(ph, "server"));
-	callback_data->channel = g_strdup(hexchat_get_info(ph, "channel"));
-	callback_data->send_message = TRUE;
-
-	filename = g_strdup (word[3]);
-	file = g_file_new_for_path (filename);
-	task = g_task_new (file, NULL, (GAsyncReadyCallback) file_sha256_complete, (gpointer)callback_data);
-	g_task_set_task_data (task, filename, g_free);
-	g_task_run_in_thread (task, (GTaskThreadFunc) thread_sha256_file);
-
-	g_object_unref (file);
-	g_object_unref (task);
-
+	start_job (copy (word[3]), true);
 	return HEXCHAT_EAT_NONE;
 }
 
-int
+EXPORT int
 hexchat_plugin_init (hexchat_plugin *plugin_handle, char **plugin_name, char **plugin_desc, char **plugin_version, char *arg)
 {
 	ph = plugin_handle;
@@ -196,9 +305,20 @@ hexchat_plugin_init (hexchat_plugin *plugin_handle, char **plugin_name, char **p
 	return 1;
 }
 
-int
+EXPORT int
 hexchat_plugin_deinit (void)
 {
+	/* a thread mustn't outlive the code it runs */
+	while (jobs)
+	{
+		Job *job = jobs;
+
+		jobs = job->next;
+		set_flag (&job->stop);
+		end_job (job);
+	}
+	timer = NULL;
+
 	hexchat_printf (ph, "%s plugin unloaded\n", name);
 	return 1;
 }

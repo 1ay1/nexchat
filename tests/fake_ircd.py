@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Tiny fake IRC server for smoke tests.
 
 Accepts one client, does the registration dance, lets it join any channel,
@@ -171,6 +172,7 @@ conn.settimeout(a.timeout)
 log = open(a.log, "w", buffering=1, encoding="utf-8")  # not the system's (cp1252 on Windows)
 nick = "*"
 echo = False
+negotiating = held = False
 meta = False        # draft/metadata-2 was asked for
 # target -> {key: value}: what people say about themselves, and what METADATA SET stored
 metadata = {"bob": {"display-name": "Bob the Builder", "avatar": "https://example.org/bob.png"}}
@@ -241,6 +243,7 @@ try:
             parts = line.split(" ")
             cmd = parts[0].upper()
             if cmd == "CAP" and len(parts) > 1 and parts[1] == "LS":
+                negotiating = True
                 caps = (a.caps + " server-time").strip() if a.showcase else a.caps
                 send(f":fake CAP * LS :{caps}")
             elif cmd == "CAP" and len(parts) > 2 and parts[1] == "REQ":
@@ -341,7 +344,10 @@ try:
                 send(":fake BATCH -h1")
             elif cmd == "NICK":
                 nick = parts[1]
-            elif cmd == "USER":
+            elif cmd == "USER" and negotiating:
+                held = True         # as every server: the welcome waits for CAP END
+            elif cmd == "USER" or (cmd == "CAP" and line.upper().startswith("CAP END") and held):
+                negotiating = held = False
                 send(f":fake 001 {nick} :Welcome to the fake network {nick}")
                 net = "Libera.Chat" if a.showcase else "Fake"
                 send(f":fake 005 {nick} CHANTYPES=# PREFIX=(qaohv)~&@%+ CHANMODES=b,k,l,imnpst NETWORK={net} :are supported")

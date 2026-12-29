@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Settings and the theme apply live in the TUI, against fake_ircd --demo:
 
   * the theme picker previews as you move (the colours change before

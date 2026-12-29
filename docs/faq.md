@@ -18,11 +18,11 @@ Yes. nexchat and HexChat can be installed and running at the same time. They use
 
 ### Is it free?
 
-Yes. nexchat is free software under the GNU General Public License, version 2 or later. The downloads are on [GitHub Releases](https://github.com/1ay1/nexchat/releases/latest).
+Yes. nexchat is free and open source software under the MIT license. The downloads are on [GitHub Releases](https://github.com/1ay1/nexchat/releases/latest).
 
 ### Which platforms does it run on?
 
-Linux, BSD, Windows and macOS. There are ready-made packages for macOS (Apple Silicon, macOS 11 or later), Windows (64-bit: an installer and a portable zip) and Linux (a Flatpak for x86_64, and `nexchat-git` in the AUR for Arch). Elsewhere, [build from source](building.md).
+Linux, BSD, Windows and macOS. There are ready-made packages for macOS (Apple Silicon, macOS 11 or later), Windows (64-bit, x64 and Arm: an installer and a portable zip) and Linux (a Flatpak for x86_64 and aarch64, and `nexchat-git` in the AUR for Arch). Elsewhere, [build from source](building.md).
 
 Each system has its own page: [Linux and BSD](linux.md), [macOS](macos.md), [Windows](windows.md).
 
@@ -110,7 +110,7 @@ The copy only happens when nexchat's own folder doesn't exist yet. To copy again
 ### No notifications
 
 - Check the "Show notifications on" switches in Preferences > Alerts.
-- "Omit alerts while the window is focused", "Omit alerts when marked as being away" and "Only show notifications when hidden or iconified" hold them back.
+- "No alerts while you're looking at the window", "No alerts while you're away" and "Notifications only while the window is hidden" hold them back.
 - Check that Pause Notifications in the tray icon's menu is off.
 - On Linux, something on your desktop has to provide the notification service, or `notify-send` has to be installed. See [Linux and BSD](linux.md).
 - On Windows, desktop notifications are not shown yet. See [Windows](windows.md).
@@ -121,7 +121,7 @@ nexchat's tray icon is a StatusNotifierItem. GNOME shows those with the AppIndic
 
 ### A file dialog asks me to type a path
 
-On Windows this is how it works for now. On Linux it means no desktop portal with a file chooser is running. See [Linux and BSD](linux.md).
+On Linux this means no desktop portal with a file chooser is running. See [Linux and BSD](linux.md).
 
 ### No beep on Linux
 

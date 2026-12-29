@@ -55,6 +55,6 @@ nexchat is an IRC client for Linux, BSD, Windows and macOS: a window on the desk
 - [Architecture](architecture.md): how the core, the window and the terminal fit together.
 - [Terminal design](tui-design.md): why the terminal client looks and behaves as it does.
 - [Roadmap](../ROADMAP.md): what is left to do.
-- [UX reference](ux-reference/README.md): the HexChat screenshots every change is checked against.
+- [Licenses](../THIRD_PARTY_NOTICES.md): whose code is in nexchat.
 
 The same pages are on the website, with search: <https://1ay1.github.io/nexchat/docs/>.

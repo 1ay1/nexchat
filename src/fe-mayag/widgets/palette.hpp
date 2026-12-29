@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/palette.hpp — the 42-colour palette of the classic IRC look
+// palette.hpp — the 42-colour palette of the classic IRC look
 //
 //   0-15   mIRC colours (what ^C codes pick)
 //   16-31  the client's own copies: text events and nick colours use these
@@ -12,13 +13,13 @@
 
 #include <mayag/mayag.hpp>
 
-#include <ircpp/core/text_events.hpp>
+#include <kit/core/text_events.hpp>
 
 #include <array>
 #include <cstdint>
 #include <string_view>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 using Rgb = mayag::Color<mayag::Srgb>;
 
@@ -41,6 +42,7 @@ enum Col : int {
 
 struct Palette {
     std::array<Rgb, MAX_COL + 1> c{};
+    friend bool operator==(const Palette&, const Palette&) = default;
 
     [[nodiscard]] constexpr Rgb operator[](int i) const { return c[static_cast<std::size_t>(i)]; }
     [[nodiscard]] constexpr Rgb fg() const { return c[COL_FG]; }
@@ -96,4 +98,4 @@ struct Palette {
 /// The palette slot a nick is drawn in (the chat's and the user list's agree).
 [[nodiscard]] constexpr int nick_color_index(std::string_view nick) { return core::nick_color(nick); }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

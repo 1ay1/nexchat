@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Every file here includes all of mayag: parse it once.
 #include <mayag/mayag.hpp>
 

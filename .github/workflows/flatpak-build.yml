@@ -16,7 +16,13 @@ concurrency:
 
 jobs:
   flatpak_build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       # /var/lib/flatpak on its own volume (filled from the image): on some
@@ -30,5 +36,6 @@ jobs:
 
     - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
       with:
-        bundle: nexchat.flatpak
+        bundle: nexchat-${{ matrix.arch }}.flatpak
         manifest-path: flatpak/io.github.nexchat.json
+        arch: ${{ matrix.arch }}

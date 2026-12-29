@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui CmdPopup — see cmdpopup.hpp.
 
 #include "cmdpopup.hpp"

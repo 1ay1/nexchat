@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # IRCv3 batch: a netsplit batch turns its QUITs into one line per channel,
 # and a netjoin its JOINs; lines outside a batch print as before.
 # usage: tests/batch.sh path/to/nexchat-text
@@ -35,10 +36,10 @@ fail=0
 want() { grep -q -- "$1" "$tmp/client.log" && echo "ok:   $2" || { echo "FAIL: $2"; fail=1; }; }
 none() { if grep -q -- "$1" "$tmp/client.log"; then echo "FAIL: $2"; fail=1; else echo "ok:   $2"; fi; }
 grep -q "^CAP REQ .*batch" "$tmp/server.log" && echo "ok:   batch requested" || { echo "FAIL: batch not requested"; fail=1; }
-want 'Netsplit (hub.example leaf.example): alice, bob, carol' 'netsplit summarised in one line'
+want 'Netsplit.*hub.example.*gone: alice, bob, carol' 'netsplit summarised in one line'
 none 'alice has quit' 'no per-person quit lines in the batch'
 want 'dave' 'a quit outside the batch still shows'
-want 'Netsplit over (hub.example leaf.example), back: alice, bob' 'netjoin summarised'
+want 'Back after the netsplit.*: alice, bob' 'netjoin summarised'
 none 'alice.*has joined' 'no per-person join lines in the batch'
 if [ $fail -ne 0 ]; then tail -20 "$tmp/client.log"; exit 1; fi
 echo "batch: ok"

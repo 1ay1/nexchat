@@ -10,7 +10,7 @@ The window needs a Wayland session. Wayland is the display system of most curren
 |---|---|
 | A Wayland compositor | The window. |
 | `libwayland-client`, `libxkbcommon` | Loaded when the window opens. |
-| GLib, OpenSSL | The IRC core and TLS (encryption). |
+| OpenSSL | TLS (encryption). |
 | A D-Bus session bus | Notifications, the file chooser, light and dark, the tray icon. |
 | Enchant 2 (optional) | Spell checking. Without it, spelling is off. |
 
@@ -21,7 +21,7 @@ nexchat does not use GTK. How to install it is in [Install](install.md).
 
 ## Drawing and scaling
 
-On macOS and Windows the window is drawn on the GPU. On Linux the current build draws on the CPU, into memory it shares with the compositor. The drawing library has a Vulkan renderer for Linux, but nexchat's build does not turn it on yet, so no Vulkan driver is needed.
+The window is drawn on the GPU, with Vulkan. Where there is no Vulkan driver, nexchat draws on the CPU instead, and looks the same. `MAYAG_BACKEND=software nexchat` makes it do so, which is worth a try if the window looks wrong.
 
 The window follows the scale the compositor asks for, on HiDPI screens too. Where the compositor supports fractional scaling (a scale such as 125% or 150%), nexchat draws at exactly that scale. Otherwise it uses the whole-number scale.
 
@@ -114,7 +114,7 @@ Things to know:
 - Settings are inside the sandbox, normally in `~/.var/app/io.github.nexchat/config/nexchat`, not in `~/.config/nexchat`. `flatpak run io.github.nexchat -u` prints the folder.
 - It is built with the Lua and Python script plugins, without Perl.
 - It has no terminal client.
-- There is a package for x86_64 only.
+- There are packages for x86_64 and, from 0.5.0 on, aarch64.
 
 ## The terminal client
 
@@ -136,7 +136,7 @@ There is no BSD package: [build from source](building.md). The window's Wayland 
 |---|---|
 | No window opens. Started from a terminal, it prints `mayag: could not open a window`. | No Wayland compositor was found. Log in to a Wayland session, or run `nexchat --tui`. |
 | `nexchat: this one was built without the terminal UI` | That build has no terminal client (the Flatpak, for example). Use the Arch package or build from source. |
-| No notifications | Check the "Show notifications on" switches in Preferences > Alerts, and that Pause Notifications in the tray menu is off. "Omit alerts while the window is focused" and "Only show notifications when hidden or iconified" also hold them back. Something on your desktop has to provide `org.freedesktop.Notifications`, or `notify-send` has to be installed. |
+| No notifications | Check the "Show notifications on" switches in Preferences > Alerts, and that Pause Notifications in the tray menu is off. "No alerts while you're looking at the window" and "Notifications only while the window is hidden" also hold them back. Something on your desktop has to provide `org.freedesktop.Notifications`, or `notify-send` has to be installed. |
 | No tray icon | Turn on "Enable system tray icon". Your panel has to show StatusNotifierItem icons. On GNOME, install the AppIndicator extension. |
 | A file dialog asks me to type a path | No desktop portal (`xdg-desktop-portal`) with a file chooser is running. Type the path, or set up the portal for your desktop. |
 | nexchat stays light on a dark desktop | The portal didn't answer. Set "Light or dark" to Dark in Preferences > Theme. |

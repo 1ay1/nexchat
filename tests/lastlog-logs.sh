@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # /LASTLOG -l: search the log files on disk, every network and channel,
 # matches grouped under each file's name.
 # usage: tests/lastlog-logs.sh path/to/nexchat-text

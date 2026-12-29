@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Switcher — see switcher.hpp.
 
 #include "switcher.hpp"

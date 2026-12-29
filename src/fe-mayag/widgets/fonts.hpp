@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // app/fonts.hpp — the program's font stack and its two fonts
 //
@@ -22,7 +23,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::app {
+namespace nx::kit::app {
 
 using namespace mayag;
 
@@ -166,4 +167,4 @@ inline bool use_chat_font(const std::string& family) {
     return true;
 }
 
-}  // namespace ircpp::app
+}  // namespace nx::kit::app

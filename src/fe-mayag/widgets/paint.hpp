@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/ui/paint.hpp — the engines: how each part of a control is painted
+// paint.hpp — the engines: how each part of a control is painted
 //
 // Widgets lay themselves out and name their nodes; the paint of a part
 // (the bevel of a button, the frame of an entry, a check indicator, a
@@ -15,7 +16,7 @@
 #include "base.hpp"
 #include "icons.hpp"
 
-namespace ircpp::ui::paint {
+namespace nx::kit::ui::paint {
 
 enum class State { normal, hover, pressed, insensitive };
 
@@ -311,4 +312,4 @@ enum class State { normal, hover, pressed, insensitive };
     return Node(node(std::move(n)) | pad(6, 10) | radius(6) | bg(k.tooltip_bg.fade(0.97f)) | border(1, k.borders));
 }
 
-}  // namespace ircpp::ui::paint
+}  // namespace nx::kit::ui::paint

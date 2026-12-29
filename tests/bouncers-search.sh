@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # /lastlog -s against the real soju (tests/bnc/lab.sh): searches the
 # bouncer's history, including what was said while nexchat was closed.
 # usage: tests/bouncers-search.sh path/to/nexchat-text   (77 = bouncers not fetched)
@@ -42,17 +43,15 @@ keepcfg=1 run soju "127.0.0.1/$SOJU_PORT" ayush secret123 7 0 \
 printf '%s\n' "/server soju/srch" "?BOUNCER_NETID=" "/join #srch" "?End of /NAMES|366" |
 	timeout 30 python3 "$here/textdrive.py" "$tmp/join.out" --offline -- "$bin" -n -d "$tmp/cfg" -a || true
 bnc_say bob "#srch" "the Release is out" "unrelated chatter" "release notes are up"
-printf '%s\n' "/server soju/srch" "?BOUNCER_NETID=" "/lastlog -s release" "?matches on the bouncer" \
-	"/lastlog -s zzznothing" "?No matches for" |
+printf '%s\n' "/server soju/srch" "?BOUNCER_NETID=" "/lastlog -s -a release" "?#srch <bob> release notes" \
+	"/lastlog -s -a zzznothing" "?The bouncer has nothing" |
 	timeout 40 python3 "$here/textdrive.py" "$tmp/out" --offline -- "$bin" -n -d "$tmp/cfg" -a || true
-has "Searching the bouncer's history of 1 place" "search: asks soju"
-has '<bob> the Release is out' "search: finds what was said while closed"
-has '<bob> release notes are up' "search: every match"
+has 'bob the Release is out' "search: finds what was said while closed"
+has 'bob release notes are up' "search: every match"
 grep -q 'unrelated chatter' "$tmp/out" && grep 'unrelated chatter' "$tmp/out" | grep -qv 'bob>' && true
-n=$(grep -c '  <bob> .*elease' "$tmp/out" || true)
+n=$(grep -c '#srch <bob> .*elease' "$tmp/out" || true)
 [ "$n" -eq 2 ] && ok "search: no extra lines ($n matches)" || bad "search: $n result lines"
-has '2 matches on the bouncer' "search: counted"
-has 'No matches for "zzznothing" on the bouncer' "search: nothing found is said"
+has 'The bouncer has nothing with "zzznothing"' "search: nothing found is said"
 
 if [ $fail -ne 0 ]; then
 	

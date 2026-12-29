@@ -20,11 +20,11 @@
       </div>
       <div role="tabpanel" id="p-linux" aria-labelledby="t-linux" hidden>
         <div class="cmdline"><code>curl -fsSL {{site}}install.sh | sh</code></div>
-        <p>x86_64, Wayland. Installs the Flatpak; the script says how to get <code>flatpak</code> if you don't have it. For the terminal client, use Arch's package or <a href="docs/building/">build it</a>.</p>
+        <p>x86_64 or aarch64, Wayland. Installs the Flatpak; the script says how to get <code>flatpak</code> if you don't have it. For the terminal client, use Arch's package or <a href="docs/building/">build it</a>.</p>
       </div>
       <div role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
         <div class="cmdline"><code>irm {{site}}install.ps1 | iex</code></div>
-        <p>In PowerShell. A Start menu entry, <code>irc://</code> links, and uninstall from Settings &gt; Apps.</p>
+        <p>In PowerShell, on x64 or Arm. A Start menu entry, <code>irc://</code> links, and uninstall from Settings &gt; Apps.</p>
       </div>
       <div role="tabpanel" id="p-brew" aria-labelledby="t-brew" hidden>
         <div class="cmdline"><code>brew install --cask 1ay1/nexchat/nexchat</code></div>

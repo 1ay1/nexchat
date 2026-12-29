@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Every setting survives a save and a restart.
 
 Runs the text frontend in a fresh config dir, /set's every variable in

@@ -1,52 +1,52 @@
-.TH nexchat "1" "April 2013" "nexchat @VERSION@" "User Commands"
+.TH nexchat 1 "" "nexchat @VERSION@" "User Commands"
 .SH NAME
-nexchat \- IRC Client
+nexchat, nexchat\-tui \- chat on IRC, in a window or in the terminal
+.SH SYNOPSIS
+.B nexchat
+[\fIoption\fR ...] [\fBirc://\fIserver\fR[:\fIport\fR]/\fIchannel\fR[?\fIkey\fR] ...]
 .SH DESCRIPTION
-.SS "Usage:"
-.IP
-nexchat [OPTION...] URL
-.SS "Help Options:"
+nexchat opens a window. With \fB\-\-tui\fR, or run as \fBnexchat\-tui\fR, it draws
+in the terminal it was started in. Both use the same settings.
+.PP
+With an address, it connects there and leaves the networks that connect at
+startup alone. \fBircs://\fR is with TLS.
+.SH OPTIONS
 .TP
-\fB\-h\fR, \fB\-\-help\fR
-Show help options
+.B \-\-tui
+Run in the terminal.
 .TP
-\fB\-\-help\-all\fR
-Show all help options
-.SS "Application Options:"
+.BR \-a ", " \-\-no\-auto
+Don't connect to the networks set to connect at startup.
 .TP
-\fB\-a\fR, \fB\-\-no\-auto\fR
-Don't auto connect to servers
+.BR \-n ", " \-\-no\-plugins
+Don't load plugins and scripts.
 .TP
-\fB\-d\fR, \fB\-\-cfgdir\fR=\fIPATH\fR
-Use a different config directory
+.BR \-d ", " \-\-cfgdir=\fIPATH\fR
+Use \fIPATH\fR as the config folder.
 .TP
-\fB\-n\fR, \fB\-\-no\-plugins\fR
-Don't auto load any plugins
+.BR \-u ", " \-\-configdir
+Print the config folder.
 .TP
-\fB\-p\fR, \fB\-\-plugindir\fR
-Show plugin auto\-load directory
+.BR \-p ", " \-\-plugindir
+Print the folder plugins are loaded from.
 .TP
-\fB\-u\fR, \fB\-\-configdir\fR
-Show user config directory
+.BR \-c ", " \-\-command=\fICOMMAND\fR
+Run a command after starting, such as "join #nexchat".
 .TP
-\fB\-\-url\fR=\fIURL\fR
-Open an irc://server:port/channel?key URL
+.B \-\-url=\fIURL\fR
+Open an address, as without the option.
 .TP
-\fB\-c\fR, \fB\-\-command\fR=\fICOMMAND\fR
-Execute command:
+.BR \-e ", " \-\-existing
+Send the address or the command to a nexchat that is already running.
 .TP
-\fB\-e\fR, \fB\-\-existing\fR
-Open URL or execute command in an existing nexchat
+.BR \-v ", " \-\-version
+Print the version.
 .TP
-\fB\-\-minimize\fR=\fIlevel\fR
-Begin minimized. Level 0=Normal 1=Iconified 2=Tray
+.BR \-h ", " \-\-help
+List the options.
+.SH FILES
 .TP
-\fB\-v\fR, \fB\-\-version\fR
-Show version information
-.TP
-\fB\-\-display\fR=\fIDISPLAY\fR
-X display to use
-
-.SH AUTHOR
-This manual page was written by Davide Puricelli <evo@debian.org> for the Debian GNU/Linux system (but
-may be used by others).
+.I ~/.config/nexchat
+The settings, scripts, logs and scrollback.
+.SH SEE ALSO
+The manual: https://1ay1.github.io/nexchat/docs/

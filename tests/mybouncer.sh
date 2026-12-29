@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # /bouncer setup, against the real soju and Ergo (tests/bnc): nexchat sets
 # up its own soju (in the config dir, loopback only), moves a network onto
 # it with its SASL login and channels, and connecting to that network
@@ -46,7 +47,7 @@ run () { # lines... ("?regex" waits for that output; tests/textdrive.py)
 }
 
 run "/bouncer setup" "?moved to your bouncer"
-has 'Your bouncer is running while nexchat is' "set up, and says how it's kept running"
+has 'Your bouncer is running, and ' "set up, and says how it's kept running"
 has 'Lab: done' "the network was moved"
 has '1 network moved to your bouncer' "and counted"
 [ -f "$tmp/cfg/bouncer/config" ] && grep -q '127.0.0.1' "$tmp/cfg/bouncer/config" && ok "its config is in nexchat's folder, loopback only" || bad "config"
@@ -61,7 +62,7 @@ grep -q 'pw12345' "$tmp/cfg/bouncer/soju.log" && bad "the network password ended
 run "/server Lab" "?Now talking on #home"
 pgrep -f "soju -config $tmp/cfg/bouncer/config" > /dev/null && ok "soju keeps running after nexchat quits" || bad "soju quit with nexchat"
 has 'BOUNCER_NETID=' "connecting to Lab goes through soju"
-has 'Now talking on #home' "and it's in the channel that was a favourite"
+has 'in #home' "and it's in the channel that was a favourite"
 # from outside, with nexchat closed: is soju on the network for us?
 # (it reconnects on its own schedule: asked again for up to 10 s)
 python3 - "$ERGO_PORT" > "$tmp/whois" <<'EOF'

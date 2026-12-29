@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // tools.cpp: the list windows of the Settings and Window menus (tools.hpp)
 
 #include "tools.hpp"
@@ -71,7 +72,7 @@ const Spec& spec(Tool t) {
         set(Tool::ignores, {"Ignore List", {700, 300}, {{"Mask", 0, true}, {"Channel", 70, false, false, true}, {"Private", 70, false, false, true},
                             {"Notice", 70, false, false, true}, {"CTCP", 60, false, false, true}, {"DCC", 60, false, false, true},
                             {"Invite", 60, false, false, true}, {"Unignore", 76, false, false, true}}, {"_Add\u2026", "_Delete", "_Clear"}, {}, {0},
-                            "Nobody is ignored", "Add a mask like nick!*@* and choose what you don't want to see from it."});
+                            "Nobody is ignored", "Add a mask like nick!*@*, then choose what to hide."});
         set(Tool::plugins, {"Plugins and Scripts", {700, 300}, {{"Name", 140}, {"Version", 70}, {"File", 140}, {"Description", 0, true}},
                             {"_Load\u2026", "_Unload", "_Reload"}, {}, {0}, "Nothing loaded", "Load a plugin or a script. Those in the addons folder load by themselves."});
         set(Tool::rawlog, {"Raw Log", {680, 380}, {{"", 0, true}}, {"_Clear", "_Save As\u2026"}, "Find in the log", {1}, "Nothing yet", "What nexchat and the server say to each other, line by line."});
@@ -484,7 +485,7 @@ void press_button(Tool t, int b, std::string& copy) {
             }
             break;
         case Tool::friends:
-            if (b == 0) ask("Enter nickname to add:", "", [](bool ok, const std::string& n) {
+            if (b == 0) ask("Nick of your friend:", "", [](bool ok, const std::string& n) {
                 if (!ok || n.empty()) return;
                 ask("Notify on these networks (comma separated, empty for all):", "", [n](bool ok2, const std::string& nets) {
                     if (ok2) { nx_core_notify_add(n.c_str(), nets.c_str()); tool(Tool::friends).stale = true; }
@@ -494,11 +495,11 @@ void press_button(Tool t, int b, std::string& copy) {
             else if (at >= 0 && b == 2) nx_core_command(state().cur, ("query " + row()[0]).c_str());
             break;
         case Tool::ignores:
-            if (b == 0) ask("Enter mask to ignore:", "nick!userid@host.com", [](bool ok, const std::string& m) {
+            if (b == 0) ask("Who to ignore (nick!user@host, * for anything):", "nick!userid@host.com", [](bool ok, const std::string& m) {
                 if (ok && !m.empty()) { nx_core_ignore_set(m.c_str(), NX_IG_CHAN | NX_IG_PRIV | NX_IG_NOTI | NX_IG_CTCP | NX_IG_DCC | NX_IG_INVI); tool(Tool::ignores).stale = true; }
             });
             else if (b == 1 && at >= 0) { nx_core_ignore_remove(std::string{row()[0]}.c_str()); w.stale = true; }
-            else if (b == 2 && !w.ls.rows.empty()) confirm("Are you sure you want to remove all ignores?", [] {
+            else if (b == 2 && !w.ls.rows.empty()) confirm("Remove everyone from the ignore list?", [] {
                 for (const auto& r : std::vector{tool(Tool::ignores).ls.rows}) nx_core_ignore_remove(r[0].c_str());
                 tool(Tool::ignores).stale = true;
             });
@@ -634,14 +635,16 @@ void filter(Tool t) {
     const std::string f = lower(w.find);
     std::vector<std::vector<std::string>> rows;
     std::vector<nx_key> ids;
+    std::vector<int> selected;
     for (std::size_t i = 0; i < w.ls.rows.size(); ++i) {
         if (std::ranges::none_of(w.ls.rows[i], [&](const std::string& c) { return lower(c).find(f) != std::string::npos; })) continue;
+        if (std::ranges::contains(w.ls.selected, static_cast<int>(i))) selected.push_back(static_cast<int>(rows.size()));
         rows.push_back(std::move(w.ls.rows[i]));
         if (i < w.ids.size()) ids.push_back(w.ids[i]);
     }
     w.ls.rows = std::move(rows);
     w.ids = std::move(ids);
-    w.ls.selected.clear();
+    w.ls.selected = std::move(selected);
 }
 
 Node list_window(const Ui& u, Tool t) {
@@ -664,7 +667,7 @@ Node list_window(const Ui& u, Tool t) {
     }
     Node list = (node(list_view(u, tool_id(t, "list"), tool_id(t, "head"), sp.cols, w.ls)) | grow(1, 1) | min_size(0, 0) | align(Align::stretch)).build();
     if (w.ls.rows.empty() && !sp.empty.empty()) {
-        Node says = w.busy ? empty_state(u, "Asking the server\u2026", "Channels appear as they come in.")
+        Node says = w.busy ? empty_state(u, "Asking the server\u2026", t == Tool::channels ? "Channels appear as they come in." : "It lists them one kind at a time.")
                   : !w.find.empty() ? empty_state(u, "Nothing found", "Nothing here has \"" + w.find + "\" in it.") : empty_state(u, sp.empty, sp.hint);
         list = (z(node(std::move(list)) | fill_both(), node(std::move(says)) | fill_both()) | grow(1, 1) | min_size(0, 0)).build();
     }
@@ -719,7 +722,7 @@ Node about_view(const Ui& u) {
               node(card(u, std::move(rows))) | margin(12, 0, 0, 0) | fill_width(),
               h(node(link("Website", 2)), node(link("Source", 3)), node(link("Report a bug", 4))) | gap(7) | center | fill_width() | margin(8, 0, 0, 0),
               spacer(),
-              h(small_text(u, "\u00A9 The HexChat and nexchat authors. GPL v2 or later.") | text_center) | center | fill_width(),
+              h(small_text(u, "\u00A9 2026 Ayush Bhat. MIT license.") | text_center) | center | fill_width(),
               h(node(button(u, btn, "Copy details", {}, 1)), spacer(), node(button(u, btn, "_Close", {.is_default = true, .min_width = 85}, 0))) | fill_width() | margin(6, 0, 0, 0))
             | gap(4) | pad(24, 22, 16, 22) | fill_both() | bg(k.bg)).build();
 }
@@ -850,7 +853,7 @@ bool tool_click(const ToolClick& c, std::string& copy) {
         const auto& chart = char_chart_rows();
         for (std::size_t r = 0; r < chart.size(); ++r) {
             std::size_t col = 0;
-            for (const auto& [ch, cp] : ircpp::ui::detail::code_points(chart[r]))
+            for (const auto& [ch, cp] : nx::kit::ui::detail::code_points(chart[r]))
                 if (c.node == node_id("chart", r * 32 + col++)) { edit::insert(state().win.sess.input, ch); return true; }
         }
     }

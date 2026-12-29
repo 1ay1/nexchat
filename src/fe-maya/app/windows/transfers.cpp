@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nexchat TUI — File Transfers (see windows.hpp).
 
 #include <algorithm>

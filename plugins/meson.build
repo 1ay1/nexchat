@@ -1,35 +1,16 @@
-plugindir = join_paths(get_option('libdir'), 'nexchat/plugins')
+plugins = {
+  'checksum': get_option('with-checksum'),
+  'exec': get_option('with-exec') and system == 'windows',
+  'fishlim': get_option('with-fishlim'),
+  'lua': get_option('with-lua') != 'false',
+  'perl': get_option('with-perl') != 'false',
+  'python': get_option('with-python') != 'false',
+  'sysinfo': get_option('with-sysinfo'),
+  'winamp': get_option('with-winamp') and system == 'windows',
+}
 
-if host_machine.system() == 'windows'
-  if get_option('with-exec')
-    subdir('exec')
+foreach name, wanted : plugins
+  if wanted
+    subdir(name)
   endif
-
-  if get_option('with-winamp')
-    subdir('winamp')
-  endif
-endif
-
-if get_option('with-checksum')
-  subdir('checksum')
-endif
-
-if get_option('with-fishlim')
-  subdir('fishlim')
-endif
-
-if get_option('with-lua') != 'false'
-  subdir('lua')
-endif
-
-if get_option('with-perl') != 'false'
-  subdir('perl')
-endif
-
-if get_option('with-python') != 'false'
-  subdir('python')
-endif
-
-if get_option('with-sysinfo')
-  subdir('sysinfo')
-endif
+endforeach

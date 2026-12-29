@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/userlist.hpp — the right-hand column
+// userlist.hpp — the right-hand column
 //
 //   "3 ops, 42 total"   a frame, label padding 1px 2px
 //   the user list       rows: a 14px prefix icon and the nick in
@@ -14,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct User {
     std::string nick;
@@ -44,10 +45,8 @@ struct User {
     if (L.prefs.ulist_hosts)
         for (const User& x : users)
             nick_w = std::max(nick_w, u.advance(x.nick, L.list_font(), L.list_mono()) + (L.prefs.ulist_icons ? 0.0f : u.cell()));
-    const auto make_row = [&](std::size_t i) {
+    const auto draw_row = [&](std::size_t i, bool sel, bool hov) {
         const User& usr = users[i];
-        const bool sel = std::find(selected.begin(), selected.end(), static_cast<int>(i)) != selected.end();
-        const bool hov = u.hov(id, i);
         Rgb ink = L.list_fg();
         if (usr.away) ink = L.pal[COL_AWAY];
         else if (L.prefs.ulist_color) ink = L.pal[nick_color_index(usr.nick)];
@@ -85,14 +84,20 @@ struct User {
         r.style().id = node_id(id, i);
         return r;
     };
+    const auto make_row = [&](std::size_t i) {
+        const User& usr = users[i];
+        const bool sel = std::find(selected.begin(), selected.end(), static_cast<int>(i)) != selected.end(), hov = u.hov(id, i);
+        return u.memo(MemoKey{}.add(id).add(i).add(sel).add(hov).add(usr.nick).add(usr.display).add(usr.host).add(static_cast<int>(usr.prefix))
+                          .add(usr.away).add(usr.bot).add(nick_w).add(row_h),
+                      [&] { return draw_row(i, sel, hov); });
+    };
     if (sc == nullptr) {
         std::vector<Node> rows;
         rows.reserve(users.size());
         for (std::size_t i = 0; i < users.size(); ++i) rows.push_back(make_row(i));
         return (v_list(std::move(rows)) | fill_width() | bg(L.list_bg()) | clip).build();
     }
-    Node body = (virtual_list(within_rows(*sc, static_cast<int>(users.size()), row_h), static_cast<int>(users.size()), row_h,
-                              [&](int i) { return make_row(static_cast<std::size_t>(i)); })
+    Node body = (node(seated_rows(*sc, static_cast<int>(users.size()), row_h, [&](int i) { return make_row(static_cast<std::size_t>(i)); }))
                  | scroll(*sc) | grow(1, 1) | min_size(0, 0) | clip).build();
     body.style().id = node_id(std::string{id} + "-area");
     std::vector<Node> area;
@@ -128,10 +133,10 @@ struct User {
     for (std::size_t i = 0; i < labels.size(); i += 2) {
         std::vector<Node> pair;
         for (std::size_t j = i; j < std::min(i + 2, labels.size()); ++j)
-            pair.push_back((node(button(u, id, labels[j], {.pad_x = 2, .pad_y = 1, .min_height = 17}, j)) | grow()).build());
+            pair.push_back((node(button(u, id, labels[j], {.pad_x = 2, .pad_y = 1, .min_height = 17}, j)) | width(1) | grow() | min_size(0, 0)).build());      // from nothing, so both columns are as wide
         rows.push_back((h_list(std::move(pair), 1) | fill_width()).build());
     }
     return (v_list(std::move(rows), 1) | fill_width()).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

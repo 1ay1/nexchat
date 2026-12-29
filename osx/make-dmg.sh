@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # macOS release disk image from a built bundle:
 #   ninja -C build app && sh osx/make-dmg.sh build/nexchat.app 0.1.0
 # makes dist/nexchat-0.1.0-macos-<arch>.dmg: nexchat.app and an

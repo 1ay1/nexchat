@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui theme — the TUI's colours: maya's themes, and nothing else.
 //
@@ -98,7 +99,7 @@ namespace role {
 /// attribute that is the terminal's own cursor look.
 [[nodiscard]] Style caret();
 
-// Buffer activity (the core's fe_set_tab_color levels): new data, new
+// Buffer activity (the core's levels): new data, new
 // message, highlight.
 [[nodiscard]] inline Style new_data() { return Style{}.with_fg(slot(ThemeSlot::Info)); }
 [[nodiscard]] inline Style new_msg()  { return Style{}.with_fg(slot(ThemeSlot::Warning)); }
@@ -140,7 +141,7 @@ struct IrcColors {
 /// "the default colour", which the caller handles by not setting one.
 [[nodiscard]] Color irc_color(int n);
 
-/// Nick colour, the same pick as common/text.c text_color_of(): the byte
+/// Nick colour, the same pick as the core's: the byte
 /// sum of the nick, mod the nine colours that read on any background. The
 /// result is an IRC colour number (19-29), drawn by irc_color like any other.
 [[nodiscard]] constexpr int nick_color_index(std::string_view nick) noexcept {

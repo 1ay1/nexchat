@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Every per-network setting (servlist.conf) survives a load and a save.
 
 Writes a network list using every field the editor has: nicks, user,

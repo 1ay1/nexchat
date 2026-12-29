@@ -1,32 +1,18 @@
 python_opt = get_option('with-python')
-if python_opt.startswith('python3')
-  # Python 3.8 introduced a new -embed variant
-  if not python_opt.endswith('-embed')
-    python_dep = dependency(python_opt + '-embed', version: '>= 3.3', required: false)
-    if not python_dep.found()
-      python_dep = dependency(python_opt, version: '>= 3.3')
-    endif
-  else
-    python_dep = dependency(python_opt, version: '>= 3.3')
-  endif
-else
-  python_dep = dependency(python_opt, version: '>= 2.7')
-endif
+# -embed is the one that links with libpython
+python_dep = dependency(python_opt.endswith('-embed') ? python_opt : python_opt + '-embed', version: '>= 3.9')
 
-python3_source = custom_target('python-bindings',
-  input: ['../../src/common/hexchat-plugin.h', 'python.py'],
-  output: 'python.c',
-  command: [find_program('generate_plugin.py'), '@INPUT@', '@OUTPUT@']
-)
-
-install_data(['_hexchat.py', 'hexchat.py', 'nexchat.py', 'xchat.py'],
-  install_dir: join_paths(get_option('libdir'), 'nexchat/python')
-)
-
-shared_module('python', python3_source,
-  dependencies: [hexchat_plugin_dep, python_dep],
+python_plugin = shared_module('python', 'python.cpp',
+  dependencies: [nx_plugin_dep, python_dep, cc.find_library('dl', required: false)],
+  override_options: ['cpp_std=c++20'],
   install: true,
   install_dir: plugindir,
   name_prefix: '',
-  vs_module_defs: 'python.def'
 )
+
+if have_tui
+  test('python-plugin', find_program('sh'),
+    args: [files('../../tests/tui-smoke.sh'), nexchat_tui, 'python-plugin.py', python_plugin],
+    timeout: 180,
+  )
+endif

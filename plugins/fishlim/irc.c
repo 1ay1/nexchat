@@ -22,17 +22,15 @@
 
 */
 
-#include "config.h"
-
-#include <glib.h>
 #include "irc.h"
+#include "utils.h"
 
 /**
  * Parses an IRC message. The words array should contain the message splitted
  * at spaces. The prefix and command is extracted from the message, and
  * parameters_offset is set to the index of the first parameter.
  */
-gboolean irc_parse_message(const char *words[],
+bool irc_parse_message(const char *words[],
                        const char **prefix, const char **command,
                        size_t *parameters_offset) {
     size_t w = 1;
@@ -46,14 +44,14 @@ gboolean irc_parse_message(const char *words[],
     }
     
     /* Check command */
-    if (words[w][0] == '\0') return FALSE;
+    if (words[w][0] == '\0') return false;
     if (command) *command = words[w];
     w++;
     
     if (parameters_offset)
 		*parameters_offset = w;
 
-    return TRUE;
+    return true;
 }
 
 
@@ -78,5 +76,5 @@ char *irc_prefix_get_nick(const char *prefix) {
     
     /* Allocate string */
     length = end - prefix;
-    return g_strndup (prefix, length);
+    return str_ndup(prefix, length);
 }

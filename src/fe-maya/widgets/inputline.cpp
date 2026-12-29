@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::InputLine — see inputline.hpp.
 
 #include "inputline.hpp"

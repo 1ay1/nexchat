@@ -2,9 +2,9 @@ name: Release
 # Push a tag like v0.1.0 (or run it by hand with a version) and this builds
 # every package and attaches them to a GitHub Release:
 #   macOS        nexchat-<v>-macos-arm64.dmg
-#   Windows      nexchat-<v>-windows-x64-setup.exe (installer)
-#                nexchat-<v>-windows-x64-portable.zip
-#   Linux        nexchat-<v>-linux-x86_64.flatpak
+#   Windows      nexchat-<v>-windows-{x64,arm64}-setup.exe (installer)
+#                nexchat-<v>-windows-{x64,arm64}-portable.zip
+#   Linux        nexchat-<v>-linux-{x86_64,aarch64}.flatpak
 #   source       nexchat-<v>.tar.xz
 # Nothing is published unless the tests pass on Linux, macOS and Windows
 # (the same workflows every push to master runs). A test that fails by
@@ -48,10 +48,14 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build libglib2.0-dev libssl-dev gettext desktop-file-utils appstream
+          sudo apt-get install -y meson ninja-build pkg-config cmake libssl-dev desktop-file-utils appstream
+          # meson wants the C++26 compiler even to make the tarball
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y g++-16
       - name: Source tarball
         run: |
-          meson setup build -Dplugin=false -Ddbus=disabled -Dtui=disabled -Dgui=disabled
+          CXX=g++-16 meson setup build -Dplugin=false -Ddbus=disabled -Dtui=enabled -Dgui=disabled
           meson dist -C build --no-tests --formats xztar
           mkdir -p dist
           cp build/meson-dist/*.tar.xz "dist/nexchat-${{ steps.v.outputs.version }}.tar.xz"
@@ -70,7 +74,7 @@ jobs:
         with:
           submodules: true    # third_party: jaal, maya, mayag
       - name: Dependencies
-        run: brew install meson ninja pkg-config cmake openssl@3 gettext glib llvm
+        run: brew install meson ninja pkg-config cmake openssl@3 llvm
       - name: Build
         run: |
           CXX=$(brew --prefix llvm)/bin/clang++ meson setup build --buildtype=release -Ddbus=disabled \
@@ -86,7 +90,12 @@ jobs:
 
   windows:
     needs: source
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest, msystem: UCRT64, packages: mingw-w64-ucrt-x86_64, compiler: gcc }
+          - { arch: arm64, runner: windows-11-arm, msystem: CLANGARM64, packages: mingw-w64-clang-aarch64, compiler: clang }
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: msys2 {0}
@@ -98,22 +107,20 @@ jobs:
           submodules: true    # third_party: jaal, mayag
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
+          msystem: ${{ matrix.msystem }}
           install: >-
             p7zip
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-pkg-config
-            mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-glib2
-            mingw-w64-ucrt-x86_64-luajit
-            mingw-w64-ucrt-x86_64-python-cffi
-            mingw-w64-ucrt-x86_64-gettext
-            mingw-w64-ucrt-x86_64-openssl
-            mingw-w64-ucrt-x86_64-ntldd
+            ${{ matrix.packages }}-${{ matrix.compiler }}
+            ${{ matrix.packages }}-pkgconf
+            ${{ matrix.packages }}-meson
+            ${{ matrix.packages }}-cmake
+            ${{ matrix.packages }}-luajit
+            ${{ matrix.packages }}-python
+            ${{ matrix.packages }}-openssl
+            ${{ matrix.packages }}-ntldd
       - name: Build
         run: |
-          meson setup build --prefix=/ucrt64 --buildtype=release \
+          meson setup build --prefix="$MINGW_PREFIX" --buildtype=release \
             -Ddbus=disabled -Dwith-perl=false -Dgui=enabled
           ninja -C build
       - name: Inno Setup
@@ -124,22 +131,27 @@ jobs:
           export PATH="$PATH:/c/Program Files (x86)/Inno Setup 6"
           sh win32/package.sh build "$V"
           ls -la dist
-          test -f "dist/nexchat-$V-windows-x64-setup.exe"
-          test -f "dist/nexchat-$V-windows-x64-portable.zip"
+          test -f "dist/nexchat-$V-windows-${{ matrix.arch }}-setup.exe"
+          test -f "dist/nexchat-$V-windows-${{ matrix.arch }}-portable.zip"
       # the portable build has every DLL it needs, starts, runs scripts and
       # opens links
       - name: Smoke test
         run: sh win32/check-package.sh "$V"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: windows-${{ matrix.arch }}
           path: |
             dist/*.exe
             dist/*.zip
 
   flatpak:
     needs: source
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
       # /var/lib/flatpak on its own volume (filled from the image): on some
@@ -152,12 +164,13 @@ jobs:
           submodules: true
       - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
         with:
-          bundle: nexchat-${{ needs.source.outputs.version }}-linux-x86_64.flatpak
+          bundle: nexchat-${{ needs.source.outputs.version }}-linux-${{ matrix.arch }}.flatpak
           manifest-path: flatpak/io.github.nexchat.json
+          arch: ${{ matrix.arch }}
           upload-artifact: false
       - uses: actions/upload-artifact@v4
         with:
-          name: flatpak
+          name: flatpak-${{ matrix.arch }}
           path: '*.flatpak'
 
   # after source: a tag that disagrees with meson.build stops there
@@ -187,6 +200,19 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Every package is here
+        env:
+          V: ${{ needs.source.outputs.version }}
+        run: |
+          cd dist
+          ls -la
+          for f in macos-arm64.dmg \
+              windows-x64-setup.exe windows-x64-portable.zip \
+              windows-arm64-setup.exe windows-arm64-portable.zip \
+              linux-x86_64.flatpak linux-aarch64.flatpak; do
+            test -s "nexchat-$V-$f" || { echo "::error::no nexchat-$V-$f"; exit 1; }
+          done
+          test -s "nexchat-$V.tar.xz"
       - name: Checksums
         run: cd dist && sha256sum ./* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
@@ -204,7 +230,8 @@ jobs:
             | **macOS** (Apple Silicon) | `nexchat-${{ needs.source.outputs.version }}-macos-arm64.dmg`: open it, drag nexchat to Applications. First launch: right-click nexchat > Open (the app isn't notarized yet). |
             | **Windows** installer | `nexchat-${{ needs.source.outputs.version }}-windows-x64-setup.exe`: Start menu entry, uninstaller, irc:// links. |
             | **Windows** portable | `nexchat-${{ needs.source.outputs.version }}-windows-x64-portable.zip`: unzip anywhere, run `nexchat.bat`; settings stay in the folder. |
-            | **Linux** | `nexchat-${{ needs.source.outputs.version }}-linux-x86_64.flatpak`: `flatpak install --user nexchat-*.flatpak` |
+            | **Windows on Arm** | The same two, as `nexchat-${{ needs.source.outputs.version }}-windows-arm64-setup.exe` and `-portable.zip`. |
+            | **Linux** | `nexchat-${{ needs.source.outputs.version }}-linux-x86_64.flatpak`, or `-linux-aarch64.flatpak` on ARM: `flatpak install --user nexchat-*.flatpak` |
             | Source | `nexchat-${{ needs.source.outputs.version }}.tar.xz` |
 
             Or in one line (installs, or updates to, this release):

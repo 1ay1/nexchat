@@ -196,7 +196,7 @@ with `@`) is someone who runs the channel.
 
 | Command | What it does |
 |---|---|
-| `/nick <nickname>` | Changes your nick |
+| `/nick <nickname>` | Changes your nick. If your first choice was in use when you connected, nexchat takes it back once it is free, unless you pick another with `/nick` or a bouncer holds the nick |
 | `/away [<reason>]` | Marks you away. People who message you are told the reason |
 | `/back` | Marks you back |
 
@@ -213,7 +213,7 @@ with `@`) is someone who runs the channel.
 | `/setcursor [-\|+]<position>` | Moves the caret in the input box, to a position or by a number of places |
 | `/splay <soundfile>` | Plays a sound file |
 | `/gui [APPLY\|ATTACH\|DETACH\|SHOW\|HIDE\|FOCUS\|FLASH\|ICONIFY]` | Controls the window, mostly for scripts. `SHOW`, `HIDE`, `FOCUS` and `FLASH` act; the other words are accepted and do nothing |
-| `/gui [MSGBOX <text>\|MENU TOGGLE]` | `MSGBOX` shows a message. `MENU TOGGLE` does nothing at present |
+| `/gui [MSGBOX <text>\|MENU TOGGLE]` | `MSGBOX` shows a message. `MENU TOGGLE` hides the menu bar, or brings it back |
 | `/gui COLOR <n> [-NOOVERRIDE]` | Sets the colour of this tab's name |
 | `/menu [-eX] [-i<ICONFILE>] [-k<mod>,<key>] [-m] [-pX] [-r<X,group>] [-tX] {ADD\|DEL} <path> [command] [unselect command]` | Adds or removes a menu item. For scripts |
 | `/addbutton <name> <action>` | Adds a button to the row under the user list in the window. The row is not redrawn at once: the button shows the next time the window reloads its menus, for example after a change in Preferences. In a private chat tab, and in the terminal, it has no visible effect |

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::ircfmt — see ircfmt.hpp.
 
 #include "ircfmt.hpp"

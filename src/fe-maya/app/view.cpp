@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // view.cpp: the frame, and the link preview over it
 
 #include "ui.hpp"

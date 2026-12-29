@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: MIT
 // tui-gallery — every nexchat TUI widget, live, with made-up data.
 //
 // A hand-written loop over maya::Screen (the same shape the real frontend
-// will drive from GLib's main loop): poll the tty, route keys, present.
+// drives): poll the tty, route keys, present.
 //
 //   type + Enter   say something         Tab       complete a nick
 //   PgUp/PgDn      scroll the chat       Ctrl-G    go to (switcher)
@@ -106,7 +107,7 @@ struct Gallery {
                        "\00308 08\00309 09\00310 10\00311 11\00312 12\00313 13\00314 14\00315 15\003 "
                        "\00300,01 on black \003 \00301,00 on white \003 \00308,02 yellow on blue \003"},
             {"carol", "and \002bold\002, \035italic\035, \037underline\037 and \026reverse\026"},
-            {"ayush", "all of them, plus the \004ff8800hex\004 ones xtext ignores"},
+            {"ayush", "all of them, plus the \004ff8800hex\004 ones older clients ignore"},
             {"dave", "how does it wrap a really long line, one that goes on and on well past the edge of "
                      "the window so that it has to come back under the text column instead of the nick?"},
             {"erin", "日本語もちゃんと幅2で並ぶ 👍"},

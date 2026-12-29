@@ -10,15 +10,14 @@ pkgrel=1
 pkgdesc="IRC client: HexChat continued, drawn with mayag, with a terminal UI (git master)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/1ay1/nexchat"
-license=('GPL-2.0-or-later')
-depends=('glib2' 'openssl' 'pciutils' 'wayland' 'libxkbcommon')
-makedepends=('git' 'meson' 'ninja' 'cmake' 'python' 'perl' 'luajit' 'python-cffi'
+license=('MIT')
+depends=('openssl' 'wayland' 'libxkbcommon')
+makedepends=('git' 'meson' 'ninja' 'cmake' 'python' 'perl' 'luajit'
              'desktop-file-utils')
 optdepends=('vulkan-driver: drawing on the GPU'
             'enchant: spell checking'
             'perl: Perl scripts'
             'python: Python scripts'
-            'python-cffi: Python scripts'
             'luajit: Lua scripts')
 provides=("$_pkgname")
 conflicts=("$_pkgname")
@@ -53,7 +52,6 @@ build() {
 	# HexChat can be installed too: no hexchat-named plugin files from us
 	arch-meson "$_pkgname" build \
 		-Dinstall-hexchat-compat=false \
-		-Dtext-frontend=true \
 		-Dtui=enabled \
 		-Dgui=enabled \
 		-Dwith-lua=luajit \
@@ -70,4 +68,6 @@ check() {
 
 package() {
 	meson install -C build --destdir "$pkgdir"
+	install -Dm644 "$_pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+	install -Dm644 "$_pkgname/THIRD_PARTY_NOTICES.md" "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Builds nexchat's website.
 
     python3 site/build.py [--out _site] [--base /nexchat/]
@@ -85,7 +86,7 @@ FAQ = [
     ("Which platforms does nexchat run on?",
      "Linux, the BSDs, Windows and macOS. The terminal client runs on Linux, the BSDs and macOS."),
     ("Is nexchat free?",
-     "Yes. It is free and open source software under the GPL v2, like HexChat and X-Chat before it."),
+     "Yes. It is free and open source software under the MIT license."),
 ]
 
 esc = lambda s: html.escape(s, quote=True)
@@ -407,7 +408,7 @@ class Site:
     <a href="{r("docs/roadmap/")}">roadmap</a>
     <a href="{r("llms.txt")}">llms.txt</a>
   </nav>
-  <p>GPL v2 · X-Chat &copy; 1998&ndash;2010 Peter &#381;elezn&yacute; · HexChat &copy; 2009&ndash;2014 Berke Viktor · nexchat v{esc(self.version)}</p>
+  <p>MIT license · nexchat v{esc(self.version)}</p>
 </footer>
 <div class="cmdk" role="dialog" aria-modal="true" aria-label="Search">
   <div class="cmdk-box" tabindex="-1">
@@ -500,7 +501,7 @@ class Site:
              "downloadUrl": REPO + "/releases/latest", "installUrl": SITE + "docs/install/", "softwareHelp": SITE + "docs/",
              "url": SITE, "image": SITE + "img/og.png",
              "screenshot": [SITE + "img/nexchat-light.webp", SITE + "img/nexchat-dark.webp", SITE + "img/tui-dark.webp"],
-             "license": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html", "isAccessibleForFree": True,
+             "license": "https://opensource.org/license/mit", "isAccessibleForFree": True,
              "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
              "author": {"@id": SITE + "#org"}, "publisher": {"@id": SITE + "#org"},
              "codeRepository": REPO, "programmingLanguage": ["C", "C++"],

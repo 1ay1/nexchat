@@ -205,7 +205,7 @@ Under **Preferences** are editors for lists that are yours to change:
 | Dialog Buttons | A list of buttons for private chat tabs. The window does not draw these buttons at present |
 | Keyboard Shortcuts | The keys in `keybindings.conf`. See [keys](keys.md) |
 | Text Events | The wording of the lines nexchat prints |
-| URL Handlers | Programs for opening links |
+| URL Handlers | Programs for opening links, shown in a link's right-click menu. `%s` in the command is the link, for example `firefox --private-window %s`. No shell reads the command, so `\|`, `&` and `$` do nothing in it |
 | User Commands | Your own slash commands. See [commands](commands.md) |
 | User List Buttons | The buttons under the user list |
 | User List Popup | The right-click menu of a nick |

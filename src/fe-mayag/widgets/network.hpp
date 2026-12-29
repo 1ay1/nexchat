@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // network.hpp: the Network List and Edit Network, laid out as HexChat's: the
 // buttons in a column beside the list. Their state and node names are
@@ -6,7 +7,7 @@
 #include "pickers.hpp"
 #include "windows.hpp"
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 [[nodiscard]] inline Node networks_window(const Ui& window, const NetworkListState& s) {
     const Ui u = window.in_cards(window.c.size.x - 28, 96);
@@ -39,7 +40,7 @@ namespace ircpp::ui {
     const auto btn = [&](std::string_view l, std::size_t i, bool on = true) { return button(u, "nl-btn", l, {.sensitive = on, .min_width = 84}, i); };
     // side by side in a wide window, else one under the other
     const float indent = u.L.modern() ? 0.0f : form_indent;
-    std::vector<Node> marks = nodes(check(u, "nl-skip", s.skip, "Skip network list on startup"), check(u, "nl-fav", s.favourites_only, "Show favorites only"));
+    std::vector<Node> marks = nodes(check(u, "nl-skip", s.skip, "Don't show this at startup"), check(u, "nl-fav", s.favourites_only, "Show favorites only"));
     const bool abreast = u.width_of(marks[0]) + 14 + u.width_of(marks[1]) <= u.card_w - indent;
     Node checks = abreast ? (h_list(std::move(marks), 14) | align(Align::center) | pad(0, 0, 0, indent) | fill_width()).build()
                           : (v_list(std::move(marks), 5) | align(Align::start) | pad(0, 0, 0, indent) | fill_width()).build();
@@ -106,7 +107,7 @@ namespace ircpp::ui {
                        | gap(8) | align(Align::stretch) | height(130) | fill_width(),
                    node(card_title(u, "Connection")),
                    node(form_box(u, nodes(flip("Connect when nexchat starts", {}, s.autoconnect, 1), flip("Use SSL for all the servers", {}, s.ssl, 3),
-                                      flip("Accept invalid SSL certificates", "Unsafe: someone in between could read everything", s.invalid_certs, 4),
+                                      flip("Accept a bad certificate (unsafe)", "Unsafe: someone in between could read everything", s.invalid_certs, 4),
                                       flip("Connect to the selected server only", {}, s.selected_only, 0),
                                       flip("Bypass the proxy", {}, s.bypass_proxy, 2),
                                       form_row(u, "Character set", {}, combo(u, "ne-charset", s.charset, true, 260), true)))) | fill_width(),
@@ -120,4 +121,4 @@ namespace ircpp::ui {
             | align(Align::stretch) | fill_both() | bg(u.L.ui.bg)).build();
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

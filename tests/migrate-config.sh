@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # First run with only a HexChat config dir: it must be copied (not moved) to
 # the nexchat dir, and a second run must not touch either.
 # usage: tests/migrate-config.sh path/to/nexchat-text

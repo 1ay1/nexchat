@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::ircfmt — IRC formatting codes to styled text.
 //
-// What the core hands a frontend (fe_print_text) is text with mIRC control
-// codes in it, exactly as xtext.c parses them:
+// What the core hands a UI is text with mIRC's control codes in it:
 //
 //   \002 bold   \035 italic   \037 underline   \036 strikethrough
 //   \026 reverse   \017 reset   \010 hidden (event-format text: skipped)

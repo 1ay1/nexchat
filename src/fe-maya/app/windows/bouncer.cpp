@@ -1,5 +1,6 @@
-// nexchat TUI — Server > Bouncer... : the GUI's bouncer window
-// (HexChat's bncwin.c) and its Stay online setup (HexChat's bncsetup.c), the same
+// SPDX-License-Identifier: MIT
+// nexchat TUI — Server > Bouncer... : the GUI's bouncer window and its
+// Stay online setup, both nexchat's own: the same
 // texts, buttons, rules and core calls, in a terminal.
 //
 //   ╭─ Bouncer ───────────────────────────────────────────────── ✕ ─╮
@@ -23,7 +24,6 @@
 #include <string>
 #include <vector>
 
-#include <glib.h>
 
 #include <maya/dsl.hpp>
 
@@ -39,7 +39,7 @@ namespace {
 
 std::string take(char* s) {
     std::string r = s ? s : "";
-    g_free(s);
+    nx_core_gfree(s);
     return r;
 }
 
@@ -134,7 +134,7 @@ public:
         tab_ = T_NETWORKS;
         note_ = {};
         sure_.clear();
-        // bncwin_open: opened from a network that isn't on it: it goes on now
+        // opened from a network that isn't on it: it goes on now
         if (from_ >= 0 && nx_bnc_state() == NX_MYBNC_SET_UP) {
             nx_bnc_row* rows; const int n = nx_bnc_rows(from_, &rows);
             for (int i = 0; i < n; ++i) if (rows[i].net == from_ && !rows[i].mine) switch_on(from_, rows[i].name);
@@ -525,7 +525,7 @@ public:
         bb.controls.push_back({Sheet::Kind::Button, "Add", act(K_ADD_ADD)});
     }
 
-    // ── Stay online setup (bncsetup.c), the same window's pages ─────────
+    // ── Stay online setup, the same window's pages ───────────────────────
     void open_setup() {
         page_ = P_SETUP;
         step_ = S_CHOOSE;
@@ -534,7 +534,7 @@ public:
         probe_kind_.clear(); probe_text_.clear(); probed_for_.clear(); probed_addr_.clear();
         cert_bad_ = trust_ = false;
         nets_ticked_.clear();
-        // bncsetup_open: already on a bouncer elsewhere: straight to its page
+        // already on a bouncer elsewhere: straight to its page
         nx_net nn{};
         if (from_ >= 0) nx_core_net_get(from_, &nn);
         sheet_.set_field(F_S_ADDR, ""); sheet_.set_field(F_S_USER, ""); sheet_.set_field(F_S_PASS, "");
@@ -716,7 +716,7 @@ public:
         if (*next) bb.controls.push_back({Sheet::Kind::Button, next, act(K_S_NEXT), false, next_ok});
     }
 
-    // bncsetup.c bouncer_check_now: as you type, after a pause
+    // as you type, after a pause
     void check_bouncer_soon() {
         const std::string addr = sheet_.field_text(F_S_ADDR);
         // the certificate vouched for was the old address's
@@ -745,7 +745,7 @@ public:
         }
     }
 
-    // bncsetup.c bouncer_checked: what to say
+    // what to say
     void probe_done(const nx_probe* r) {
         probe_checking_ = false;
         cert_bad_ = r->cert_untrusted;
@@ -801,7 +801,7 @@ public:
         }, new Ctx{this, gen});
     }
 
-    // ── switching networks on and off (bncwin.c switched) ──────────────
+    // ── switching networks on and off ──────────────────────────────────
     void switch_on(int net, const std::string& name) {
         busy_ = true;
         say("", "Moving " + name + " to your bouncer...");
@@ -928,7 +928,7 @@ public:
         case K_ED_AWAY: ed_away_ = !ed_away_; return;
         case K_ED_ENABLED: ed_enabled_ = !ed_enabled_; return;
         case K_ED_CERT: {
-            char* fp = nx_bnc_certfp(edit_net_, TRUE, &err);
+            char* fp = nx_bnc_certfp(edit_net_, 1, &err);
             if (!fp) { say("no", take(err)); return; }
             ed_cert_ = std::string("Its fingerprint, to add to your account (NickServ CERT ADD): ") + take(fp);
             ident_.has_cert = 1;
@@ -952,7 +952,7 @@ public:
             if (nx_bnc_state() != NX_MYBNC_SET_UP && !nx_bnc_setup(&err)) { mine_status_ = take(err); return; }
             setup_mine_ = true;
             mine_ticked_.clear();
-            // bncsetup.c networks_fill_mine: not on it, not a bouncer's own entry
+            // not on it, not a bouncer's own entry
             const int n = nx_core_net_count();
             for (int i = 0; i < n; ++i) {
                 nx_net nn; nx_core_net_get(i, &nn);
@@ -998,7 +998,7 @@ public:
         case K_S_NEXT:
             if (step_ == S_BOUNCER) { setup_mine_ = false; step_ = S_NETWORKS; return; }
             if (step_ == S_NETWORKS && setup_mine_) {
-                // bncsetup.c finish_mine: the ticked ones, one after another
+                // the ticked ones, one after another
                 std::vector<int> nets;
                 for (auto& [n, on] : mine_ticked_) if (on) nets.push_back(n);
                 if (nets.empty()) { mine_status_ = "✗ Tick at least one network."; return; }
@@ -1045,7 +1045,7 @@ public:
     }
 
     void prefill_bouncer(int net) {
-        // bncsetup.c fill_from: its address and login
+        // its address and login
         nx_net nn; nx_core_net_get(net, &nn);
         std::string s = nn.servers ? nn.servers : "";
         s = s.substr(0, s.find('\n'));

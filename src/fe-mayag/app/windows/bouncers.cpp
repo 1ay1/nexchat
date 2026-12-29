@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // bouncers.cpp: the Bouncers window (Server > Bouncer...)
 //
 // Laid out as the Network List is: the bouncers, each with its networks under

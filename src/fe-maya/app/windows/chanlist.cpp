@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nexchat TUI — the Channel List window (see windows.hpp): /LIST in a
 // table you filter by typing, sort by clicking a column, and join from
 // with Enter or a double-click.

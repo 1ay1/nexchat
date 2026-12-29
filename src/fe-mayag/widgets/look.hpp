@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/look.hpp — the window chrome around the chat
+// look.hpp — the window chrome around the chat
 //
 // Two halves:
 //
@@ -20,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 using namespace mayag;
 using namespace mayag::dsl;
@@ -70,9 +71,13 @@ struct Prefs {
     bool  input_flush = true;  ///< the modern input: a flush bar (else a framed box with room around it)
     int   glow        = 0;     ///< 0 as the theme, 1 off, 2 soft, 3 bright
     int   glass       = 0;     ///< 0 as the theme, 1 solid, 2 a little see-through, 3 a lot
+    friend bool operator==(const Prefs&, const Prefs&) = default;
 };
 
 struct Look {
+    /// Which look this is, for Ui::memo: a new number when anything in it
+    /// changed. 0: nobody says, and nothing drawn with it is kept.
+    std::uint64_t rev = 0;
     Chrome  ui;
     Palette pal;
     Prefs   prefs{};
@@ -104,7 +109,7 @@ struct Look {
         const auto& own = dark ? s.pal_dark : s.pal_light;
         // a theme that is dark in both modes (Synthwave, Phosphor) draws as dark
         const bool looks_dark = luma(k.base) < 0.45f;
-        Look L{k, own ? *own : looks_dark ? Palette::dark() : Palette::light(), {}, looks_dark, &s};
+        Look L{0, k, own ? *own : looks_dark ? Palette::dark() : Palette::light(), {}, looks_dark, &s};
         L.fx = dark ? s.fx_dark : s.fx_light;
         if (glow == 1) L.fx.glow = 0.0f;
         else if (glow == 2) L.fx.glow = 0.5f;
@@ -123,6 +128,7 @@ struct Look {
         }
         return L;
     }
+    friend bool operator==(const Look&, const Look&) = default;
     [[nodiscard]] static Look light() { return of({}, false); }
     [[nodiscard]] static Look dark_mode() { return of({}, true); }
 
@@ -137,7 +143,7 @@ struct Look {
     /// (radius 2 or less) caps every corner at its own radius, pills too.
     [[nodiscard]] float r(float v) const { return skin->radius <= 2.0f ? std::min(v, skin->radius) : v; }
     /// shade(bg, k): the engines' derived greys
-    [[nodiscard]] Rgb shade(float k) const { return ircpp::ui::shade(ui.bg, k); }
+    [[nodiscard]] Rgb shade(float k) const { return nx::kit::ui::shade(ui.bg, k); }
     /// a classic scrollbar's width (0 with overlay scrollbars)
     [[nodiscard]] float scrollbar_w() const { return overlay_scrollbars ? 0.0f : skin->scrollbar_w; }
 
@@ -225,4 +231,4 @@ struct Look {
     }
 };
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

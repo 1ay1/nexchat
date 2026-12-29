@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The TUI's Window menu tools against fake_ircd --demo, keys and mouse, the
 same windows as the GUI's (HexChat's urlgrab.c, mentions.c, plugingui.c,
 banlist.c):
@@ -41,6 +42,11 @@ def main():
     os.makedirs(cfg)
     open(os.path.join(cfg, "hexchat.conf"), "w").write(
         "net_throttle = 0\nirc_nick1 = tester\ngui_slist_skip = 1\nurl_grabber = 1\n")
+    # a program for links: it writes down what it was given
+    opener, opened = os.path.join(tmp, "open er"), os.path.join(tmp, "opened")
+    open(opener, "w").write(f'#!/bin/sh\nprintf "%s\\n" "$#" "$@" > "{opened}.part"\nmv "{opened}.part" "{opened}"\n')
+    os.chmod(opener, 0o755)
+    open(os.path.join(cfg, "urlhandlers.conf"), "w").write(f'NAME Write It Down\nCMD "{opener}" --link %s\n\n')
     os.environ.pop("NO_COLOR", None)
     t = smoke.Tui([binary, "-n", "-d", cfg, f"irc://127.0.0.1:-{port}/#demo"], {"TERM": "xterm-256color"})
     fails = []
@@ -68,7 +74,7 @@ def main():
     def server_got(s, secs=3):
         end = time.time() + secs
         while time.time() < end:
-            if s in open(log).read():
+            if s.lower() in open(log).read().lower():
                 return True
             t.pump(0.2)
         return False
@@ -81,6 +87,21 @@ def main():
         if p:
             t.click(p[0] + 1, p[1])
             t.pump(0.3)
+
+        # ── a link's menu: the programs of urlhandlers.conf ────────────
+        p = t.find("https://hexchat.github.io")
+        if p:
+            t.click(p[0] + 3, p[1], button=2)
+        q = t.wait_for("Write It Down", 2) and t.find("Write It Down")
+        check(q, "a link's menu has the program from urlhandlers.conf")
+        if q:
+            t.click(q[0] + 1, q[1])
+            for _ in range(20):
+                if os.path.exists(opened):
+                    break
+                t.pump(0.2)
+        got = open(opened).read().splitlines() if os.path.exists(opened) else []
+        check(got == ["2", "--link", "https://hexchat.github.io"], f"which gets the link as one argument: {got}")
 
         # ── URL Grabber ────────────────────────────────────────────────
         menu("URL Grabber")
@@ -191,7 +212,7 @@ def main():
             t.click(p[0] + 1, p[1])
             t.pump(0.3)
         menu("Ban List")
-        check(t.wait_for("You can only open the Ban List", 2), "outside a channel: says so")
+        check(t.wait_for("Bans belong to a channel", 2), "outside a channel: says so")
         t.send(b"\r", 0.4)
     finally:
         screen = t.text()

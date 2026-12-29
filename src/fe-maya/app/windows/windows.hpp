@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // The TUI's windows over the core: each owns a widgets/Panel and knows the
 // bridge (bridge.h), so ui.cpp only opens them and routes events.
@@ -16,7 +17,7 @@
 
 namespace nx::tui {
 
-/// Network List (servlistgui.c): the networks on the left, the selected
+/// Network List: the networks on the left, the selected
 /// one's settings on the right, the global nicks at the top of the list.
 class NetworkList {
 public:
@@ -55,7 +56,7 @@ private:
     int   cur_ = -1;        // the network in the form (-1: the global user page)
 };
 
-/// Preferences (setup.c): its pages a terminal has a use for, live-applied.
+/// Preferences: the window's pages a terminal has a use for, live-applied.
 class Preferences {
 public:
     void open();
@@ -117,7 +118,7 @@ private:
     int min_users_ = 0;
 };
 
-/// Ignore List (ignoregui.c) and Friends List (notifygui.c): a table of
+/// Ignore List and Friends List: a table of
 /// entries with Add / Remove, and for ignores a toggle per type.
 class PeopleList {
 public:
@@ -145,7 +146,7 @@ private:
     bool  editing_ = false;            // our own change is going through the core
 };
 
-/// File Transfers (dccgui.c): every transfer with progress, speed and ETA;
+/// File Transfers: every transfer with progress, speed and ETA;
 /// Accept, Resume, Abort, Clear.
 class Transfers {
 public:
@@ -171,8 +172,7 @@ private:
     mutable int top_ = 0;
 };
 
-/// Server > Bouncer... (HexChat's bncwin.c) and its Stay online setup
-/// (bncsetup.c): bouncer.cpp.
+/// Server > Bouncer... and its Stay online setup: bouncer.cpp.
 class BouncerWin;
 class Bouncer {
 public:
@@ -195,9 +195,8 @@ private:
     std::unique_ptr<BouncerWin> w_;
 };
 
-/// The Window menu's tables (tools.cpp): URL Grabber (urlgrab.c),
-/// Mentions (mentions.c), Plugins and Scripts (plugingui.c), Ban List
-/// (banlist.c). One is open at a time, like every panel.
+/// The Window menu's tables (tools.cpp): URL Grabber,
+/// Mentions, Plugins and Scripts, Ban List. One is open at a time, like every panel.
 class Tools {
 public:
     enum class Kind { Urls, Mentions, Plugins, Bans };

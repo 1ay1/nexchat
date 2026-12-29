@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Build a self-contained nexchat.app from a meson build directory.
 
     osx/make-app.py BUILDDIR [--out DIR] [--sign IDENTITY]
 
-Copies the nexchat binary, the bundled plugins and translations into
-nexchat.app, then every non-system library they load (recursively) into
-Contents/Frameworks, rewriting the install names to @rpath / @loader_path
-so the bundle runs on a Mac without Homebrew. The program finds its
-plugins and translations through nx_fe_setup() in src/fe-mayag/platform/desktop.c.
+Copies the nexchat binary and the bundled plugins into nexchat.app, then
+every non-system library they load (recursively) into Contents/Frameworks,
+rewriting the install names to @rpath / @loader_path so the bundle runs on
+a Mac without Homebrew. The program finds its plugins with library_dir()
+in src/plugin/host.cpp, and OpenSSL's things with src/next/bundle-mac.cpp.
 Signed ad hoc unless --sign is given
 (Apple Silicon refuses unsigned code).
 """
 import argparse
+import json
 import os
 import plistlib
-import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -44,14 +46,10 @@ def run(*cmd, check=True):
     return r.stdout
 
 
-def meson_value(name):
-    """a value from the build's config.h (VERSION, HEXCHATLIBDIR, ...)"""
-    with open(os.path.join(build, "config.h")) as f:
-        for line in f:
-            m = re.match(r'#define\s+%s\s+"(.*)"' % name, line)
-            if m:
-                return m.group(1)
-    return None
+def introspect(what):
+    """what Meson knows of the build (ninja says which Meson, it needn't be in PATH)"""
+    meson = shlex.split(os.environ.get("MESONINTROSPECT", "meson introspect"))
+    return json.loads(run(*meson, what, build))
 
 
 def deps(path):
@@ -118,6 +116,20 @@ def fix(path, to_fw):
 copied = set()
 
 
+def bundle_license(lib):
+    """the license text of a library's package: Homebrew keeps it at the top
+    of the package, <name>/<version>/LICENSE*"""
+    top = os.path.dirname(os.path.dirname(lib))
+    texts = [f for f in os.listdir(top) if f.upper().startswith(("LICENSE", "COPYING"))]
+    if not texts:
+        print(f"warning: no license text beside {lib}", file=sys.stderr)
+        return
+    dst = os.path.join(res, "licenses", os.path.basename(os.path.dirname(top)))
+    os.makedirs(dst, exist_ok=True)
+    for f in texts:
+        shutil.copy2(os.path.join(top, f), dst)
+
+
 def bundle_libs(path, src=None):
     """copy every library path needs (recursively) into Frameworks; src is
     where path came from, to resolve its @rpath entries against"""
@@ -131,6 +143,7 @@ def bundle_libs(path, src=None):
         copied.add(name)
         dst = os.path.join(fw, name)
         shutil.copy2(real, dst)
+        bundle_license(real)
         bundle_libs(dst, real)
         fix(dst, ".")
 
@@ -141,7 +154,7 @@ for d in (macos, fw, res):
 
 # the program, and what it links
 exe = os.path.join(macos, "nexchat")
-exe_src = os.path.join(build, "src", "nexchat", "nexchat")
+exe_src = next(t["filename"][0] for t in introspect("--targets") if t["name"] == "nexchat" and t["type"] == "executable")
 shutil.copy2(exe_src, exe)
 bundle_libs(exe, exe_src)
 fix(exe, "../Frameworks")
@@ -160,7 +173,7 @@ for top, _, files in os.walk(os.path.join(build, "plugins")):
             fix(dst, "../../../../Frameworks")
 
 # OpenSSL's provider modules: FiSH needs "legacy" for Blowfish, loaded
-# from OPENSSL_MODULES (nx_fe_setup points it here)
+# from OPENSSL_MODULES (src/next/bundle-mac.cpp points it here)
 ossl = [d for d in copied if d.startswith("libcrypto")]
 if ossl:
     crypto = os.path.realpath(os.path.join(fw, ossl[0]))
@@ -178,19 +191,14 @@ if ossl:
                 bundle_libs(os.path.join(mdst, f), os.path.join(src_mods, f))
                 fix(os.path.join(mdst, f), "../../../Frameworks")
 
-# translations: Resources/share/locale/LANG/LC_MESSAGES/nexchat.mo
-for top, _, files in os.walk(os.path.join(build, "po")):
-    for f in files:
-        if f.endswith(".mo"):
-            rel = os.path.relpath(os.path.join(top, f), os.path.join(build, "po"))
-            dst = os.path.join(res, "share", "locale", rel)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(os.path.join(top, f), dst)
+# whose code is in here
+for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+    shutil.copy2(os.path.join(os.path.dirname(HERE), name), res)
 
 # icons
 shutil.copy2(os.path.join(HERE, "nexchat.icns"), os.path.join(res, "nexchat.icns"))
 
-version = meson_value("PACKAGE_VERSION") or "0"
+version = introspect("--projectinfo")["version"]
 with open(os.path.join(contents, "Info.plist"), "wb") as f:
     plistlib.dump({
         "CFBundleDevelopmentRegion": "en",

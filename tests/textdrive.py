@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Drive nexchat-text without fixed sleeps.
 
     textdrive.py OUT [--offline] [--settle S] [--timeout T] -- nexchat-text args... <<steps

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // palette.cpp: go to, every command, themes, picking a message to answer
 
 #include "ui.hpp"

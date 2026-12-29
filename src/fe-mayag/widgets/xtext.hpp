@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: MIT
 #pragma once
-// ircpp/xtext.hpp — the chat box
+// xtext.hpp — the chat box
 //
 // What it draws, in the text font (gui_text_font) on COL_BG:
 //
@@ -25,16 +26,17 @@
 #include "chat_text.hpp"
 #include "controls.hpp"
 #include "local_time.hpp"
-#include <ircpp/irc/format.hpp>
+#include <kit/irc/format.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <ctime>
 #include <string>
 #include <vector>
 
-namespace ircpp::ui {
+namespace nx::kit::ui {
 
 struct ChatLine {
     /// text: a line of its own with no left side (server text, a script's)
@@ -53,8 +55,12 @@ struct ChatLine {
     [[nodiscard]] std::string_view said() const { return std::string_view{text}.substr(0, react_at); }
 
     /// its size, as last measured: thousands of lines are asked every frame
-    struct Measured { float size = 0, width = -1, stamp = 0, left = 0; bool indent = true; int rows = 1; };
+    struct Measured { float size = 0, width = -1, stamp = 0, left = 0; bool indent = true; int rows = 1; int bytes = -1; bool ascii = true, bytes_indent = true; };
     mutable Measured is{};
+    /// as it was last drawn: which line it is among all there have been, and
+    /// what in it can be clicked (LinkSink)
+    mutable std::uint64_t serial = 0;
+    mutable std::vector<std::string> links{};
 };
 
 /// The nick a line's left side is about: "alice", "@alice", "<alice>" and
@@ -98,8 +104,32 @@ struct ChatPos {
     friend constexpr bool operator==(ChatPos, ChatPos) = default;
 };
 
+/// A link on the screen: the node it is, the line it's in, and what it goes to.
+struct ChatLink { std::uint64_t node = 0; int line = -1; std::string what; };
+
+namespace detail {
+
+/// What a line shows of its left side, and the air above it.
+struct RowShape { bool name = true, stamp = true; float gap = 0; };
+
+/// The lines' shapes and heights, and what they were worked out for.
+struct Laid {
+    std::uint64_t rev = 0, look = 0;
+    std::size_t count = 0;
+    float cell = 0, width = 0, full = 0, stamp_w = 0;
+    int marker = -1;
+    bool plain = false;
+    std::vector<RowShape> shapes;
+    std::vector<float> heights;
+};
+
+}  // namespace detail
+
 struct ChatState {
     std::vector<ChatLine> lines;
+    /// a new number whenever `lines` changed. 0: nobody says, and nothing is
+    /// kept from one frame to the next
+    std::uint64_t rev = 0;
     int marker_after = -1;    ///< the marker line goes under this line
     int hover_line = -1;      ///< the line under the pointer
     int new_lines = 0;        ///< lines that came in while scrolled up
@@ -107,6 +137,7 @@ struct ChatState {
     /// who's here, lowercase and sorted: a word in the chat that is one of
     /// them is that person (pointed at, it's underlined; clicked, it's theirs)
     std::vector<std::string> nicks{};
+    std::uint64_t nicks_rev = 0;  ///< the same for them
     /// offset.y huge: stuck to the bottom. xtext() moves it when the lines
     /// above the view change height, so what's being read stays where it is
     mutable ScrollState scroll{};
@@ -131,9 +162,16 @@ struct ChatState {
     /// where each line starts, in content px: written by xtext() as it
     /// lays the lines out, so a press can be mapped to a line
     mutable std::vector<float> tops{};
-    /// the links on screen, in the order xtext() drew them: (line, url).
-    /// Link k is the node id_of(id + "-url", k).
-    mutable std::vector<std::pair<int, std::string>> urls{};
+    /// the links on screen
+    mutable std::vector<ChatLink> urls{};
+    [[nodiscard]] const ChatLink* link_at(std::uint64_t node) const noexcept {
+        const auto it = std::ranges::find(urls, node, &ChatLink::node);
+        return it == urls.end() ? nullptr : &*it;
+    }
+    mutable detail::Laid laid{};
+    /// how many lines there were before the first one: a line keeps its number
+    /// when some above it go or come
+    mutable std::int64_t before = 0;
     bool loading_older = false;   ///< asked the server for older messages
     /// where the box is in the window, and where its last line ends (content px)
     mutable Tracked place{.glue = true};
@@ -169,7 +207,7 @@ struct ChatState {
     }
     /// the line at content y (from tops)
     [[nodiscard]] int line_at(float y) const noexcept {
-        if (tops.empty()) return -1;
+        if (tops.empty() || lines.empty()) return -1;
         const auto it = std::upper_bound(tops.begin(), tops.end(), y);
         const int i = static_cast<int>(it - tops.begin()) - 1;
         return std::clamp(i, 0, static_cast<int>(lines.size()) - 1);
@@ -309,17 +347,17 @@ namespace detail {
 
 }  // namespace detail
 
-/// Where the links of the lines on screen go: link k is the node id_of(id, k),
-/// and `out` says whose line and which address it is. A link that wraps is
-/// several nodes; they light up together.
+/// Where the links of a line go: the k'th is the node id_of(id, first + k), and
+/// `out` says what it is. A link that wraps is several nodes; they light up
+/// together.
 ///
 /// Not only addresses: a word that is someone's name is "\001name", a
 /// channel's "\002#name" (link_nick, link_channel). Those are underlined
 /// under the pointer and keep their colour.
 struct LinkSink {
     std::string_view id;
-    int line = -1;
-    std::vector<std::pair<int, std::string>>* out = nullptr;
+    std::size_t first = 0;
+    std::vector<std::string>* out = nullptr;
     std::string_view hot{};         ///< the address under the pointer, when it's in this line
     std::string_view whole{};       ///< all of the paragraph is this one (the name beside a message)
     const std::vector<std::string>* nicks = nullptr;    ///< words that are one of these (lowercase, sorted) are names
@@ -426,8 +464,8 @@ struct ParagraphOpts {
         Node node_ = Node(node(detail::chat_text(u, std::move(piece), ink, back, r, in_link && links[link].url == o.links.hot)) | rigid);
         if (in_link && o.links.out != nullptr) {
             const std::size_t k = o.links.out->size();
-            o.links.out->emplace_back(o.links.line, links[link].url);
-            node_.style().id = node_id(o.links.id, k);
+            o.links.out->push_back(links[link].url);
+            node_.style().id = node_id(o.links.id, o.links.first + k);
             node_.style().cursor = CursorShape::pointer;
         }
         row.push_back(std::move(node_));
@@ -459,9 +497,6 @@ inline constexpr int nick_cells = 18;       // a longer name is cut: it would ta
 }
 
 namespace detail {
-
-/// What a line shows of its left side, and the air above it.
-struct RowShape { bool name = true, stamp = true; float gap = 0; };
 
 /// The shape of every line. Grouped (text_group), someone who keeps talking
 /// is named once, a time is given once, and there's a little air where the
@@ -508,8 +543,11 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
     u.c.track(s.place, node_id(id));
     const ChatFontFrame measuring{u};
     const float space = u.cell();
-    float stamp_w = 0;
-    const float full = chat_indent(u, s.lines, stamp_w);
+    const std::size_t count = s.lines.size();
+    detail::Laid& laid = s.laid;
+    const bool same_lines = s.rev != 0 && L.rev != 0 && laid.rev == s.rev && laid.look == L.rev && laid.count == count && laid.cell == space && laid.plain == s.plain;
+    if (!same_lines) laid.full = chat_indent(u, s.lines, laid.stamp_w);
+    const float full = laid.full, stamp_w = laid.stamp_w;
     const float indent = L.prefs.indent ? full : xtext_margin + stamp_w;
     const float lh = u.chat_line();
     const float area_w = (area_width > 0 ? area_width : u.c.size.x * 0.6f) - L.scrollbar_w();
@@ -526,15 +564,34 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
         return L.prefs.indent || sp.left.empty() ? std::string{sp.right} : std::string{sp.left} + "\x0f " + std::string{sp.right};
     };
 
-    // Every line's height is known before anything is built (the font is
-    // monospace), so only the lines near the viewport become nodes; spacers
-    // stand in for the rest. 2000 lines of scrollback cost what 60 do.
-    const std::size_t count = s.lines.size();
+    // Every line's height is known before anything is built, so only the lines
+    // near the viewport become nodes. One that isn't near is guessed at from
+    // its length (the font is monospace), and wrapped when it's come to:
+    // pulling the window's edge wraps a screenful, not the whole scrollback.
+    const auto lay = [&](const ChatLine& l) {
+        l.is.width = right_w;
+        l.is.indent = L.prefs.indent;
+        l.is.rows = text_rows(strip_irc(body_of(l)), right_w).rows();
+    };
+    const auto known = [&](const ChatLine& l) { return l.day || (l.is.width == right_w && l.is.indent == L.prefs.indent); };
+    const auto guess = [&](const ChatLine& l) {
+        // (how long it is doesn't change with the width: it's looked at once)
+        if (l.is.bytes < 0 || l.is.bytes_indent != L.prefs.indent) {
+            const std::string text = strip_irc(body_of(l));
+            l.is.bytes = static_cast<int>(text.size());
+            l.is.ascii = std::ranges::all_of(text, [](char c) { return static_cast<unsigned char>(c) < 0x80; });
+            l.is.bytes_indent = L.prefs.indent;
+        }
+        const float wide = static_cast<float>(l.is.bytes) * space;
+        l.is.rows = std::max(1, static_cast<int>(std::ceil(wide / right_w)));
+        // it fits, and every byte is a cell: that's no guess
+        if (wide <= right_w && l.is.ascii) { l.is.width = right_w; l.is.indent = L.prefs.indent; }
+    };
     // the line at the top of the view now, and how far into it
-    const bool stuck = s.scroll.offset.y >= s.scroll.max_offset.y - 0.5f;
+    const bool stuck = s.scroll.offset.y >= s.scroll.max_offset.y - 0.5f && s.scroll.max_offset.y > 0;
     int reading = -1;
     float into = 0;
-    if (!stuck && !s.tops.empty()) {
+    if (s.scroll.offset.y < s.scroll.max_offset.y - 0.5f && !s.tops.empty()) {
         const auto it = std::upper_bound(s.tops.begin(), s.tops.end(), s.scroll.offset.y);
         if (it != s.tops.begin()) {
             reading = static_cast<int>(it - s.tops.begin()) - 1;
@@ -543,56 +600,79 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
             if (reading < 0) reading = 0, into = 0;
         }
     }
-    s.shifted = 0;
+    s.before -= std::exchange(s.shifted, 0);
     // the marker line says where the new starts, so with nothing new there's none
     const int marker = L.prefs.show_marker && s.marker_after >= 0 && s.marker_after + 1 < static_cast<int>(count) ? s.marker_after : -1;
     const float marker_h = std::round(L.ui_size * 1.25f);
-    const std::vector<detail::RowShape> shapes = detail::row_shapes(L, s, marker);
-    std::vector<float> heights(count, lh);
-    s.tops.assign(count, 0.0f);
-    s.body_dy.assign(count, 0.0f);
-    float total = xtext_top;
-    for (std::size_t i = 0; i < count; ++i) {
-        s.tops[i] = total;
+    const std::vector<detail::RowShape>& shapes = laid.shapes;
+    std::vector<float>& heights = laid.heights;
+    const auto height_of = [&](std::size_t i) {
         const ChatLine& l = s.lines[i];
-        s.body_dy[i] = shapes[i].gap;
-        if (!l.day && (l.is.width != right_w || l.is.indent != L.prefs.indent)) {
-            l.is.width = right_w;
-            l.is.indent = L.prefs.indent;
-            l.is.rows = text_rows(strip_irc(body_of(l)), right_w).rows();
+        return (l.day ? lh + (L.prefs.compact ? 4.0f : 12.0f) : shapes[i].gap + lh * static_cast<float>(l.is.rows)) + (static_cast<int>(i) == marker ? marker_h : 0.0f);
+    };
+    float total = s.bottom + xtext_top;
+    const auto add_up = [&] {
+        total = xtext_top;
+        for (std::size_t i = 0; i < count; ++i) { s.tops[i] = total; total += heights[i]; }
+        s.bottom = total;
+        total += xtext_top;
+    };
+    if (!same_lines || laid.width != right_w || laid.marker != marker) {
+        laid.shapes = detail::row_shapes(L, s, marker);
+        heights.resize(count);
+        s.tops.resize(count);
+        s.body_dy.resize(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!known(s.lines[i])) guess(s.lines[i]);
+            s.body_dy[i] = shapes[i].gap;
+            heights[i] = height_of(i);
         }
-        heights[i] = l.day ? lh + (L.prefs.compact ? 4.0f : 12.0f) : shapes[i].gap + lh * static_cast<float>(l.is.rows);
-        if (static_cast<int>(i) == marker) heights[i] += marker_h;
-        total += heights[i];
+        laid.rev = s.rev, laid.look = L.rev, laid.count = count, laid.cell = space, laid.plain = s.plain, laid.width = right_w, laid.marker = marker;
+        add_up();
     }
-    s.bottom = total;
-    total += xtext_top;
     const float view_h = s.scroll.viewport.y > 0 ? s.scroll.viewport.y : std::max(u.c.size.y, 600.0f);
-    const float end = std::max(total - view_h, 0.0f);
-    if (stuck && s.scroll.max_offset.y > 0) s.scroll.offset.y = 1.0e9f;
-    else if (reading >= 0 && reading < static_cast<int>(count)) {
-        const auto r = static_cast<std::size_t>(reading);
-        s.scroll.offset.y = std::min(s.tops[r] + std::min(into, heights[r]), end);
+    int show = std::exchange(s.show_line, -1);
+    float end = 0, view_top = 0;
+    std::size_t first = 0, last = 0;       // [first, last) are built
+    for (int again = 0; again < 8; ++again) {
+        end = std::max(total - view_h, 0.0f);
+        if (reading >= 0 && reading < static_cast<int>(count)) {
+            const auto r = static_cast<std::size_t>(reading);
+            s.scroll.offset.y = std::clamp(s.tops[r] + std::min(into, heights[r]), 0.0f, end);
+        } else if (stuck) s.scroll.offset.y = 1.0e9f;
+        if (show >= 0 && show < static_cast<int>(count)) {
+            // where it is, when it's already in view; else a third of the way down
+            const auto k = static_cast<std::size_t>(show);
+            const float now = std::min(s.scroll.offset.y, end);
+            if (s.tops[k] < now || s.tops[k] + heights[k] > now + view_h) s.scroll.offset.y = std::clamp(s.tops[k] - view_h / 3, 0.0f, end);
+            // and there it stays, whatever the lines around it turn out to be
+            reading = show;
+            into = std::min(s.scroll.offset.y, end) - s.tops[k];
+            show = -1;
+        }
+        view_top = std::clamp(s.scroll.offset.y, 0.0f, end);
+        const float lo = view_top - view_h / 2, hi = view_top + view_h * 1.5f;
+        first = static_cast<std::size_t>(std::max<std::ptrdiff_t>(std::upper_bound(s.tops.begin(), s.tops.end(), lo) - s.tops.begin() - 1, 0));
+        last = static_cast<std::size_t>(std::upper_bound(s.tops.begin(), s.tops.end(), hi) - s.tops.begin());
+        bool moved = false;
+        for (std::size_t i = first; i < last; ++i) {
+            if (known(s.lines[i])) continue;
+            lay(s.lines[i]);
+            if (const float h = height_of(i); h != heights[i]) heights[i] = h, moved = true;
+        }
+        if (!moved) break;
+        add_up();
     }
-    if (const int l = std::exchange(s.show_line, -1); l >= 0 && l < static_cast<int>(count)) {
-        // where it is, when it's already in view; else a third of the way down
-        const auto k = static_cast<std::size_t>(l);
-        const float now = std::min(s.scroll.offset.y, end);
-        if (s.tops[k] < now || s.tops[k] + heights[k] > now + view_h) s.scroll.offset.y = std::clamp(s.tops[k] - view_h / 3, 0.0f, end);
-    }
-    const float view_top = std::clamp(s.scroll.offset.y, 0.0f, end);
+    foresee(s.scroll, total);
     const float marker_y = marker >= 0 ? s.tops[static_cast<std::size_t>(marker)] + heights[static_cast<std::size_t>(marker)] : 0.0f;
     // seen, once it's known what's in view: a tab's first frame only guesses its height
     if (marker < 0 || (s.scroll.viewport.y > 0 && marker_y > view_top)) s.unread = false;
-    const float lo = view_top - view_h, hi = view_top + 2 * view_h;
-    std::size_t first = 0, last = count;   // [first, last) are built
-    while (first < count && s.tops[first] + heights[first] < lo) ++first;
-    while (last > first && s.tops[last - 1] > hi) --last;
 
     const std::string url_id = std::string{id} + "-url";
-    std::pair<int, std::string> hot{-1, {}};      // the link under the pointer
-    for (std::size_t k = 0; k < s.urls.size(); ++k) if (u.hov(url_id, k)) hot = s.urls[k];
+    ChatLink hot;                   // the link under the pointer
+    for (const ChatLink& k : s.urls) if (u.hovered(k.node)) hot = k;
     s.urls.clear();
+    static std::uint64_t serials = 0;
     // Find's, by line
     const auto hits_of = [&](int line) {
         return std::ranges::equal_range(s.hits, line, {}, &ChatState::Hit::line);
@@ -600,23 +680,34 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
     const Rgb ink = L.pal.fg(), alert = L.pal[COL_HILIGHT];
     const float small = std::round(L.ui_size * 0.85f);
     const bool selecting = u.c.pressed(node_id(id));
-    std::vector<Node> rows;
-    rows.reserve(2 * (last - first) + 3);
-    rows.push_back((box() | height(first > 0 && first < count ? s.tops[first] : xtext_top)).build());
+    // A line has the same seat for as long as it's near the view, so one that
+    // only moved is the one that was drawn before (as seated_rows, which knows
+    // how high its rows are)
+    std::vector<Node> rows(std::bit_ceil(std::max(last - first, static_cast<std::size_t>(2 * view_h / lh) + 4)) + 1);
+    const auto put = [&](std::size_t seat, float y, float h_, Node n) { rows[seat] = (node(std::move(n)) | size(pct(100), px(h_)) | absolute(0, y)).build(); };
     for (std::size_t i = first; i < last; ++i) {
+        const std::size_t seat = static_cast<std::size_t>(s.before + static_cast<std::int64_t>(i) + (std::int64_t{1} << 40)) % (rows.size() - 1);
         const ChatLine& l = s.lines[i];
         const detail::RowShape& shape = shapes[i];
         const int at = static_cast<int>(i);
         const float row_h = heights[i] - shape.gap - (at == marker ? marker_h : 0.0f);
         if (l.day) {
             const auto rule = [&] { return box() | height(1) | grow() | bg(paint::veil(L.pal.bg(), ink, 0.14f)); };
-            rows.push_back((h(rule(), text_owned(l.text) | font(small) | bold | fg(ink.fade(L.faint(0.6f))), rule())
-                            | gap(10) | align(Align::center) | pad(0, 12) | height(row_h) | fill_width()).build());
+            put(seat, s.tops[i], row_h, u.memo(MemoKey{}.add(l.text).add(row_h), [&] {
+                return (h(rule(), text_owned(l.text) | font(small) | bold | fg(ink.fade(L.faint(0.6f))), rule())
+                        | gap(10) | align(Align::center) | pad(0, 12) | height(row_h) | fill_width()).build();
+            }));
         } else {
             const bool selected = !s.char_mode() && s.in_selection(at);
             const bool over = at == s.hover_line && !selecting;
             // housekeeping steps back from the conversation
             const float strength = l.sending ? 0.5f : l.kind == K::event && !s.plain ? L.faint(0.66f) : 1.0f;
+            const auto found_here = hits_of(at);
+            const auto sel = s.selected_cols(at);
+            const bool waits = l.sending && !s.sending.empty() && (at + 1 == static_cast<int>(count) || !s.lines[static_cast<std::size_t>(at) + 1].sending);
+            const std::string_view lit_link = hot.line == at ? std::string_view{hot.what} : std::string_view{};
+            const auto draw = [&]() -> Node {
+            l.links.clear();
             std::vector<Node> cells;
             // a mention's edge
             if (l.hilight && !selected) { cells.push_back((box() | size(3, row_h) | bg(alert)).build()); cells.push_back(gap_box(xtext_margin - 3, 1)); }
@@ -638,7 +729,7 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
                 const std::string theirs = l.who.empty() || name.empty() ? std::string{} : std::string(1, link_nick) + l.who;
                 Node left = chat_paragraph(u, name, lt, {.selected = selected, .strength = shape.name ? strength : L.faint(0.55f), .limit = limit,
                                                          .links = theirs.empty() ? LinkSink{}
-                                                                                 : LinkSink{url_id, at, &s.urls, hot.first == at ? std::string_view{hot.second} : std::string_view{}, theirs}});
+                                                                                 : LinkSink{url_id, l.serial * 256, &l.links, lit_link, theirs}});
                 cells.push_back((h(spacer(), node(std::move(left))) | width(room) | rigid).build());
                 cells.push_back(gap_box(space, 1));
             }
@@ -656,17 +747,19 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
             };
             std::pair<int, int> lit{-1, -1};
             bool found = false;         // in its nick
-            for (const ChatState::Hit& h : hits_of(at)) {
+            // Find counts from the message; without the indent the name is in front of it
+            const Split sides = split_tab(l.text);
+            const int before = L.prefs.indent || sides.left.empty() ? 0 : utf8_len(strip_irc(sides.left)) + 1;
+            for (const ChatState::Hit& h : found_here) {
                 const bool current = &h - s.hits.data() == s.hit;
                 if (!current && !s.all_hits) continue;
                 if (h.from < 0) { found = true; continue; }
-                if (current) lit = {h.from, h.to};
-                under(h.from, h.to, current ? L.ui.selected_bg : L.ui.selected_bg.with_alpha(1.0f).fade(0.3f), 2);
+                if (current) lit = {before + h.from, before + h.to};
+                under(before + h.from, before + h.to, current ? L.ui.selected_bg : L.ui.selected_bg.with_alpha(1.0f).fade(0.3f), 2);
             }
-            const auto sel = s.selected_cols(at);
             if (sel.first >= 0 && sel.second > sel.first) under(sel.first, sel.second, L.pal.mark_bg(), 0);
             Node right = chat_paragraph(u, body, rt, {.selected = selected, .sel = sel, .lit = lit, .strength = strength,
-                                                      .links = {url_id, at, &s.urls, hot.first == at ? std::string_view{hot.second} : std::string_view{}, {}, &s.nicks, true}});
+                                                      .links = {url_id, l.serial * 256, &l.links, lit_link, {}, &s.nicks, true}});
             layer.push_back(std::move(right));
             right = (z(std::move(layer)) | width(right_w) | rigid).build();
             cells.push_back(std::move(right));
@@ -676,7 +769,7 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
                 row = (node(std::move(row)) | bg(paint::veil(L.pal.bg(), alert, (L.dark ? 0.16f : 0.14f) + (over ? 0.05f : 0.0f)))).build();
             else if (found) row = (node(std::move(row)) | bg(paint::veil(L.pal.bg(), L.ui.selected_bg, 0.2f))).build();
             else if (over) row = (node(std::move(row)) | bg(paint::veil(L.pal.bg(), ink, 0.045f))).build();
-            if (l.sending && !s.sending.empty() && (at + 1 == static_cast<int>(count) || !s.lines[static_cast<std::size_t>(at) + 1].sending)) {
+            if (waits) {
                 // the last line on its way says so, and stops the rest
                 std::vector<Node> bits;
                 bits.push_back(spacer().build());
@@ -691,7 +784,7 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
                     bits.push_back(std::move(stop));
                 }
                 bits.push_back(gap_box(6, 1));
-                row = (z(node(std::move(row)), h_list(std::move(bits)) | align(Align::center) | size(pct(100), px(lh)) | absolute(0, heights[static_cast<std::size_t>(at)] - shape.gap - lh)) | fill_width()).build();
+                row = (z(node(std::move(row)), h_list(std::move(bits)) | align(Align::center) | size(pct(100), px(lh)) | absolute(0, row_h - lh)) | fill_width()).build();
             }
             else if (over && s.can_reply && !selected) {
                 // what can be done with it, where the pointer already is
@@ -703,18 +796,27 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
                 reply.style().cursor = CursorShape::pointer;
                 row = (z(node(std::move(row)), h(spacer(), node(std::move(reply)), gap_box(6, 1)) | size(pct(100), px(lh)) | absolute(0, 0)) | fill_width()).build();
             }
-            if (shape.gap > 0) rows.push_back((box() | height(shape.gap)).build());
-            rows.push_back(std::move(row));
+            return row;
+            };
+            // drawn before as it is now? (a line nobody numbered is a new one,
+            // whatever it says: its links are to be found)
+            if (l.serial == 0) l.serial = ++serials;
+            MemoKey key;
+            key.add(l.serial).add(l.text).add(l.stamp).add(l.who).add(static_cast<int>(l.kind)).add(l.hilight).add(strength)
+                .add(shape.name).add(shape.stamp).add(selected).add(over).add(over && s.can_reply).add(sel.first).add(sel.second)
+                .add(right_w).add(indent).add(stamp_w).add(row_h).add(space).add(s.nicks_rev).add(lit_link).add(s.all_hits);
+            for (const ChatState::Hit& h : found_here) key.add(h.from).add(h.to).add(&h - s.hits.data() == s.hit);
+            put(seat, s.tops[i] + shape.gap, row_h, waits || s.rev == 0 ? draw() : u.memo(key, draw));
+            for (std::size_t k = 0; k < l.links.size(); ++k) s.urls.push_back({node_id(url_id, l.serial * 256 + k), at, l.links[k]});
         }
         if (at == marker) {
             const Rgb mk = L.pal[COL_MARKER];
-            rows.push_back((h(box() | height(1) | grow() | bg(mk), text<"new"> | font(small) | bold | fg(mk))
+            put(rows.size() - 1, marker_y - marker_h, marker_h, (h(box() | height(1) | grow() | bg(mk), text<"new"> | font(small) | bold | fg(mk))
                             | gap(8) | align(Align::center) | pad(0, 10, 0, xtext_margin) | height(marker_h) | fill_width()).build());
         }
     }
-    rows.push_back((box() | height(last < count ? total - s.tops[last] : xtext_top)).build());
 
-    Node text_area = (v_list(std::move(rows)) | scroll(s.scroll) | fill_both() | clip).build();
+    Node text_area = (v(z(std::move(rows)) | height(total) | fill_width() | rigid) | scroll(s.scroll) | fill_both() | clip).build();
     text_area.style().id = node_id(id);
     text_area.style().cursor = CursorShape::text;   // it's text you can select; links show the hand
 
@@ -782,4 +884,4 @@ struct RowShape { bool name = true, stamp = true; float gap = 0; };
                      | fill_both() | bg(L.pal.bg())).build());
 }
 
-}  // namespace ircpp::ui
+}  // namespace nx::kit::ui

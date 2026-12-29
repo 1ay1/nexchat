@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::MainLayout — the main window, composed from the widgets.
 //

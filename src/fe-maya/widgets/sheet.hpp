@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::Sheet — a scrolling page of rows with buttons in them: the
 // body of the Bouncer window (cards, switches, "Nick and login...", sure?

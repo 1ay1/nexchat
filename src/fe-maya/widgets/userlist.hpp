@@ -1,15 +1,16 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // nx::tui::UserList — a channel's nicks, down the right side.
 //
-//   12 users, 2 ops        ← header (fe_userlist_numbers)
+//   12 users, 2 ops        ← header
 //   @ChanServ
 //   @alice
 //   +bob
 //    carol                 ← away: the away colour
 //
-// Ordering is the core's (nick_cmp_az_ops: by rank, then by name) — the
-// glue hands the users over already sorted, as userlist_double_list does.
-// The prefix glyph is the user's highest mode prefix (struct User.prefix).
+// Ordering is the core's (by rank, then by name) — the
+// glue hands the users over already sorted.
+// The prefix glyph is the user's highest mode prefix.
 
 #include <cstdint>
 #include <optional>

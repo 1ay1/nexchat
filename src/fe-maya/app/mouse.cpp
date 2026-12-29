@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // mouse.cpp: clicks, drags and hover
 
 #include "ui.hpp"
@@ -165,7 +166,9 @@ void Ui::mouse(const maya::MouseEvent& m) {
         }
         if (m.kind == MouseEventKind::Release) {
             if (drag == Drag::Select && b && b->view.has_selection())
-                copy(b->view.selection_text(b->chat));      // autocopy, as xtext
+                copy(b->view.selection_text(b->chat));      // text_autocopy_text
+            if (drag == Drag::TreeDiv) nx_core_tui_set("tree_width", std::to_string(layout.tree_width).c_str());
+            if (drag == Drag::UsersDiv) nx_core_tui_set("users_width", std::to_string(layout.users_width).c_str());
             drag = Drag::None;
             return;
         }

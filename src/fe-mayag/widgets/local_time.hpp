@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 // local_time.hpp: a time as the clock on the wall has it. Windows has its own
 // localtime_r, with the arguments the other way round.

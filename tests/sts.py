@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""IRCv3 STS end to end, with fe-text and a self-signed TLS server.
+# SPDX-License-Identifier: MIT
+"""IRCv3 STS end to end, with nexchat-text and a self-signed TLS server.
 1. plain port says sts=port=TLS: the client must stop and come back over TLS
 2. TLS port says sts=duration=...: the client keeps that (sts.conf)
 3. a new plain connect to the same host goes straight to TLS
@@ -10,7 +11,7 @@ binp = sys.argv[1]
 tmp = tempfile.mkdtemp()
 key, crt = os.path.join(tmp, "k.pem"), os.path.join(tmp, "c.pem")
 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key,
-                "-out", crt, "-days", "1", "-subj", "/CN=localhost"], check=True,
+                "-out", crt, "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], check=True,
                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 def listener():

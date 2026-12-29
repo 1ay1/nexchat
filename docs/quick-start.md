@@ -40,7 +40,7 @@ The network gets a tab of its own, where the server's messages appear.
 
 The buttons beside the list are **Add**, **Remove**, **Edit...**, **Sort** and **Favor**. Favor puts a star on a network you use, and **Show favorites only** hides the rest. If your network isn't in the list, press **Add**, then **Edit...** and give it a server such as `irc.example.org/6697`.
 
-To open the Network List again, use **HexChat > Network List** or press <kbd>Ctrl</kbd>+<kbd>S</kbd>. Tick **Skip network list on startup** if you don't want it every time.
+To open the Network List again, use **HexChat > Network List** or press <kbd>Ctrl</kbd>+<kbd>S</kbd>. Tick **Don't show this at startup** if you don't want it every time.
 
 > [!NOTE]
 > On macOS the first menu is called **File**, not HexChat, and shortcuts use <kbd>Cmd</kbd> where this page says <kbd>Ctrl</kbd>. A shortcut with <kbd>Alt</kbd> and a letter does not work there (<kbd>Option</kbd> types a character): use the menu item instead.

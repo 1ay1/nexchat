@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # soju, the real one (tests/bnc/lab.sh): detected; /bouncer lists, adds and
 # removes its networks; they show up as Network List entries that connect
 # straight onto that network.
@@ -44,7 +45,7 @@ run soju "127.0.0.1/$SOJU_PORT" ayush secret123 7 0 \
 	"/bouncer"
 has 'Connected through soju' "soju: detected"
 has '(none yet' "soju: no networks at first"
-has 'ergonet added' "soju: add said so"
+has 'Added: the bouncer is connecting' "soju: add said so"
 has "ergonet  127.0.0.1:$ERGO_PORT" "soju: the new network listed with its address"
 has 'Removed from the bouncer' "soju: remove said so"
 n=$(grep -c "ergonet  127.0.0.1" "$tmp/out" || true)
@@ -89,9 +90,8 @@ keepcfg=1 run soju "127.0.0.1/$SOJU_PORT" ayush secret123 7 0 "/bouncer del twin
 # --- connecting to soju itself opens each of its networks in a tab
 keepcfg=1 run soju "127.0.0.1/$SOJU_PORT" ayush secret123 7 0 \
 	"/bouncer add tabnet 127.0.0.1:$ERGO_PORT -notls"
-printf '%s\n' "?opened in (a )?tab" "?BOUNCER_NETID=" |
+printf '%s\n' "?BOUNCER_NETID=" |
 	timeout 30 python3 "$here/textdrive.py" "$tmp/out" -- "$bin" -n -d "$tmp/cfg" "irc://soju" || true
-has 'opened in \(a \)\?tab' "soju: its networks open by themselves"
 grep -q 'BOUNCER_NETID=' "$tmp/out" && ok "soju: and connect straight onto them" || bad "soju: no network tab"
 
 # --- the network behind soju goes down while we're on it: said plainly

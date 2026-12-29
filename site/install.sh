@@ -1,11 +1,12 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # nexchat installer for macOS and Linux:
 #
 #   curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh
 #
 # Installs the latest release; run it again to update. Nothing needs root:
 #   macOS   nexchat.app into /Applications (or ~/Applications)
-#   Linux   the Flatpak, for this user only (GNOME runtime from Flathub)
+#   Linux   the Flatpak, for this user only (its runtime from Flathub)
 # and a `nexchat` command in ~/.local/bin. Every download is checked against
 # the release's SHA256SUMS.txt.
 #
@@ -50,12 +51,12 @@ dl=$repo/releases/download/v$want
 
 # fetch FILE: download it into $tmp and check it against SHA256SUMS.txt
 fetch() {
-	step "Downloading $1"
-	curl -fL --progress-bar -o "$tmp/$1" "$dl/$1" || die "download failed: $dl/$1"
 	[ -f "$tmp/SHA256SUMS.txt" ] || curl -fsSL -o "$tmp/SHA256SUMS.txt" "$dl/SHA256SUMS.txt" ||
 		die "no checksums for v$want"
 	sum=$(awk -v f="$1" '{ sub(/^\.\//, "", $2) } $2 == f { print $1 }' "$tmp/SHA256SUMS.txt")
-	[ -n "$sum" ] || die "$1 isn't in SHA256SUMS.txt"
+	[ -n "$sum" ] || die "v$want has no $1: build from source ($repo#building)"
+	step "Downloading $1"
+	curl -fL --progress-bar -o "$tmp/$1" "$dl/$1" || die "download failed: $dl/$1"
 	if have sha256sum; then got=$(sha256sum "$tmp/$1" | cut -d' ' -f1)
 	else got=$(shasum -a 256 "$tmp/$1" | cut -d' ' -f1); fi
 	[ "$got" = "$sum" ] || die "$1: checksum mismatch (got $got, want $sum)"
@@ -104,10 +105,14 @@ Darwin)
 	open_with="open -a nexchat"
 	;;
 Linux)
-	if [ "$arch" != x86_64 ]; then
+	case $arch in
+	x86_64) ;;
+	aarch64|arm64) arch=aarch64 ;;
+	*)
 		have pacman && die "no $arch package yet. On Arch: yay -S nexchat-git (AUR)"
 		die "no $arch package yet: build from source ($repo#building)"
-	fi
+		;;
+	esac
 	if ! have flatpak; then
 		say "nexchat for Linux is a Flatpak, and flatpak isn't installed. Install it, then run this again:"
 		if have apt-get; then say "  sudo apt install flatpak"
@@ -118,9 +123,9 @@ Linux)
 		else say "  https://flatpak.org/setup/"; fi
 		exit 1
 	fi
-	f=nexchat-$want-linux-x86_64.flatpak
+	f=nexchat-$want-linux-$arch.flatpak
 	fetch "$f"
-	step "Installing for $(id -un) (the first time also fetches the GNOME runtime, ~1 GB)"
+	step "Installing for $(id -un) (the first time also fetches the runtime it needs, up to 1 GB)"
 	run flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 	run flatpak install --user --noninteractive --reinstall -y "$tmp/$f"
 	launcher flatpak run io.github.nexchat

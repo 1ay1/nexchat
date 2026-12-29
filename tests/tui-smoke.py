@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Drive nexchat-tui in a pty against tests/fake_ircd.py, the way a user
 would: keys AND mouse (SGR 1006 reports), and check both what the server
 saw and what's on screen (pyte as the terminal).

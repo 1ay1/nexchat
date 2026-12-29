@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nx::tui::Menu, MenuBar — see menu.hpp.
 
 #include "menu.hpp"

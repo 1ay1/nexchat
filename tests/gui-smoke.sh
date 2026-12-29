@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # The graphical UI against tests/fake_ircd.py, driven with clicks and keys in
 # a window that's never on the screen (src/fe-mayag/app/selftest.hpp): connecting,
 # typing, every menu window, Preferences, the editors and the Network List.

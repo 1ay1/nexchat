@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // nexchat TUI — Ignore List and Friends List (see windows.hpp): each
 // entry on the left, its settings on the right, Add / Remove below.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Render nexchat-tui to a PNG: drive it in a pty (pyte as the terminal)
 against fake_ircd --showcase, run some steps, then paint every cell with
 its real colours in Menlo. For looking at the TUI the way a person does.

@@ -22,10 +22,109 @@
 
 */
 
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "utils.h"
 #include "fish.h"
+
+void *xcalloc(size_t size) {
+    void *mem = calloc(1, size ? size : 1);
+
+    if (!mem)
+        abort();
+    return mem;
+}
+
+/* Up to len bytes of str, less if it ends before */
+char *str_ndup(const char *str, size_t len) {
+    const char *end = memchr(str, '\0', len);
+    size_t used = end ? (size_t) (end - str) : len;
+
+    return memcpy(xcalloc(used + 1), str, used);
+}
+
+char *str_printf(const char *format, ...) {
+    va_list args;
+    char *str;
+    int len;
+
+    va_start(args, format);
+    len = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    if (len < 0)
+        abort();
+
+    str = xcalloc(len + 1);
+    va_start(args, format);
+    vsnprintf(str, len + 1, format, args);
+    va_end(args);
+    return str;
+}
+
+char *base64_encode(const unsigned char *data, size_t len) {
+    char *b64 = xcalloc((len + 2) / 3 * 4 + 1), *out = b64;
+    size_t i;
+
+    for (i = 0; i < len; i += 3) {
+        uint32_t v = (uint32_t) data[i] << 16 | (i + 1 < len ? data[i + 1] << 8 : 0) | (i + 2 < len ? data[i + 2] : 0);
+
+        *out++ = BASE64_CHARS[v >> 18];
+        *out++ = BASE64_CHARS[v >> 12 & 63];
+        *out++ = i + 1 < len ? BASE64_CHARS[v >> 6 & 63] : '=';
+        *out++ = i + 2 < len ? BASE64_CHARS[v & 63] : '=';
+    }
+    return b64;
+}
+
+/* Up to len characters or the first that isn't base64: the '=' may be missing */
+unsigned char *base64_decode(const char *b64, size_t len, size_t *out_len) {
+    unsigned char *data = xcalloc(len / 4 * 3 + 3);
+    const char *digit;
+    uint32_t bits = 0;
+    int have = 0;
+    size_t i;
+
+    *out_len = 0;
+    for (i = 0; i < len && b64[i] && (digit = strchr(BASE64_CHARS, b64[i])); i++) {
+        bits = bits << 6 | (uint32_t) (digit - BASE64_CHARS);
+        have += 6;
+        if (have >= 8) {
+            have -= 8;
+            data[(*out_len)++] = bits >> have & 0xFF;
+        }
+    }
+    return data;
+}
+
+/* The bytes of the UTF-8 character at s, 0 if there's no valid one */
+static int utf8_char_len(const unsigned char *s) {
+    int len = *s < 0x80 ? 1 : *s >= 0xC2 && *s < 0xE0 ? 2 : (*s & 0xF0) == 0xE0 ? 3 : *s >= 0xF0 && *s < 0xF5 ? 4 : 0;
+    int i;
+
+    for (i = 1; i < len; i++) {
+        if ((s[i] & 0xC0) != 0x80)
+            return 0;
+    }
+    /* too long for what they say, surrogates, past U+10FFFF */
+    if ((*s == 0xE0 && s[1] < 0xA0) || (*s == 0xED && s[1] > 0x9F) || (*s == 0xF0 && s[1] < 0x90) || (*s == 0xF4 && s[1] > 0x8F))
+        return 0;
+    return len;
+}
+
+static bool utf8_valid(const char *str) {
+    while (*str) {
+        int len = utf8_char_len((const unsigned char *) str);
+
+        if (!len)
+            return false;
+        str += len;
+    }
+    return true;
+}
 
 /**
  * Calculate the length of Base64-encoded string
@@ -133,15 +232,15 @@ const char *foreach_utf8_data_chunks(const char *data, int max_chunk_len, int *c
     const char *utf8_character = data;
 
     /* Not valid UTF-8, but maybe valid text, just split into max length */
-    if (!g_utf8_validate(data, -1, NULL)) {
+    if (!utf8_valid(data)) {
         *chunk_len = max_chunk_len;
         return utf8_character;
     }
 
     while (*utf8_character && *chunk_len <= max_chunk_len) {
         last_chunk_len = *chunk_len;
-        *chunk_len = (g_utf8_next_char(utf8_character) - data) * sizeof(*utf8_character);
-        utf8_character = g_utf8_next_char(utf8_character);
+        utf8_character += utf8_char_len((const unsigned char *) utf8_character);
+        *chunk_len = utf8_character - data;
     }
 
     /* We need the previous length before overflow the limit */
