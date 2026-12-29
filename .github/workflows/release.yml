@@ -182,12 +182,12 @@ jobs:
   # GitHub had no machine for, doesn't hold back the others. "Re-run failed
   # jobs" adds it to the release later
   release:
-    needs: [source, windows, flatpak, linux, test-linux, test-macos, test-windows]
+    needs: [source, windows, flatpak, linux, test-linux, test-windows]
     if: ${{ !cancelled() && needs.source.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       V: ${{ needs.source.outputs.version }}
-    steps:
+    steps: &publish
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -272,3 +272,13 @@ jobs:
           files: dist/*
           body_path: notes.md
           make_latest: ${{ steps.done.outputs.latest }}
+
+  # GitHub can take hours to find a Mac: the rest doesn't wait. The same again,
+  # now with what the Macs made
+  release-macos:
+    needs: [source, release, test-macos]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      V: ${{ needs.source.outputs.version }}
+    steps: *publish

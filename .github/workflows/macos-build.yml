@@ -21,6 +21,8 @@ jobs:
   # C++ library needs for std::format)
   macos_build:
     runs-on: macos-latest
+    outputs:
+      made: ${{ steps.made.outputs.made }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.3'
     steps:
@@ -102,6 +104,8 @@ jobs:
         with:
           name: macos
           path: dist/*.dmg
+      - id: made
+        run: echo made=1 >> "$GITHUB_OUTPUT"
 
       # the same for Intel, built here: Homebrew has no compiler for those now
       - name: For Intel
@@ -141,7 +145,7 @@ jobs:
   # each on a Mac of its kind, with an older macOS and nothing of the build's
   macos_check:
     needs: macos_build
-    if: ${{ !cancelled() }}    # one of them may be there
+    if: ${{ !cancelled() && needs.macos_build.outputs.made }}    # Intel's may have failed
     strategy:
       fail-fast: false
       matrix:
