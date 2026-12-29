@@ -6,9 +6,9 @@ name: Release
 #                nexchat-<v>-windows-{x64,arm64}-portable.zip
 #   Linux        nexchat-<v>-linux-{x86_64,aarch64}.flatpak
 #   source       nexchat-<v>.tar.xz
-# Nothing is published unless the tests pass on Linux, macOS and Windows
-# (the same workflows every push to master runs). A test that fails by
-# chance: "Re-run failed jobs" on the run's page, no new tag needed.
+# What's done is published: a package whose tests fail on its system (the same
+# workflows every push to master runs), or that couldn't be built, is left out.
+# "Re-run failed jobs" on the run's page adds it, no new tag needed.
 # Unsigned for now: macOS asks to confirm the first open (right-click >
 # Open), Windows SmartScreen says "unrecognized app" until the installer
 # has a reputation or a signing certificate.
@@ -91,6 +91,7 @@ jobs:
   windows:
     needs: source
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { arch: x64, runner: windows-latest, msystem: UCRT64, packages: mingw-w64-ucrt-x86_64, compiler: gcc }
@@ -147,6 +148,7 @@ jobs:
   flatpak:
     needs: source
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { arch: x86_64, runner: ubuntu-24.04 }
@@ -192,29 +194,60 @@ jobs:
       contents: read
     uses: ./.github/workflows/msys-build.yml
 
+  # what's done is published: a platform whose build or tests failed, or that
+  # GitHub had no machine for, doesn't hold back the others. "Re-run failed
+  # jobs" adds it to the release later
   release:
     needs: [source, macos, windows, flatpak, test-linux, test-macos, test-windows]
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
     runs-on: ubuntu-latest
+    env:
+      V: ${{ needs.source.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Every package is here
+      - name: What's done
         env:
-          V: ${{ needs.source.outputs.version }}
+          LINUX: ${{ needs.test-linux.result }}
+          MACOS: ${{ needs.test-macos.result }}
+          WINDOWS: ${{ needs.test-windows.result }}
         run: |
           cd dist
-          ls -la
-          for f in macos-arm64.dmg \
-              windows-x64-setup.exe windows-x64-portable.zip \
-              windows-arm64-setup.exe windows-arm64-portable.zip \
-              linux-x86_64.flatpak linux-aarch64.flatpak; do
-            test -s "nexchat-$V-$f" || { echo "::error::no nexchat-$V-$f"; exit 1; }
-          done
-          test -s "nexchat-$V.tar.xz"
-      - name: Checksums
-        run: cd dist && sha256sum ./* > SHA256SUMS.txt && cat SHA256SUMS.txt
+          # not what fails its tests
+          [ "$LINUX" != failure ] || rm -f nexchat-*-linux-*
+          [ "$MACOS" != failure ] || rm -f nexchat-*-macos-*
+          [ "$WINDOWS" != failure ] || rm -f nexchat-*-windows-*
+          ls nexchat-"$V"-*    # the source alone is no release
+          row () { if [ -s "nexchat-$V-$1" ]; then echo "$2" | sed "s/@/nexchat-$V-$1/"; else echo "nexchat-$V-$1" >> ../missing; fi; }
+          {
+            printf '## Downloads\n\n| | |\n|---|---|\n'
+            row macos-arm64.dmg '| **macOS** (Apple Silicon) | `@`: open it, drag nexchat to Applications. First launch: right-click nexchat > Open (the app isn'"'"'t notarized yet). |'
+            row windows-x64-setup.exe '| **Windows** installer | `@`: Start menu entry, uninstaller, irc:// links. |'
+            row windows-x64-portable.zip '| **Windows** portable | `@`: unzip anywhere, run `nexchat.bat`; settings stay in the folder. |'
+            row windows-arm64-setup.exe '| **Windows on Arm** installer | `@` |'
+            row windows-arm64-portable.zip '| **Windows on Arm** portable | `@` |'
+            row linux-x86_64.flatpak '| **Linux** | `@`: `flatpak install --user nexchat-*.flatpak` |'
+            row linux-aarch64.flatpak '| **Linux** on ARM | `@`: the same |'
+            echo "| Source | \`nexchat-$V.tar.xz\` |"
+            if [ -s ../missing ]; then
+              printf '\nNot built yet, and added here when they are:\n'
+              sed 's/.*/- `&`/' ../missing
+            fi
+            cat <<'EOF'
+
+          Or in one line (installs, or updates to, the latest release):
+          - macOS, Linux: `curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh`
+          - Windows (PowerShell): `irm https://1ay1.github.io/nexchat/install.ps1 | iex`
+          - Homebrew: `brew install --cask 1ay1/nexchat/nexchat`
+
+          Your HexChat settings, themes and scripts are picked up on first start.
+          EOF
+          } > ../notes.md
+          [ ! -s ../missing ] || sed 's/^/::warning::not in the release: /' ../missing
+          sha256sum ./* > SHA256SUMS.txt
+          cat SHA256SUMS.txt ../notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.source.outputs.version }}
@@ -222,21 +255,4 @@ jobs:
           draft: ${{ github.event_name == 'workflow_dispatch' }}
           generate_release_notes: true
           files: dist/*
-          body: |
-            ## Downloads
-
-            | | |
-            |---|---|
-            | **macOS** (Apple Silicon) | `nexchat-${{ needs.source.outputs.version }}-macos-arm64.dmg`: open it, drag nexchat to Applications. First launch: right-click nexchat > Open (the app isn't notarized yet). |
-            | **Windows** installer | `nexchat-${{ needs.source.outputs.version }}-windows-x64-setup.exe`: Start menu entry, uninstaller, irc:// links. |
-            | **Windows** portable | `nexchat-${{ needs.source.outputs.version }}-windows-x64-portable.zip`: unzip anywhere, run `nexchat.bat`; settings stay in the folder. |
-            | **Windows on Arm** | The same two, as `nexchat-${{ needs.source.outputs.version }}-windows-arm64-setup.exe` and `-portable.zip`. |
-            | **Linux** | `nexchat-${{ needs.source.outputs.version }}-linux-x86_64.flatpak`, or `-linux-aarch64.flatpak` on ARM: `flatpak install --user nexchat-*.flatpak` |
-            | Source | `nexchat-${{ needs.source.outputs.version }}.tar.xz` |
-
-            Or in one line (installs, or updates to, this release):
-            - macOS, Linux: `curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh`
-            - Windows (PowerShell): `irm https://1ay1.github.io/nexchat/install.ps1 | iex`
-            - Homebrew: `brew install --cask 1ay1/nexchat/nexchat`
-
-            Your HexChat settings, themes and scripts are picked up on first start.
+          body_path: notes.md

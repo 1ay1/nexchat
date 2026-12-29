@@ -46,6 +46,11 @@ if [ -z "$want" ]; then
 	loc=$(curl -fsSI -o /dev/null -w '%{redirect_url}' "$repo/releases/latest") || die "can't reach GitHub"
 	want=${loc##*/v}
 	case $want in ''|*/*) die "couldn't find the latest release ($loc)" ;; esac
+	# a release can be out before its Mac package is: then the newest that has one
+	if [ "$(uname -s)" = Darwin ] && ! curl -fsSI -o /dev/null "$repo/releases/download/v$want/nexchat-$want-macos-arm64.dmg" 2>/dev/null; then
+		mac=$(curl -fsSL https://api.github.com/repos/1ay1/nexchat/releases | grep -o 'nexchat-[0-9.]*-macos-arm64\.dmg' | head -n 1 | cut -d- -f2)
+		[ -z "$mac" ] || { say "nexchat $want has no Mac package yet: $mac is the newest that does"; want=$mac; }
+	fi
 fi
 dl=$repo/releases/download/v$want
 

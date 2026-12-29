@@ -172,8 +172,8 @@ git tag v0.5.0 && git push origin v0.5.0
 `.github/workflows/release.yml` does the rest:
 
 1. It checks that the tag and the version in `meson.build` agree, and makes the source tarball.
-2. It builds the macOS `.dmg`, the Windows installer and portable zip, and the Linux `.flatpak`.
-3. It runs the tests on Linux, macOS and Windows. Nothing is published unless they pass.
-4. It writes `SHA256SUMS.txt` and publishes everything as a GitHub Release.
+2. It builds the macOS `.dmg`, the Windows installers and portable zips, and the Linux `.flatpak`s (x64 and ARM).
+3. It runs the tests on Linux, macOS and Windows. A package whose tests fail is left out.
+4. It writes `SHA256SUMS.txt` and publishes what's done as a GitHub Release, whose notes say what's missing. "Re-run failed jobs" adds that later.
 
 Running the workflow by hand with a version makes a draft release instead. The packages are not signed yet.

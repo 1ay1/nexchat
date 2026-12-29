@@ -38,7 +38,8 @@ jobs:
         run: |
           export PATH=$HOME/.local/bin:$PATH
           nexchat --version | tee v.txt
-          grep -q "^nexchat $(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/1ay1/nexchat/releases/latest | sed 's|.*/v||')" v.txt
+          # (the Mac package can come later than the release)
+          [ "$RUNNER_OS" = macOS ] || grep -q "^nexchat $(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/1ay1/nexchat/releases/latest | sed 's|.*/v||')" v.txt
       - name: Again (update)
         run: sh site/install.sh < /dev/null
       - name: A given version, a bad option
