@@ -48,7 +48,7 @@ jobs:
           -Dwith-lua=false
 
       - name: Build
-        run: ninja -C build
+        run: ninja -C build -k 0    # every error at once: a Mac is hard to get
 
       - name: Test
         run: |

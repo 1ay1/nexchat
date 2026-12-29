@@ -11,9 +11,9 @@ next_defs = []
 # (ui-names.h), so in a library of their own
 if have_gui
   desktop_test = []
+  next_deps += libssl_dep         # its version, in About
   if system == 'windows'
     desktop = files('desktop-windows.cpp')
-    next_deps += libssl_dep         # its version, in About
   elif system == 'darwin'
     add_languages('objc', native: false)
     desktop = files('desktop-mac.cpp', '../fe-mayag/platform/mac.m')
