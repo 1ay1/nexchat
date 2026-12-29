@@ -48,7 +48,11 @@ struct Encoding::Tables {
         std::wstring wide(s.size() + 1, L'\0');
         wide.resize(static_cast<std::size_t>(std::max(0, ::MultiByteToWideChar(from, 0, s.data(), static_cast<int>(s.size()), wide.data(), static_cast<int>(wide.size())))));
         std::string out(wide.size() * 4 + 1, '\0');
-        out.resize(static_cast<std::size_t>(std::max(0, ::WideCharToMultiByte(to, 0, wide.data(), static_cast<int>(wide.size()), out.data(), static_cast<int>(out.size()), nullptr, nullptr))));
+        // not Windows' "best fit", which makes a control code of a smiley. UTF-8 and some others take no flags
+        const auto narrow = [&](DWORD flags) { return ::WideCharToMultiByte(to, flags, wide.data(), static_cast<int>(wide.size()), out.data(), static_cast<int>(out.size()), nullptr, nullptr); };
+        int n = narrow(WC_NO_BEST_FIT_CHARS);
+        if (n <= 0) n = narrow(0);
+        out.resize(static_cast<std::size_t>(std::max(0, n)));
         return out;
     }
     [[nodiscard]] std::string in(std::string_view s) const { return turn(s, page, CP_UTF8); }
