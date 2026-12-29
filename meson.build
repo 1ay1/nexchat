@@ -11,6 +11,10 @@ cc = meson.get_compiler('c')
 cxx = meson.get_compiler('cpp')
 system = host_machine.system()
 plugindir = get_option('libdir') / 'nexchat/plugins'
+portable = get_option('portable')
+if portable
+  add_project_arguments('-DNX_PORTABLE', language: ['c', 'cpp'])
+endif
 
 # -Doptimization=s, as the packages have it: half the code. What draws stays fast
 draw_opt = get_option('optimization') == 's' ? '2' : get_option('optimization')

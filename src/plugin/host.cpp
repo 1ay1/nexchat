@@ -355,6 +355,10 @@ std::string library_dir() {
 #else
 #ifdef __APPLE__
     if (const auto in = bundle_resources(); !in.empty()) return (in / "lib/nexchat/plugins").string();
+#elif defined NX_PORTABLE
+    std::error_code none;
+    if (const auto dir = std::filesystem::canonical("/proc/self/exe", none).parent_path().parent_path() / "lib/nexchat/plugins";   // nexchat is in bin
+        std::filesystem::is_directory(dir, none)) return dir.string();
 #endif
     return NX_PLUGIN_DIR;
 #endif

@@ -2,6 +2,7 @@
 #include "transport.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <ctime>
 #include <format>
 
@@ -64,6 +65,12 @@ Result<> Transport::start_tls(const std::string& host, const TlsOptions& options
     SSL_CTX_set_default_verify_paths(ctx);
 #ifdef _WIN32
     SSL_CTX_load_verify_store(ctx, "org.openssl.winstore://");
+#elif defined NX_PORTABLE
+    // our own OpenSSL looks in /etc/ssl; Fedora, RHEL and NixOS have theirs in one of these
+    if (!std::getenv("SSL_CERT_FILE"))
+        for (const char* file : {"/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/ca-bundle.pem"})
+            if (SSL_CTX_load_verify_locations(ctx, file, nullptr)) break;
+    ERR_clear_error();
 #endif
     if (!options.ca_file.empty() && !SSL_CTX_load_verify_locations(ctx, options.ca_file.c_str(), nullptr))
         return std::unexpected("TLS: " + options.ca_file + ": " + openssl_error("can't read it"));

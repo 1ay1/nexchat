@@ -169,7 +169,7 @@ Ref str(std::string_view s) { return Ref{PyUnicode_DecodeUTF8(s.data(), static_c
 std::string utf8(PyObject* o) {
     const Ref bytes{PyUnicode_AsEncodedString(o, "utf-8", "replace")};
     if (!bytes) return PyErr_Clear(), std::string{};
-    return {PyBytes_AS_STRING(bytes.get()), static_cast<std::size_t>(PyBytes_GET_SIZE(bytes.get()))};
+    return {PyBytes_AsString(bytes.get()), static_cast<std::size_t>(PyBytes_Size(bytes.get()))};
 }
 
 /// str(o)
@@ -181,7 +181,10 @@ std::string said(PyObject* o) {
 
 // "O&" converters
 int to_text(PyObject* o, void* out) {
-    if (!PyUnicode_Check(o)) return PyErr_Format(PyExc_TypeError, "a str is needed, not %.80s", Py_TYPE(o)->tp_name), 0;
+    if (!PyUnicode_Check(o)) {
+        const Ref type{PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(o)), "__name__")};
+        return type ? PyErr_Format(PyExc_TypeError, "a str is needed, not %U", type.get()) : nullptr, 0;
+    }
     *static_cast<std::string*>(out) = utf8(o);
     return 1;
 }
@@ -199,7 +202,7 @@ PyObject* text_or_none(const char* s) {
 /// The exception there is, with its traceback, to the tab. Not PyErr_Print:
 /// that one ends the program on sys.exit().
 void show_error(bool loading = false) {
-#if PY_VERSION_HEX >= 0x030c0000
+#if PY_VERSION_HEX >= 0x030c0000 && !defined Py_LIMITED_API
     const Ref value{PyErr_GetRaisedException()};
 #else
     PyObject *type = nullptr, *v = nullptr, *tb = nullptr;
@@ -407,10 +410,10 @@ PyObject* command(PyObject*, PyObject* args, PyObject* kw) {
 }
 
 PyObject* emit_print(PyObject*, PyObject* args, PyObject* kw) {
-    std::vector<std::string> all(static_cast<std::size_t>(PyTuple_GET_SIZE(args)));
+    std::vector<std::string> all(static_cast<std::size_t>(PyTuple_Size(args)));
     if (all.empty()) return PyErr_SetString(PyExc_TypeError, "emit_print() needs the name of an event"), nullptr;
     for (std::size_t i = 0; i < all.size(); ++i)
-        if (!to_text(PyTuple_GET_ITEM(args, static_cast<Py_ssize_t>(i)), &all[i])) return nullptr;
+        if (!to_text(PyTuple_GetItem(args, static_cast<Py_ssize_t>(i)), &all[i])) return nullptr;
     long long time = 0;
     if (PyObject* t = kw ? PyDict_GetItemString(kw, "time") : nullptr) {
         const Ref n{PyNumber_Long(t)};
@@ -455,7 +458,7 @@ PyObject* strip(PyObject*, PyObject* args, PyObject* kw) {
     int flags = 3;
     if (!parse(args, kw, "U|ni:strip", {"text", "length", "flags"}, &text, &length, &flags)) return nullptr;
     // cut here: scripts count characters, nexchat counts bytes
-    const Ref part{PyUnicode_Substring(text, 0, length < 0 ? PyUnicode_GET_LENGTH(text) : length)};
+    const Ref part{PyUnicode_Substring(text, 0, length < 0 ? PyUnicode_GetLength(text) : length)};
     if (!part) return nullptr;
     char* out = hexchat_strip(ph, utf8(part.get()).c_str(), -1, flags);
     PyObject* result = str(out ? out : "").release();
@@ -693,7 +696,7 @@ PyObject* list_pluginpref(PyObject*, PyObject* args, PyObject* kw) {
 /// Whole lines, to the tab. Bytes too: it's its own sys.stdout.buffer.
 PyObject* out_write(PyObject*, PyObject* arg) {
     std::string text;
-    if (PyBytes_Check(arg)) text.assign(PyBytes_AS_STRING(arg), static_cast<std::size_t>(PyBytes_GET_SIZE(arg)));
+    if (PyBytes_Check(arg)) text.assign(PyBytes_AsString(arg), static_cast<std::size_t>(PyBytes_Size(arg)));
     else if (!to_text(arg, &text)) return nullptr;
     const auto length = PyObject_Size(arg);
     Turn turn;
@@ -948,7 +951,7 @@ int py_cb(char* word[], char* eol[], void*) {
     const char* what = word[2];
     const std::string name = word[3];
     if (is(what, "LIST")) show_list();
-    else if (is(what, "ABOUT")) hexchat_printf(ph, "nexchat Python interface version 2.0, with Python %s", PY_VERSION);
+    else if (is(what, "ABOUT")) hexchat_printf(ph, "nexchat Python interface version 2.0, with Python %.*s", static_cast<int>(std::string_view{Py_GetVersion()}.find(' ')), Py_GetVersion());
     else if (is(what, "EXEC") && !name.empty()) run_line(eol[3]);
     else if (is(what, "LOAD") && !name.empty()) load(full_path(name));
     else if (is(what, "CONSOLE")) {

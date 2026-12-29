@@ -17,8 +17,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # the app, for Apple Silicon and for Intel, on macOS 13.3 and later (what the
+  # C++ library needs for std::format)
   macos_build:
     runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.3'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +32,7 @@ jobs:
         # coreutils: the tests' `timeout` (not on macOS). llvm: mayag (the GUI)
         # is C++26. cmake: maya (the TUI); pyte: the TUI's pty tests
         run: |
-          brew install meson ninja pkg-config openssl@3 coreutils cmake llvm
+          brew install meson ninja pkg-config coreutils cmake llvm
           python3 -m pip install --break-system-packages pyte
 
       # compiled objects kept between runs: meson uses ccache when it finds it
@@ -37,9 +41,20 @@ jobs:
           key: macos-latest
           max-size: 500M
 
+      - uses: actions/cache@v4
+        id: libs
+        with:
+          path: ~/nx-libs
+          key: macos-libs-${{ hashFiles('osx/openssl.sh') }}-13.3
+      - name: OpenSSL
+        run: |
+          sh osx/openssl.sh arm64 ~/nx-libs/arm64
+          sh osx/openssl.sh x86_64 ~/nx-libs/x86_64
+
       - name: Configure
         run: >-
           CXX=$(brew --prefix llvm)/bin/clang++ meson setup build
+          -Dpkg_config_path=$HOME/nx-libs/arm64/lib/pkgconfig
           --buildtype=release
           -Doptimization=s
           -Dgui=enabled
@@ -77,6 +92,7 @@ jobs:
       - name: App bundle
         if: ${{ !cancelled() }}    # a failed test says nothing of the app
         run: |
+          export NX_LICENSES=$HOME/nx-libs/arm64/licenses
           ninja -C build app
           sh osx/check-app.sh build/nexchat.app
           v=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" meson.build)
@@ -87,3 +103,60 @@ jobs:
         with:
           name: macos
           path: dist/*.dmg
+
+      # the same for Intel, built here: Homebrew has no compiler for those now
+      - name: For Intel
+        run: |
+          llvm=$(brew --prefix llvm)/bin
+          cat > intel.ini <<EOF
+          [binaries]
+          c = ['ccache', '$llvm/clang', '-arch', 'x86_64']
+          cpp = ['ccache', '$llvm/clang++', '-arch', 'x86_64']
+          objc = ['$llvm/clang', '-arch', 'x86_64']
+          ar = 'ar'
+          strip = 'strip'
+          pkg-config = 'pkg-config'
+          cmake = 'cmake'
+          [properties]
+          needs_exe_wrapper = true
+          [host_machine]
+          system = 'darwin'
+          subsystem = 'macos'
+          cpu_family = 'x86_64'
+          cpu = 'x86_64'
+          endian = 'little'
+          EOF
+          SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+          export SDKROOT NX_LICENSES=$HOME/nx-libs/x86_64/licenses
+          meson setup build-intel --cross-file intel.ini --buildtype=release -Doptimization=s \
+            -Dpkg_config_path="$HOME/nx-libs/x86_64/lib/pkgconfig" \
+            -Dgui=enabled -Dtui=enabled -Ddbus=disabled -Dwith-perl=false -Dwith-python=false -Dwith-lua=false
+          ninja -C build-intel -k 0 app
+          v=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" meson.build)
+          sh osx/make-dmg.sh build-intel/nexchat.app "$v"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel
+          path: dist/*-x86_64.dmg
+
+  # each on a Mac of its kind, with an older macOS and nothing of the build's
+  macos_check:
+    needs: macos_build
+    if: ${{ !cancelled() }}    # one of them may be there
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15, artifact: macos }
+          - { arch: x86_64, runner: macos-15-intel, artifact: macos-intel }
+    name: macos_check (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+      - run: |
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint /tmp/nexchat-dmg dist/*-${{ matrix.arch }}.dmg
+          sh osx/check-app.sh /tmp/nexchat-dmg/nexchat.app

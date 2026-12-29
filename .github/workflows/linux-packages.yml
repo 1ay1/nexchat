@@ -1,0 +1,80 @@
+name: Linux Packages
+# The .deb, .rpm, .apk, Arch package and .tar.gz (packaging/linux/build.sh),
+# each installed and run on the distributions it's for (check.sh).
+on:
+  workflow_dispatch:
+  workflow_call:    # release.yml
+  pull_request:
+    paths:
+      - 'packaging/linux/**'
+      - '.github/workflows/linux-packages.yml'
+
+concurrency:
+  group: linux-packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        include:
+          - { libc: glibc, image: 'almalinux:9' }
+          - { libc: musl, image: 'alpine:edge' }
+        libc: [glibc, musl]
+    name: build (${{ matrix.libc }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true    # third_party: jaal, maya, mayag
+      # what it's made of, and compiled objects
+      - uses: actions/cache@v4
+        with:
+          path: |
+            cache/prefix-${{ matrix.libc }}
+            cache/ccache-${{ matrix.libc }}
+            cache/luajit
+            cache/openssl-*/LICENSE.txt
+          key: linux-packages-${{ matrix.libc }}-${{ matrix.arch }}-${{ hashFiles('packaging/linux/build.sh') }}-${{ github.sha }}
+          restore-keys: linux-packages-${{ matrix.libc }}-${{ matrix.arch }}-${{ hashFiles('packaging/linux/build.sh') }}-
+      # docker by hand, not `container:`: GitHub's own steps don't run in Alpine on Arm
+      - name: Build
+        run: >-
+          docker run --rm -e CACHE=/cache -e OWNER="$(id -u):$(id -g)" -v "$PWD:/src" -v "$PWD/cache:/cache"
+          ${{ matrix.image }} sh /src/packaging/linux/build.sh
+      - name: What was built can be kept
+        run: sudo chown -R "$(id -u):$(id -g)" cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.libc }}-${{ matrix.arch }}
+          path: dist/nexchat*
+
+  check:
+    needs: build
+    if: ${{ !cancelled() }}    # some of them may be there
+    strategy:
+      fail-fast: false
+      matrix:
+        libc: [glibc, musl]
+        arch: [x86_64, aarch64]
+        include:
+          - { libc: glibc, arch: x86_64, images: 'debian:12 debian:stable ubuntu:22.04 ubuntu:latest fedora:latest rockylinux:9 opensuse/tumbleweed archlinux:latest', tar: 'debian:stable fedora:latest' }
+          - { libc: glibc, arch: aarch64, images: 'debian:12 debian:stable ubuntu:22.04 ubuntu:latest fedora:latest rockylinux:9 opensuse/tumbleweed', tar: 'debian:stable fedora:latest' }
+          - { libc: musl, images: 'alpine:latest' }
+    name: check (${{ matrix.libc }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-${{ matrix.libc }}-${{ matrix.arch }}
+          path: dist
+      - name: Install and run
+        run: |
+          failed=
+          check () { echo "::group::$*"; docker run --rm -v "$PWD:/src:ro" "$1" sh /src/packaging/linux/check.sh $2 || failed="$failed $1$2"; echo "::endgroup::"; }
+          for i in ${{ matrix.images }}; do check "$i" ""; done
+          for i in ${{ matrix.tar }}; do check "$i" tar; done
+          [ -z "$failed" ] || { echo "::error::failed on$failed"; exit 1; }

@@ -96,6 +96,12 @@ def rpaths(path):
     return out
 
 
+def minos(path):
+    """the oldest macOS it runs on, as it was built"""
+    words = run("otool", "-l", path).split()
+    return words[words.index("minos") + 1]
+
+
 def fix(path, to_fw):
     """point path's library references into Frameworks; to_fw is the
     relative path from path's directory to Contents/Frameworks"""
@@ -195,6 +201,9 @@ if ossl:
 # whose code is in here
 for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
     shutil.copy2(os.path.join(os.path.dirname(HERE), name), res)
+# (and of what's linked in: osx/openssl.sh)
+if os.environ.get("NX_LICENSES"):
+    shutil.copytree(os.environ["NX_LICENSES"], os.path.join(res, "licenses"), dirs_exist_ok=True)
 
 # icons
 shutil.copy2(os.path.join(HERE, "nexchat.icns"), os.path.join(res, "nexchat.icns"))
@@ -212,7 +221,7 @@ with open(os.path.join(contents, "Info.plist"), "wb") as f:
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
         "CFBundleVersion": version,
-        "LSMinimumSystemVersion": "11.0",
+        "LSMinimumSystemVersion": minos(exe),
         "LSApplicationCategoryType": "public.app-category.social-networking",
         "NSHighResolutionCapable": True,
         "NSSupportsAutomaticGraphicsSwitching": True,

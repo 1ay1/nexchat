@@ -1,10 +1,11 @@
 name: Release
 # Push a tag like v0.1.0 (or run it by hand with a version) and this builds
 # every package and attaches them to a GitHub Release:
-#   macOS        nexchat-<v>-macos-arm64.dmg
+#   macOS        nexchat-<v>-macos-{arm64,x86_64}.dmg
 #   Windows      nexchat-<v>-windows-{x64,arm64}-setup.exe (installer)
 #                nexchat-<v>-windows-{x64,arm64}-portable.zip
-#   Linux        nexchat-<v>-linux-{x86_64,aarch64}.flatpak
+#   Linux        nexchat-<v>-linux-{x86_64,aarch64}.flatpak, .tar.gz, and the
+#                .deb, .rpm, .apk and .pkg.tar.zst of packaging/linux
 #   source       nexchat-<v>.tar.xz
 # What's done is published: a package whose tests fail on its system (the same
 # workflows every push to master runs), or that couldn't be built, is left out.
@@ -152,6 +153,12 @@ jobs:
           name: flatpak-${{ matrix.arch }}
           path: '*.flatpak'
 
+  linux:
+    needs: source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux-packages.yml
+
   # after source: a tag that disagrees with meson.build stops there
   test-linux:
     needs: source
@@ -175,7 +182,7 @@ jobs:
   # GitHub had no machine for, doesn't hold back the others. "Re-run failed
   # jobs" adds it to the release later
   release:
-    needs: [source, windows, flatpak, test-linux, test-macos, test-windows]
+    needs: [source, windows, flatpak, linux, test-linux, test-macos, test-windows]
     if: ${{ !cancelled() && needs.source.result == 'success' }}
     runs-on: ubuntu-latest
     env:
@@ -192,29 +199,46 @@ jobs:
         run: |
           cd dist
           rm -f testlog.txt    # of tests that failed
-          # not what fails its tests (the Mac's comes from its tests' own job)
+          # not what fails its tests, or the check of the package itself (a job
+          # without steps had no machine: that says nothing of it)
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
-            --jq '.jobs[] | select(.conclusion == "failure") | .name' > ../failed
+            --jq '.jobs[] | select(.conclusion == "failure" and (.steps | length) > 0) | .name' > ../failed
           cat ../failed
+          packages () { rm -f nexchat-*-linux-"$1".tar.gz nexchat-*."$1".rpm nexchat-*-"$1".pkg.tar.zst nexchat_*_"$2".deb; }    # of glibc
           while read -r job; do
             case $job in
-            test-linux*-arm*) rm -f nexchat-*-linux-aarch64* ;;
-            test-linux*) rm -f nexchat-*-linux-x86_64* ;;
+            test-linux*-arm*) packages aarch64 arm64; rm -f nexchat-*-linux-aarch64.flatpak nexchat_*_aarch64.apk ;;
+            test-linux*) packages x86_64 amd64; rm -f nexchat-*-linux-x86_64.flatpak nexchat_*_x86_64.apk ;;
+            linux*check*musl*aarch64*) rm -f nexchat_*_aarch64.apk ;;
+            linux*check*musl*) rm -f nexchat_*_x86_64.apk ;;
+            linux*check*aarch64*) packages aarch64 arm64 ;;
+            linux*check*) packages x86_64 amd64 ;;
+            test-macos*check*x86_64*) rm -f nexchat-*-macos-x86_64.dmg ;;
+            test-macos*check*) rm -f nexchat-*-macos-arm64.dmg ;;
             test-windows*arm64*) rm -f nexchat-*-windows-arm64* ;;
             test-windows*) rm -f nexchat-*-windows-x64* ;;
             esac
           done < ../failed
           ls nexchat-"$V"-*    # the source alone is no release
-          row () { if [ -s "nexchat-$V-$1" ]; then echo "$2" | sed "s/@/nexchat-$V-$1/"; else echo "nexchat-$V-$1" >> ../missing; fi; }
+          file () { case $1 in _*) echo "nexchat$1" ;; *) echo "nexchat-$V-$1" ;; esac; }
+          row () { f=$(file "$1"); if [ -s "$f" ]; then echo "$2" | sed "s/@/$f/"; else echo "$f" >> ../missing; fi; }
           {
             printf '## Downloads\n\n| | |\n|---|---|\n'
-            row macos-arm64.dmg '| **macOS** (Apple Silicon) | `@`: open it, drag nexchat to Applications. First launch: right-click nexchat > Open (the app isn'"'"'t notarized yet). |'
+            row macos-arm64.dmg '| **macOS** (Apple Silicon) | `@`: open it, drag nexchat to Applications. First launch: right-click nexchat > Open (the app isn'"'"'t notarized yet). macOS 13.3 or later. |'
+            row macos-x86_64.dmg '| **macOS** (Intel) | `@`: the same |'
             row windows-x64-setup.exe '| **Windows** installer | `@`: Start menu entry, uninstaller, irc:// links. |'
             row windows-x64-portable.zip '| **Windows** portable | `@`: unzip anywhere, run `nexchat.bat`; settings stay in the folder. |'
             row windows-arm64-setup.exe '| **Windows on Arm** installer | `@` |'
             row windows-arm64-portable.zip '| **Windows on Arm** portable | `@` |'
-            row linux-x86_64.flatpak '| **Linux** | `@`: `flatpak install --user nexchat-*.flatpak` |'
-            row linux-aarch64.flatpak '| **Linux** on ARM | `@`: the same |'
+            for a in "x86_64 amd64" "aarch64 arm64"; do
+              set -- $a
+              row "_$V-1_$2.deb" "| **Debian, Ubuntu, Mint** ($1) | \`@\`: \`sudo apt install ./nexchat_*.deb\` |"
+              row "1.$1.rpm" "| **Fedora, RHEL, openSUSE** ($1) | \`@\`: \`sudo dnf install ./nexchat-*.rpm\` |"
+              row "1-$1.pkg.tar.zst" "| **Arch** ($1) | \`@\`: \`sudo pacman -U nexchat-*.pkg.tar.zst\` |"
+              row "_$V-r1_$1.apk" "| **Alpine** ($1) | \`@\`: \`sudo apk add --allow-untrusted ./nexchat_*.apk\` |"
+              row "linux-$1.tar.gz" "| **Any Linux** ($1) | \`@\`: no install, unpack it and run \`bin/nexchat\` |"
+              row "linux-$1.flatpak" "| **Flatpak** ($1) | \`@\`: \`flatpak install --user nexchat-*.flatpak\` |"
+            done
             echo "| Source | \`nexchat-$V.tar.xz\` |"
             if [ -s ../missing ]; then
               printf '\nNot built yet, and added here when they are:\n'

@@ -32,7 +32,9 @@ maya_opts.add_cmake_defines({
   'CMAKE_POSITION_INDEPENDENT_CODE': true,
 })
 # the same language and C++ library as the rest; its warnings are its own
-maya_opts.append_compile_args('cpp', fe_cpp_args + '-w', target: 'maya')
+# (macOS: its HTML, which isn't in nexchat, reads numbers with what's new in 26)
+maya_opts.append_compile_args('cpp', fe_cpp_args + '-w'
+  + (host_machine.system() == 'darwin' ? ['-D_LIBCPP_DISABLE_AVAILABILITY'] : []), target: 'maya')
 maya_opts.set_install(false)
 maya_proj = cmake.subproject('maya', options: maya_opts)
 # Its include dirs by hand: an older meson's cmake module also lists

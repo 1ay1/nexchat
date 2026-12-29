@@ -1,0 +1,39 @@
+# nexchat's portable build (build.sh, which runs this) as a native package for
+# each distribution.
+name: nexchat
+version: ${VERSION}
+release: 1
+arch: ${ARCH}
+platform: linux
+section: net
+priority: optional
+maintainer: Ayush Bhat <tfeayush@gmail.com>
+vendor: nexchat
+homepage: https://1ay1.github.io/nexchat/
+license: MIT
+description: |
+  IRC client for the desktop and the terminal: HexChat, continued.
+  The same window, menus and keys as HexChat, with IRCv3 and bouncers, and
+  "nexchat --tui" in a terminal. HexChat's settings, themes and scripts work.
+contents:
+  - src: stage/usr/
+    dst: /usr
+    type: tree
+# the window loads these when it opens; the terminal needs none of them
+overrides:
+  deb:
+    depends: [libc6 (>= 2.34), libstdc++6, ca-certificates]
+    recommends:
+      - libwayland-client0
+      - libxkbcommon0
+      - libvulkan1
+      - libpython3.14 | libpython3.13 | libpython3.12 | libpython3.11 | libpython3.10
+      - fonts-dejavu-core
+    suggests: [libenchant-2-2]
+  rpm:
+    depends: [ca-certificates]
+    recommends: [libvulkan.so.1()(64bit), libwayland-client.so.0()(64bit), libxkbcommon.so.0()(64bit), python3]
+  archlinux:
+    depends: [glibc, gcc-libs, ca-certificates, wayland, libxkbcommon]
+  apk:
+    depends: [ca-certificates-bundle, wayland-libs-client, libxkbcommon]
