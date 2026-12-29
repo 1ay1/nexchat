@@ -16,9 +16,9 @@ description: |
   The same window, menus and keys as HexChat, with IRCv3 and bouncers, and
   "nexchat --tui" in a terminal. HexChat's settings, themes and scripts work.
 contents:
-  - src: stage/usr/
+  - src: stage/usr/**/*    # (not "type: tree": Alpine doesn't take an .apk made so)
     dst: /usr
-    type: tree
+  - { src: nexchat, dst: /usr/bin/nexchat-tui, type: symlink }
 # the window loads these when it opens; the terminal needs none of them
 overrides:
   deb:

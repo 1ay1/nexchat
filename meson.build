@@ -16,7 +16,8 @@ if portable
   add_project_arguments('-DNX_PORTABLE', language: ['c', 'cpp'])
 endif
 
-# -Doptimization=s, as the packages have it: half the code. What draws stays fast
+# -Doptimization=s -Ddebug=false, as the packages have it: half the code. What draws
+# stays fast. (With --buildtype=release beside it, meson 1.9 forgets the s)
 draw_opt = get_option('optimization') == 's' ? '2' : get_option('optimization')
 ui_opt = get_option('optimization') == 's' ? 's' : '2'
 

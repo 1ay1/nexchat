@@ -88,7 +88,7 @@ export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 # ---- nexchat ----
 build=$work/build
 [ -f "$build/build.ninja" ] || meson setup "$build" $src --prefix=/usr --libdir=lib \
-	--buildtype=release -Doptimization=s -Dportable=true \
+	-Doptimization=s -Ddebug=false -Dportable=true \
 	-Dgui=enabled -Dtui=enabled -Ddbus=enabled -Dwith-perl=false -Dinstall-hexchat-compat=false
 # a file that has all of mayag takes 4 GB to compile
 memory=$(( $(sed -n 's/^MemAvailable: *\([0-9]*\) kB/\1/p' /proc/meminfo) / 4000000 ))
@@ -129,6 +129,7 @@ fi
 get nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v$nfpm/nfpm_${nfpm}_Linux_$nfpm_arch.tar.gz $nfpm_sum
 tar -xzf "$cache/nfpm.tar.gz" -C "$work" nfpm
 cd "$work"    # stage/ in nfpm.yaml
+rm "$stage/usr/bin/nexchat-tui"    # (named there)
 for f in $formats; do
 	VERSION=$version ARCH=$goarch ./nfpm pkg -f $src/packaging/linux/nfpm.yaml -p "$f" -t $src/dist/
 done

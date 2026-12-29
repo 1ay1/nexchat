@@ -55,7 +55,7 @@
       "name": "nexchat",
       "buildsystem": "meson",
       "config-opts": [
-        "--buildtype=release",
+        "-Ddebug=false",
         "-Doptimization=s",
         "-Dwith-perl=false",
         "-Dwith-lua=luajit",

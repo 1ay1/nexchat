@@ -23,7 +23,7 @@ if command -v apt-get >/dev/null; then
 elif command -v dnf >/dev/null; then
 	install='dnf install -y -q' pkg=$(echo $dist/nexchat-*.$arch.rpm) more="/usr/bin/script python3"
 elif command -v zypper >/dev/null; then
-	install='zypper --non-interactive --quiet install --allow-unsigned-rpm' pkg=$(echo $dist/nexchat-*.$arch.rpm) more="/usr/bin/script python3"
+	install='zypper --non-interactive --quiet install --allow-unsigned-rpm' pkg=$(echo $dist/nexchat-*.$arch.rpm) more="util-linux python3"
 elif command -v apk >/dev/null; then
 	install='apk add -q --allow-untrusted' pkg=$(echo $dist/nexchat_*_$arch.apk) more='util-linux-misc python3'
 elif command -v pacman >/dev/null; then
