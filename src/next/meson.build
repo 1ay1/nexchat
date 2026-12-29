@@ -10,6 +10,7 @@ next_defs = []
 # each UI's own files are compiled with its names for the nx_ui_* functions
 # (ui-names.h), so in a library of their own
 if have_gui
+  desktop_test = []
   if system == 'windows'
     desktop = files('desktop-windows.cpp')
     next_deps += libssl_dep         # its version, in About
@@ -17,14 +18,26 @@ if have_gui
     add_languages('objc', native: false)
     desktop = files('desktop-mac.cpp', '../fe-mayag/platform/mac.m')
   else
-    desktop = files('desktop-linux.cpp', 'tray-linux.cpp', 'desktop-test.cpp')
+    desktop = files('desktop-linux.cpp', 'tray-linux.cpp')
+    desktop_test = files('desktop-test.cpp')
   endif
-  next_libs += static_library('next_window', 'window.cpp', 'window-test.cpp', desktop, ui_names_h, logo_h,
-    include_directories: include_directories('../app/shell', '../fe-core', '../fe-mayag', '../fe-mayag/app', '../fe-mayag/app/windows',
-      '../fe-mayag/platform', '../fe-mayag/widgets'),
+  window_inc = include_directories('../app/shell', '../fe-core', '../fe-mayag', '../fe-mayag/app', '../fe-mayag/app/windows',
+    '../fe-mayag/platform', '../fe-mayag/widgets')
+  # all of mayag is compiled in each file that runs the window: 4 GB of memory
+  # with -g, and three of them at once are more than a build machine has
+  window_args = mayag_args + next_bus_args + ['-DNX_UI_GUI', next_version, '-g0']
+  next_libs += static_library('next_window', 'window.cpp', desktop, ui_names_h, logo_h,
+    include_directories: window_inc,
     dependencies: next_deps + mayag_deps,
-    cpp_args: mayag_args + next_bus_args + ['-DNX_UI_GUI', next_version],
+    cpp_args: window_args,
     objc_args: ['-fobjc-arc', '-DNX_UI_GUI'],
+    override_options: ['cpp_std=none'],
+  )
+  # the window driven by its tests
+  next_libs += static_library('next_window_test', 'window-test.cpp', desktop_test, ui_names_h, logo_h,
+    include_directories: window_inc,
+    dependencies: next_deps + mayag_deps,
+    cpp_args: window_args + '-O1',
     override_options: ['cpp_std=none'],
   )
   next_libs += nexchat_gui_lib
