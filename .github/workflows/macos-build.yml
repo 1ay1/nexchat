@@ -48,13 +48,13 @@ jobs:
           key: macos-libs-${{ hashFiles('osx/openssl.sh') }}-13.3
       - name: OpenSSL
         run: |
-          sh osx/openssl.sh arm64 ~/nx-libs/arm64
-          sh osx/openssl.sh x86_64 ~/nx-libs/x86_64
+          sh osx/openssl.sh arm64 ~/nx-libs/openssl/arm64
+          sh osx/openssl.sh x86_64 ~/nx-libs/openssl/x86_64
 
       - name: Configure
         run: >-
           CXX=$(brew --prefix llvm)/bin/clang++ meson setup build
-          -Dpkg_config_path=$HOME/nx-libs/arm64/lib/pkgconfig
+          -Dpkg_config_path=$HOME/nx-libs/openssl/arm64/lib/pkgconfig
           --buildtype=release
           -Doptimization=s
           -Dgui=enabled
@@ -92,7 +92,6 @@ jobs:
       - name: App bundle
         if: ${{ !cancelled() }}    # a failed test says nothing of the app
         run: |
-          export NX_LICENSES=$HOME/nx-libs/arm64/licenses
           ninja -C build app
           sh osx/check-app.sh build/nexchat.app
           v=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" meson.build)
@@ -127,9 +126,9 @@ jobs:
           endian = 'little'
           EOF
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
-          export SDKROOT NX_LICENSES=$HOME/nx-libs/x86_64/licenses
+          export SDKROOT
           meson setup build-intel --cross-file intel.ini --buildtype=release -Doptimization=s \
-            -Dpkg_config_path="$HOME/nx-libs/x86_64/lib/pkgconfig" \
+            -Dpkg_config_path="$HOME/nx-libs/openssl/x86_64/lib/pkgconfig" \
             -Dgui=enabled -Dtui=enabled -Ddbus=disabled -Dwith-perl=false -Dwith-python=false -Dwith-lua=false
           ninja -C build-intel -k 0 app
           v=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" meson.build)

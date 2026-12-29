@@ -17,14 +17,14 @@ settings of nexchat that a plugin or script can reach.
 Each language is a plugin of its own, and a package can be built without it.
 This is what each package is built with:
 
-| Language | File endings | Linux (Arch package) | Flatpak | macOS app | Windows |
-|---|---|---|---|---|---|
-| Python 3 | `.py` | yes | yes | no | yes |
-| Lua | `.lua`, `.luac` | yes (LuaJIT) | yes (LuaJIT) | no | yes (LuaJIT) |
-| Perl | `.pl` | yes | no | no | no |
-| C (compiled plugins) | `.so`, `.dylib` on macOS, `.dll` on Windows | yes | yes | yes | yes |
+| Language | File endings | Linux packages | Arch, `nexchat-git` | Flatpak | macOS app | Windows |
+|---|---|---|---|---|---|---|
+| Python 3 | `.py` | yes, with your Python 3.9 or later | yes | yes | no | yes |
+| Lua | `.lua`, `.luac` | yes (LuaJIT) | yes (LuaJIT) | yes (LuaJIT) | no | yes (LuaJIT) |
+| Perl | `.pl` | no | yes | no | no | no |
+| C (compiled plugins) | `.so`, `.dylib` on macOS, `.dll` on Windows | yes | yes | yes | yes | yes |
 
-On Arch the interpreters are optional dependencies of the package. Install
+In `nexchat-git` the interpreters are optional dependencies of the package. Install
 `python` for Python scripts, `luajit` for Lua scripts and `perl` for Perl
 scripts.
 

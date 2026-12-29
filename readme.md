@@ -58,7 +58,7 @@ yay -S nexchat-git
 
 No admin rights needed; run the same line again to update. The scripts check every download against the release's `SHA256SUMS.txt`. On Linux it installs the Flatpak (and tells you how to get `flatpak` if you don't have it).
 
-Or download by hand from the [Releases page](https://github.com/1ay1/nexchat/releases/latest): Windows installer or portable zip (x64, Arm), macOS `.dmg` (Apple Silicon), Linux `.flatpak` (x86_64, aarch64).
+Or download by hand from the [Releases page](https://github.com/1ay1/nexchat/releases/latest): Windows installer or portable zip (x64, Arm), macOS `.dmg` (Apple Silicon, Intel), and for Linux (x86_64, aarch64) a `.deb`, `.rpm`, `.apk`, Arch package, `.tar.gz` or `.flatpak`.
 
 ## Building
 
@@ -89,7 +89,7 @@ Set the version in `meson.build`, commit, then tag and push it:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-`.github/workflows/release.yml` builds every package (`osx/make-dmg.sh`, `win32/package.sh` for the installer and the portable zip, the Flatpak and a source tarball) and publishes them as a GitHub Release with checksums.
+`.github/workflows/release.yml` builds every package (`osx/make-dmg.sh`, `win32/package.sh` for the installer and the portable zip, `packaging/linux` for the `.deb`, `.rpm`, `.apk`, Arch package and `.tar.gz`, the Flatpak and a source tarball) and publishes them as a GitHub Release with checksums.
 
 `NEXCHAT_SHOT=out.png build/src/next/nexchat ...` draws the window into a file instead of opening it.
 

@@ -33,10 +33,10 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            cache/prefix-${{ matrix.libc }}
-            cache/ccache-${{ matrix.libc }}
-            cache/luajit
-            cache/openssl-*/LICENSE.txt
+            cache/*/prefix
+            cache/*/ccache
+            cache/*/luajit/COPYRIGHT
+            cache/*/openssl-*/LICENSE.txt
           key: linux-packages-${{ matrix.libc }}-${{ matrix.arch }}-${{ hashFiles('packaging/linux/build.sh') }}-${{ github.sha }}
           restore-keys: linux-packages-${{ matrix.libc }}-${{ matrix.arch }}-${{ hashFiles('packaging/linux/build.sh') }}-
       # docker by hand, not `container:`: GitHub's own steps don't run in Alpine on Arm

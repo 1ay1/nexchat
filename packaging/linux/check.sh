@@ -37,9 +37,12 @@ if [ "${1:-}" = tar ]; then
 	tar -C "$tmp" -xzf $dist/nexchat-*-linux-"$arch".tar.gz
 	exe=$(echo "$tmp"/nexchat-*/bin/nexchat)
 	pkg=
+	[ -z "${deb:-}" ] || more="$more ^libpython3\.[0-9]+(t64)?\$"    # what the .deb recommends
 fi
+set -f
 # shellcheck disable=SC2086
 $install $pkg $more >"$tmp/install" 2>&1 || { cat "$tmp/install"; exit 1; }
+set +f
 
 want=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" /src/meson.build)
 got=$("$exe" --version)
@@ -64,11 +67,9 @@ hexchat.hook_timer(1000, function()
 	local py = io.open(dir .. '/python.txt')
 	if not py then return true end
 	py:close()
-	local names = {}
-	for p in hexchat.iterate('plugins') do names[#names + 1] = p.name end
-	table.sort(names)
-	local f = io.open(dir .. '/plugins.txt', 'w')
-	f:write(table.concat(names, ' '))
+	hexchat.command('SETKEY #nexchat secret')    -- FiSH keeps it encrypted, with Blowfish
+	local f = io.open(dir .. '/lua.txt', 'w')
+	f:write(jit.version)
 	f:close()
 	hexchat.command('killall')
 end)
@@ -80,8 +81,8 @@ grep -aq Window "$tmp/out" || fail "it drew nothing"
 say "nexchat --tui starts, and quits when asked"
 [ -s "$tmp/cfg/python.txt" ] || fail "the Python script didn't run"
 say "a Python script runs, in Python $(cat "$tmp/cfg/python.txt")"
-[ -s "$tmp/cfg/plugins.txt" ] || fail "the Lua script didn't run"
-for p in Checksum FiSHLiM Lua Python Sysinfo; do
-	grep -qiw "$p" "$tmp/cfg/plugins.txt" || fail "no $p among the plugins: $(cat "$tmp/cfg/plugins.txt")"
-done
-say "a Lua script runs; plugins: $(cat "$tmp/cfg/plugins.txt")"
+[ -s "$tmp/cfg/lua.txt" ] || fail "the Lua script didn't run"
+say "a Lua script runs, in $(cat "$tmp/cfg/lua.txt")"
+grep -q '+OK' "$tmp"/cfg/addon_fishlim.conf || fail "FiSH kept no key"
+say "FiSH encrypts"
+! grep -aqE "Can't load|couldn't start" "$tmp/out" || fail "a plugin didn't load"

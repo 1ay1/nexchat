@@ -25,6 +25,14 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-29" version="0.5.3">
+      <description>
+        <ul>
+          <li>Linux: packages for Debian, Ubuntu, Fedora, RHEL, openSUSE, Arch and Alpine, and one to unpack anywhere, all with the terminal client</li>
+          <li>macOS: a package for Intel Macs, and nexchat runs on macOS 13.3 and later: 0.5.2 was built for macOS 26 only</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-29" version="0.5.2">
       <description>
         <ul>

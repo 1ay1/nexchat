@@ -122,6 +122,7 @@ nexchat = executable('nexchat', next_sources, ui_calls_c,
   link_depends: files('exports.list'),
   override_options: ['cpp_std=none'],
   install: true,
+  install_rpath: portable ? '$ORIGIN/../lib/nexchat' : '',   # its own OpenSSL
   win_subsystem: 'windows',     # no console window (there's no terminal UI there yet)
 )
 

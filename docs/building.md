@@ -157,6 +157,7 @@ NEXCHAT_SHOT=out.png NEXCHAT_SHOT_MS=3000 build/src/next/nexchat
 | Package | How it is made |
 |---|---|
 | Arch | `makepkg -si` in `packaging/arch/nexchat-git`. It builds the latest master with both interfaces and the Lua, Perl and Python plugins. It sets `-Dinstall-hexchat-compat=false`, so it installs next to HexChat. |
+| Linux packages | `docker run --rm -v "$PWD:/src" almalinux:9 sh /src/packaging/linux/build.sh` writes the `.deb`, `.rpm`, Arch package and `.tar.gz` to `dist/`; with `alpine:edge`, the `.apk`. `packaging/linux/check.sh` installs and runs one in a container of its distribution. |
 | macOS disk image | `ninja -C build app`, then `sh osx/make-dmg.sh build/nexchat.app 0.5.0` writes `dist/nexchat-0.5.0-macos-<arch>.dmg`. |
 | Windows | Set up with `--prefix=/ucrt64`, build, then `sh win32/package.sh build 0.5.0`. It writes the portable zip to `dist/`, and the installer too if Inno Setup's `iscc` is on your `PATH`. It needs `ntldd` and `7z`. |
 | Flatpak | The manifest is `flatpak/io.github.nexchat.json`. It builds the window without the terminal client. |
@@ -172,7 +173,7 @@ git tag v0.5.0 && git push origin v0.5.0
 `.github/workflows/release.yml` does the rest:
 
 1. It checks that the tag and the version in `meson.build` agree, and makes the source tarball.
-2. It builds the macOS `.dmg`, the Windows installers and portable zips, and the Linux `.flatpak`s (x64 and ARM).
+2. It builds the macOS `.dmg`s (Apple Silicon and Intel), the Windows installers and portable zips, and the Linux packages and `.flatpak`s (x64 and ARM).
 3. It runs the tests on Linux, macOS and Windows. A package whose tests fail is left out.
 4. It writes `SHA256SUMS.txt` and publishes what's done as a GitHub Release, whose notes say what's missing. "Re-run failed jobs" adds that later.
 

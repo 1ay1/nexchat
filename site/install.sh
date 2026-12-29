@@ -47,8 +47,8 @@ if [ -z "$want" ]; then
 	want=${loc##*/v}
 	case $want in ''|*/*) die "couldn't find the latest release ($loc)" ;; esac
 	# a release can be out before its Mac package is: then the newest that has one
-	if [ "$(uname -s)" = Darwin ] && ! curl -fsSI -o /dev/null "$repo/releases/download/v$want/nexchat-$want-macos-arm64.dmg" 2>/dev/null; then
-		mac=$(curl -fsSL https://api.github.com/repos/1ay1/nexchat/releases | grep -o 'nexchat-[0-9.]*-macos-arm64\.dmg' | head -n 1 | cut -d- -f2)
+	if [ "$(uname -s)" = Darwin ] && ! curl -fsSI -o /dev/null "$repo/releases/download/v$want/nexchat-$want-macos-$(uname -m).dmg" 2>/dev/null; then
+		mac=$(curl -fsSL https://api.github.com/repos/1ay1/nexchat/releases | grep -o "nexchat-[0-9.]*-macos-$(uname -m)\.dmg" | head -n 1 | cut -d- -f2)
 		[ -z "$mac" ] || { say "nexchat $want has no Mac package yet: $mac is the newest that does"; want=$mac; }
 	fi
 fi
@@ -88,8 +88,7 @@ say "${b}nexchat $want${r} ${d}for $os $arch${r}"
 
 case $os in
 Darwin)
-	[ "$arch" = arm64 ] || die "there's no Intel Mac build yet: build from source ($repo#building)"
-	f=nexchat-$want-macos-arm64.dmg
+	f=nexchat-$want-macos-$arch.dmg
 	fetch "$f"
 	apps=/Applications
 	[ -w "$apps" ] || { apps=$HOME/Applications; run mkdir -p "$apps"; }

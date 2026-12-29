@@ -8,10 +8,11 @@ One line installs the latest release. Run the same line again to update. None of
 
 | System | Command |
 |---|---|
-| macOS (Apple Silicon, macOS 11 or later) | `curl -fsSL https://1ay1.github.io/nexchat/install.sh \| sh` |
+| macOS 13.3 or later (Apple Silicon, Intel) | `curl -fsSL https://1ay1.github.io/nexchat/install.sh \| sh` |
 | macOS, with Homebrew | `brew install --cask 1ay1/nexchat/nexchat` |
 | Linux (x86_64, aarch64) | `curl -fsSL https://1ay1.github.io/nexchat/install.sh \| sh` |
-| Arch Linux | `yay -S nexchat-git` |
+| Debian, Ubuntu, Fedora, openSUSE, Arch, Alpine | [a package](#packages) from the release |
+| Arch Linux, the latest code | `yay -S nexchat-git` |
 | Windows (64-bit, x64 or Arm), in PowerShell | `irm https://1ay1.github.io/nexchat/install.ps1 \| iex` |
 
 The two scripts check what they download against the release's `SHA256SUMS.txt` and stop if it doesn't match.
@@ -26,13 +27,13 @@ curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh
 
 The script:
 
-- downloads `nexchat-<version>-macos-arm64.dmg` and checks it,
+- downloads `nexchat-<version>-macos-arm64.dmg` (`-macos-x86_64.dmg` on an Intel Mac) and checks it,
 - copies `nexchat.app` into `/Applications`, or into `~/Applications` if it can't write there, replacing an older copy,
 - writes a small `nexchat` command to `~/.local/bin`, so you can type `nexchat` in a terminal. A file of your own with that name is left alone.
 
 Start it with `open -a nexchat` or from Applications. If the script says `~/.local/bin` isn't on your `PATH`, add it to use the `nexchat` command.
 
-There is no Intel Mac build. On an Intel Mac, [build from source](building.md).
+The Intel package is there from 0.5.3 on.
 
 > [!NOTE]
 > If nexchat is running while you update, it keeps the old version until you quit and reopen it.
@@ -47,7 +48,7 @@ Download the `.dmg` from [GitHub Releases](https://github.com/1ay1/nexchat/relea
 curl -fsSL https://1ay1.github.io/nexchat/install.sh | sh
 ```
 
-On Linux nexchat comes as a Flatpak, a package format that runs the same on every distribution. The script:
+On Linux the script installs the Flatpak, a package format that runs the same on every distribution. It:
 
 - needs the `flatpak` command. If it's missing, the script prints the command that installs it on your distribution and stops. Install it, then run the script again.
 - downloads `nexchat-<version>-linux-x86_64.flatpak` (`-linux-aarch64` on ARM) and checks it,
@@ -59,9 +60,24 @@ Start it with `nexchat` or from your app menu. The window needs a Wayland sessio
 The aarch64 package is there from 0.5.0 on. On other machines [build from source](building.md).
 
 > [!NOTE]
-> The Flatpak is built without the terminal client. For `nexchat --tui` on Linux, use the Arch package or build from source.
+> The Flatpak is built without the terminal client. The [packages](#packages) have it: `nexchat --tui`.
 
-### By hand
+### Packages
+
+From 0.5.3 on, every release has a package for each of these, for x86_64 and ARM (aarch64). Download yours from [GitHub Releases](https://github.com/1ay1/nexchat/releases/latest), then install it in the folder it's in:
+
+| Distribution | File | Command |
+|---|---|---|
+| Debian 12, Ubuntu 22.04, Mint 21 or later | `nexchat_<version>-1_amd64.deb`, `_arm64.deb` | `sudo apt install ./nexchat_*.deb` |
+| Fedora, RHEL 9 or later, Rocky, Alma | `nexchat-<version>-1.x86_64.rpm`, `.aarch64.rpm` | `sudo dnf install ./nexchat-*.rpm` |
+| openSUSE | the same `.rpm` | `sudo zypper install --allow-unsigned-rpm ./nexchat-*.rpm` |
+| Arch | `nexchat-<version>-1-x86_64.pkg.tar.zst`, `-aarch64` | `sudo pacman -U nexchat-*.pkg.tar.zst` |
+| Alpine | `nexchat_<version>-r1_x86_64.apk`, `_aarch64.apk` | `sudo apk add --allow-untrusted ./nexchat_*.apk` |
+| Any other with glibc 2.34 or later | `nexchat-<version>-linux-x86_64.tar.gz`, `-aarch64` | Unpack it anywhere and run `bin/nexchat`. Nothing is installed. |
+
+They have the window, the terminal client (`nexchat --tui`), and Lua and Python scripts. Python scripts need Python 3.9 or later on your system. Perl scripts need a build from source, or `nexchat-git` on Arch. To update, install the newer package the same way.
+
+### The Flatpak by hand
 
 Download the `.flatpak` file from [GitHub Releases](https://github.com/1ay1/nexchat/releases/latest), then:
 
@@ -116,7 +132,7 @@ nexchat --tui
 | Install | Terminal client |
 |---|---|
 | macOS | Yes. Without the `nexchat` command: `/Applications/nexchat.app/Contents/MacOS/nexchat --tui` |
-| Arch package, built from source | Yes |
+| Linux packages, built from source | Yes |
 | Linux Flatpak | No |
 | Windows | No, not yet |
 
@@ -166,7 +182,8 @@ If the two differ, don't run the file. Download it again.
 | macOS | Move `nexchat.app` from Applications to the Trash. Delete `~/.local/bin/nexchat` if the script made it. |
 | Homebrew | `brew uninstall --cask nexchat` |
 | Linux Flatpak | `flatpak uninstall --user io.github.nexchat`, then delete `~/.local/bin/nexchat`. |
-| Arch | `sudo pacman -R nexchat-git` |
+| Linux packages | `sudo apt remove nexchat`, `sudo dnf remove nexchat`, `sudo zypper remove nexchat`, `sudo pacman -R nexchat` (or `nexchat-git`), `sudo apk del nexchat` |
+| Linux `.tar.gz` | Delete the folder. |
 | Windows installer | Uninstall nexchat in Settings > Apps. |
 | Windows portable | Delete the folder. |
 

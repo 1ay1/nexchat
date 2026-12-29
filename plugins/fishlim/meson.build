@@ -22,7 +22,6 @@ fishlim_plugin = shared_module('fishlim', fishlim_sources,
   install_dir: plugindir,
   name_prefix: '',
   vs_module_defs: 'fishlim.def',
-  link_args: portable ? ['-Wl,--exclude-libs,ALL'] : [],   # OpenSSL is in it: not for Python's ssl to find
 )
 
 if have_tui and system != 'windows'

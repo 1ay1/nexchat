@@ -6,8 +6,8 @@ What nexchat needs on a Mac and how it behaves there: the menu bar, Cmd shortcut
 
 | | |
 |---|---|
-| Mac | Apple Silicon. There is no Intel build: [build from source](building.md). |
-| macOS | 11 or later. |
+| Mac | Apple Silicon, or Intel from 0.5.3 on. Each has its own `.dmg`. |
+| macOS | 13.3 or later. |
 | Admin rights | Not needed. |
 
 ## Installing
@@ -124,7 +124,6 @@ Settings, logs and scripts are in `~/.config/nexchat`, the same place as on Linu
 ## What is not there yet
 
 - A notarised app (see Installing).
-- An Intel build.
 - The downloaded app has no Lua, Perl or Python script plugins. Build from source for those. See [scripts](scripts.md).
 - `--existing`, which hands a link or command to a nexchat that is already running. It needs D-Bus, which the Mac build doesn't use.
 - Screen readers can't read the window. The terminal client works with your terminal's.

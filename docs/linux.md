@@ -10,7 +10,7 @@ The window needs a Wayland session. Wayland is the display system of most curren
 |---|---|
 | A Wayland compositor | The window. |
 | `libwayland-client`, `libxkbcommon` | Loaded when the window opens. |
-| OpenSSL | TLS (encryption). |
+| OpenSSL | TLS (encryption). The release's packages have it built in. |
 | A D-Bus session bus | Notifications, the file chooser, light and dark, the tray icon. |
 | Enchant 2 (optional) | Spell checking. Without it, spelling is off. |
 
@@ -124,7 +124,7 @@ Things to know:
 nexchat --tui
 ```
 
-The Arch package and builds from source have it. The Flatpak doesn't. See [the terminal client](terminal.md).
+The [Linux packages](install.md#packages) and builds from source have it. The Flatpak doesn't. See [the terminal client](terminal.md).
 
 ## BSD
 
@@ -135,7 +135,7 @@ There is no BSD package: [build from source](building.md). The window's Wayland 
 | Problem | What to do |
 |---|---|
 | No window opens. Started from a terminal, it prints `mayag: could not open a window`. | No Wayland compositor was found. Log in to a Wayland session, or run `nexchat --tui`. |
-| `nexchat: this one was built without the terminal UI` | That build has no terminal client (the Flatpak, for example). Use the Arch package or build from source. |
+| `nexchat: this one was built without the terminal UI` | That build has no terminal client (the Flatpak, for example). Use [one of the packages](install.md#packages) or build from source. |
 | No notifications | Check the "Show notifications on" switches in Preferences > Alerts, and that Pause Notifications in the tray menu is off. "No alerts while you're looking at the window" and "Notifications only while the window is hidden" also hold them back. Something on your desktop has to provide `org.freedesktop.Notifications`, or `notify-send` has to be installed. |
 | No tray icon | Turn on "Enable system tray icon". Your panel has to show StatusNotifierItem icons. On GNOME, install the AppIndicator extension. |
 | A file dialog asks me to type a path | No desktop portal (`xdg-desktop-portal`) with a file chooser is running. Type the path, or set up the portal for your desktop. |

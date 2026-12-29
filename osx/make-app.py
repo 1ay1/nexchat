@@ -201,9 +201,6 @@ if ossl:
 # whose code is in here
 for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
     shutil.copy2(os.path.join(os.path.dirname(HERE), name), res)
-# (and of what's linked in: osx/openssl.sh)
-if os.environ.get("NX_LICENSES"):
-    shutil.copytree(os.environ["NX_LICENSES"], os.path.join(res, "licenses"), dirs_exist_ok=True)
 
 # icons
 shutil.copy2(os.path.join(HERE, "nexchat.icns"), os.path.join(res, "nexchat.icns"))

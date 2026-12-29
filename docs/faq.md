@@ -22,7 +22,7 @@ Yes. nexchat is free and open source software under the MIT license. The downloa
 
 ### Which platforms does it run on?
 
-Linux, BSD, Windows and macOS. There are ready-made packages for macOS (Apple Silicon, macOS 11 or later), Windows (64-bit, x64 and Arm: an installer and a portable zip) and Linux (a Flatpak for x86_64 and aarch64, and `nexchat-git` in the AUR for Arch). Elsewhere, [build from source](building.md).
+Linux, BSD, Windows and macOS. There are ready-made packages for macOS 13.3 or later (Apple Silicon and Intel), Windows (64-bit, x64 and Arm: an installer and a portable zip) and Linux (x86_64 and aarch64: a Flatpak, a `.deb`, an `.rpm`, an `.apk`, an Arch package and a `.tar.gz`). Elsewhere, [build from source](building.md).
 
 Each system has its own page: [Linux and BSD](linux.md), [macOS](macos.md), [Windows](windows.md).
 
@@ -97,7 +97,7 @@ The window needs a Wayland session. Started from a terminal without one, nexchat
 
 ### `nexchat --tui` says it was built without the terminal UI
 
-The message is `nexchat: this one was built without the terminal UI`. The Linux Flatpak and the Windows build have no terminal client. On Linux use the Arch package or [build from source](building.md). The macOS app has it.
+The message is `nexchat: this one was built without the terminal UI`. The Linux Flatpak and the Windows build have no terminal client. On Linux use [one of the packages](install.md#packages) or [build from source](building.md). The macOS app has it.
 
 ### macOS won't open the app
 
@@ -135,6 +135,7 @@ Check that your package has the plugin for that language:
 |---|---|---|---|
 | Arch (`nexchat-git`) | Yes | Yes | Yes |
 | Linux Flatpak | Yes | No | Yes |
+| Linux `.deb`, `.rpm`, `.apk`, Arch package, `.tar.gz` | Yes | No | Yes, with Python 3.9 or later on your system |
 | Windows | Yes | No | Yes |
 | macOS app | No | No | No |
 
