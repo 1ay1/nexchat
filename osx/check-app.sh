@@ -21,10 +21,10 @@ sleep 1
 kill $p 2>/dev/null || true
 wait $p 2>/dev/null || true
 
-# realpath: /tmp is /private/tmp
+# realpath: /tmp is /private/tmp. /Library/Apple: Rosetta, for the Intel one
 bundle=$(cd "$tmp/nexchat.app" && pwd -P)
 outside=$(grep -oE '^dyld\[[0-9]+\]: <[^>]*> /[^ ]+' "$tmp/log" | awk '{print $3}' |
-	grep -vE "^($bundle|/private$bundle|/usr/lib/|/System/)" | sort -u || true)
+	grep -vE "^($bundle|/private$bundle|/usr/lib/|/System/|/Library/Apple/)" | sort -u || true)
 fail=0
 if [ -n "$outside" ]; then
 	echo "loaded from outside the bundle:"; echo "$outside"; fail=1
@@ -55,7 +55,7 @@ env -i HOME="$HOME" TERM=xterm-256color DYLD_PRINT_LIBRARIES=1 \
 	"stty rows 30 cols 100; (i=0; while ! grep -aq Window '$tmp/tui.typescript' && [ \$i -lt 40 ]; do sleep 0.5; i=\$((i+1)); done; kill \$\$) & exec '$tmp/nexchat.app/Contents/MacOS/nexchat' --tui -n -d '$tmp/cfg3' 2>'$tmp/tui.log'" \
 	</dev/null >/dev/null 2>&1 || true
 tui_outside=$(grep -oE '^dyld\[[0-9]+\]: <[^>]*> /[^ ]+' "$tmp/tui.log" | awk '{print $3}' |
-	grep -vE "^($bundle|/private$bundle|/usr/lib/|/System/)" | sort -u || true)
+	grep -vE "^($bundle|/private$bundle|/usr/lib/|/System/|/Library/Apple/)" | sort -u || true)
 if [ -n "$tui_outside" ]; then
 	echo "nexchat --tui loaded from outside the bundle:"; echo "$tui_outside"; fail=1
 elif ! grep -aq 'Window' "$tmp/tui.typescript"; then

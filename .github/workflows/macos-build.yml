@@ -142,7 +142,8 @@ jobs:
           name: macos-intel
           path: dist/*-x86_64.dmg
 
-  # each on a Mac of its kind, with an older macOS and nothing of the build's
+  # each on a Mac with nothing of the build's; Intel's under Rosetta. (Not on
+  # macos-15 or macos-15-intel: GitHub can go hours without one of those)
   macos_check:
     needs: macos_build
     if: ${{ !cancelled() && needs.macos_build.outputs.made }}    # Intel's may have failed
@@ -150,16 +151,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-15, artifact: macos }
-          - { arch: x86_64, runner: macos-15-intel, artifact: macos-intel }
+          - { arch: arm64, artifact: macos }
+          - { arch: x86_64, artifact: macos-intel }
     name: macos_check (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           path: dist
+      - if: matrix.arch == 'x86_64'
+        run: softwareupdate --install-rosetta --agree-to-license
       - run: |
           hdiutil attach -quiet -nobrowse -readonly -mountpoint /tmp/nexchat-dmg dist/*-${{ matrix.arch }}.dmg
           sh osx/check-app.sh /tmp/nexchat-dmg/nexchat.app
