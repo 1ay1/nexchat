@@ -364,10 +364,19 @@ void add_server(Answer& a, std::string_view args) {
 // ── timers ──────────────────────────────────────────────────────────────────
 std::string timer_key(int number) { return "timer:" + std::to_string(number); }
 
+// (by hand: from_chars for a double needs macOS 26, and strtod goes by the locale)
 std::optional<double> number_of(std::string_view s) {
-    double n = 0;
-    const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), n);
-    if (ec != std::errc{} || end != s.data() + s.size() || !(n >= 0) || n > 1e8) return std::nullopt;
+    double n = 0, scale = 1;
+    bool digits = false, point = false;
+    for (const char c : s) {
+        if (c == '.' && !point) { point = true; continue; }
+        if (c < '0' || c > '9') return std::nullopt;
+        digits = true;
+        n = n * 10 + (c - '0');
+        if (point) scale *= 10;
+    }
+    n /= scale;
+    if (!digits || !(n <= 1e8)) return std::nullopt;
     return n;
 }
 
