@@ -1,7 +1,8 @@
 name: Install scripts
 # The one-line installers (site/install.sh, site/install.ps1) on a real
 # Mac, Ubuntu and Windows: they install the latest release, nexchat runs,
-# and running them again (an update) works too.
+# and running them again (an update) works too. A push goes without the Mac:
+# GitHub often has none to give, and the run fails for that alone
 on:
   push:
     # not for tags (paths: doesn't hold them back): the release isn't out yet,
@@ -21,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["macos-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

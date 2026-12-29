@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - master
+    # nothing of the Mac app: GitHub has few Macs, and a run without one fails
+    paths-ignore: ['site/**', 'docs/**', '**.md', 'packaging/**', 'flatpak/**', '.github/workflows/install.yml', '.github/workflows/pages.yml', '.github/workflows/linux-packages.yml']
   pull_request:
     branches:
       - master
