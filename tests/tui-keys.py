@@ -147,8 +147,9 @@ def main():
         check("Message #demo" in input_line(t), "Ctrl-X → is Alt-→ (the next tab)")
         t.send(b"\x18", 0.2)
         t.send(b"\x1b", 0.3)
+        t.wait_until(lambda: "Ctrl-X …" not in t.status_line(), 5)
         t.type("z", 0.3)
-        check(input_line(t).rstrip().endswith("z"), "Ctrl-X Esc: never mind, the next key types")
+        check(t.wait_until(lambda: input_line(t).rstrip().endswith("z"), 3), "Ctrl-X Esc: never mind, the next key types")
     finally:
         t.stop()
         ircd.terminate()

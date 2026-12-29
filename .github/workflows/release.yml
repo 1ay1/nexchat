@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: read    # which tests failed
 
 env:
   VERSION: ${{ inputs.version || github.ref_name }}
@@ -63,30 +64,6 @@ jobs:
         with:
           name: source
           path: dist/*
-
-  macos:
-    needs: source
-    runs-on: macos-latest
-    env:
-      V: ${{ needs.source.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true    # third_party: jaal, maya, mayag
-      - name: Dependencies
-        run: brew install meson ninja pkg-config cmake openssl@3 llvm
-      - name: Build
-        run: |
-          CXX=$(brew --prefix llvm)/bin/clang++ meson setup build --buildtype=release -Doptimization=s -Ddbus=disabled \
-            -Dwith-perl=false -Dwith-python=false -Dwith-lua=false -Dtui=enabled -Dgui=enabled
-          ninja -C build
-          ninja -C build app
-          sh osx/check-app.sh build/nexchat.app
-          sh osx/make-dmg.sh build/nexchat.app "$V"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos
-          path: dist/*.dmg
 
   windows:
     needs: source
@@ -198,7 +175,7 @@ jobs:
   # GitHub had no machine for, doesn't hold back the others. "Re-run failed
   # jobs" adds it to the release later
   release:
-    needs: [source, macos, windows, flatpak, test-linux, test-macos, test-windows]
+    needs: [source, windows, flatpak, test-linux, test-macos, test-windows]
     if: ${{ !cancelled() && needs.source.result == 'success' }}
     runs-on: ubuntu-latest
     env:
@@ -209,17 +186,24 @@ jobs:
           path: dist
           merge-multiple: true
       - name: What's done
+        id: done
         env:
-          LINUX: ${{ needs.test-linux.result }}
-          MACOS: ${{ needs.test-macos.result }}
-          WINDOWS: ${{ needs.test-windows.result }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
           rm -f testlog.txt    # of tests that failed
-          # not what fails its tests
-          [ "$LINUX" != failure ] || rm -f nexchat-*-linux-*
-          [ "$MACOS" != failure ] || rm -f nexchat-*-macos-*
-          [ "$WINDOWS" != failure ] || rm -f nexchat-*-windows-*
+          # not what fails its tests (the Mac's comes from its tests' own job)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+            --jq '.jobs[] | select(.conclusion == "failure") | .name' > ../failed
+          cat ../failed
+          while read -r job; do
+            case $job in
+            test-linux*-arm*) rm -f nexchat-*-linux-aarch64* ;;
+            test-linux*) rm -f nexchat-*-linux-x86_64* ;;
+            test-windows*arm64*) rm -f nexchat-*-windows-arm64* ;;
+            test-windows*) rm -f nexchat-*-windows-x64* ;;
+            esac
+          done < ../failed
           ls nexchat-"$V"-*    # the source alone is no release
           row () { if [ -s "nexchat-$V-$1" ]; then echo "$2" | sed "s/@/nexchat-$V-$1/"; else echo "nexchat-$V-$1" >> ../missing; fi; }
           {
@@ -247,6 +231,12 @@ jobs:
           EOF
           } > ../notes.md
           [ ! -s ../missing ] || sed 's/^/::warning::not in the release: /' ../missing
+          # the latest is what the install scripts take: not without these
+          latest=true
+          for f in windows-x64-setup.exe linux-x86_64.flatpak; do
+            [ -s "nexchat-$V-$f" ] || latest=false
+          done
+          [ "$GITHUB_EVENT_NAME" != push ] || echo "latest=$latest" >> "$GITHUB_OUTPUT"
           sha256sum ./* > SHA256SUMS.txt
           cat SHA256SUMS.txt ../notes.md
       - uses: softprops/action-gh-release@v2
@@ -257,3 +247,4 @@ jobs:
           generate_release_notes: true
           files: dist/*
           body_path: notes.md
+          make_latest: ${{ steps.done.outputs.latest }}

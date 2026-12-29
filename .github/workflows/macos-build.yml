@@ -40,6 +40,8 @@ jobs:
       - name: Configure
         run: >-
           CXX=$(brew --prefix llvm)/bin/clang++ meson setup build
+          --buildtype=release
+          -Doptimization=s
           -Dgui=enabled
           -Dtui=enabled
           -Ddbus=disabled
@@ -77,3 +79,11 @@ jobs:
         run: |
           ninja -C build app
           sh osx/check-app.sh build/nexchat.app
+          v=$(sed -n "s/^  version: '\(.*\)',.*/\1/p" meson.build)
+          sh osx/make-dmg.sh build/nexchat.app "$v"
+
+      # what a release ships: only with every test passed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg

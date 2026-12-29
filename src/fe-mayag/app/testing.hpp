@@ -168,10 +168,11 @@ template <class P>
 int test_program(mayag::AppConfig cfg) {
     return run_headless<P>(std::move(cfg), [](auto& app) {
         int fails = 0;
+        std::string failed;   // again at the end: CI shows the last lines of a long log
         const auto ok = [&](bool c, const std::string& what) {
             std::printf("%s %s\n", c ? "ok  " : "FAIL", what.c_str());
             std::fflush(stdout);
-            if (!c) ++fails;
+            if (!c) ++fails, failed += "FAIL " + what + "\n";
         };
         State& s = state();
         const Mods ctrl{.ctrl = true};
@@ -1089,7 +1090,7 @@ int test_program(mayag::AppConfig cfg) {
         // and quitting right after: the QUIT goes out though the throttle is full
         nx_core_quit();
         ok(until([&] { return nx_core_done(); }), "quits cleanly");
-        std::printf("%d failed\n", fails);
+        std::printf("%s%d failed\n", failed.c_str(), fails);
         return fails;
     });
 }

@@ -61,6 +61,8 @@ class Tui:
             self.stream.feed(data)
 
     def send(self, s, t=0.3):
+        if s == b"\x1b":        # and a key right after it is Alt with that key: a slow machine reads both at once
+            t = max(t, 1.0)
         os.write(self.fd, s.encode() if isinstance(s, str) else s)
         self.pump(t)
 
