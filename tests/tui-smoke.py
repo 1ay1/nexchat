@@ -120,6 +120,14 @@ class Tui:
             self.pump(0.2)
         return False
 
+    def wait_until(self, true, t=8.0):
+        end = time.time() + t
+        while not true():
+            if time.time() >= end:
+                return False
+            self.pump(0.1)
+        return True
+
     def stop(self):
         try:
             os.kill(self.pid, signal.SIGTERM)

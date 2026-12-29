@@ -73,6 +73,7 @@ jobs:
           done
 
       - name: App bundle
+        if: ${{ !cancelled() }}    # a failed test says nothing of the app
         run: |
           ninja -C build app
           sh osx/check-app.sh build/nexchat.app
