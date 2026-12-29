@@ -23,7 +23,10 @@ Buffer* Network::find(std::string_view name) {
 
 Buffer& Network::open(std::string_view name, bool to_front) {
     if (auto* b = find(name)) {
-        if (to_front) emit(b->id, happened::BufferOpened{true});
+        if (to_front) {
+            front_ = b->id;
+            emit(b->id, happened::BufferOpened{true});
+        }
         return *b;
     }
     const auto id = BufferId{next_id_++};
@@ -34,6 +37,7 @@ Buffer& Network::open(std::string_view name, bool to_front) {
     by_name_[key(name)] = id;
     // lines from when we weren't on are no news: no later than we were
     if (newest_line_) b.newest = last_seen_ == Time{} ? newest_line_(name) : std::min(newest_line_(name), last_seen_);
+    if (to_front) front_ = id;   // the UI says so too, but only after the lines that came with it
     emit(id, happened::BufferOpened{to_front});
     return b;
 }

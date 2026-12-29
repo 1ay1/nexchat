@@ -28,5 +28,5 @@ if system != 'windows'
     dependencies: [nx_net_dep, libssl_dep],
     link_with: jaal_proj.target('jaal'),
     override_options: ['cpp_std=none'],
-  ), timeout: 60)
+  ), timeout: 120)   # a resolver may take half a minute over a name that is not there
 endif

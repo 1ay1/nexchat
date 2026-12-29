@@ -138,9 +138,10 @@ struct Server {
             port = ntohs(a.sin_port);
         }
         const timeval limit{5, 0};
-        setsockopt(listener, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
         thread = std::jthread([this, talk = std::move(talk), limit] {
             Peer p;
+            pollfd somebody{listener, POLLIN, 0};   // macOS has no SO_RCVTIMEO for accept()
+            if (::poll(&somebody, 1, 5000) != 1) return;
             p.fd = ::accept(listener, nullptr, nullptr);
             if (p.fd < 0) return;
             reached = true;
@@ -543,7 +544,11 @@ static void ident() {
 
     Server probe{[](Peer&) {}};   // a port that's free
     const auto port = static_cast<unsigned short>(probe.port + 1);
-    { auto poke = start_connect(look_up("127.0.0.1", probe.port)->front(), nullptr); }
+    {
+        auto poke = start_connect(look_up("127.0.0.1", probe.port)->front(), nullptr);
+        up = {poke->get(), POLLOUT, 0};
+        CHECK(::poll(&up, 1, 5000) == 1);
+    }
     std::stop_source stop;
     std::jthread server{[&] { CHECK(run_identd(port, stop.get_token())); }};
     std::string answer;

@@ -612,6 +612,9 @@ static void order() {
 
     t.type("#c", "/join #d,#c key");
     CHECK(t.sent("JOIN #d") && t.only<ev::BufferOpened>());
+    t.line(":me!m@m JOIN #d");
+    t.line(":bob!b@b NOTICE me :in the same breath");   // no word from the UI yet
+    CHECK(t.where<ev::Said>() == t.id("#d"));
     t.type("#c", "/part see you");
     CHECK(t.sent("PART #c :see you"));
     t.take(t.net.close(t.id("#c"), t.now));

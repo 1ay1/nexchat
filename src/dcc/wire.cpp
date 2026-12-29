@@ -111,7 +111,7 @@ namespace fs = std::filesystem;
 using Why = Failed::Why;
 template <class T = void> using Result = std::expected<T, Failed>;
 
-constexpr auto connect_time = 30s;
+constexpr std::chrono::seconds connect_time = 30s;
 constexpr auto agree_time = 30s;              // to a RESUME; then it's from the start
 constexpr auto progress_every = 250ms;
 constexpr auto throttled = 50ms;              // before asking the throttle again
@@ -310,7 +310,8 @@ private:
     }
 
     Result<> connect(const std::string& host, std::uint16_t port) {
-        const Time until = std::min(limit_, Clock::now() + connect_time);
+        // not what's left of limit_: that may have gone on waiting for their answer
+        const Time until = Clock::now() + (o_.timeout > 0s ? std::min(o_.timeout, connect_time) : connect_time);
         const bool proxied = o_.proxy.kind != net::Proxy::Kind::none;
         const auto to = net::look_up(proxied ? o_.proxy.host : host, proxied ? o_.proxy.port : port);
         if (!to) return failed(to.error());

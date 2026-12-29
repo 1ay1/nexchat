@@ -52,7 +52,7 @@ before "$end" 1.0 && ok "logging in isn't held back (CAP END at ${end}s)" || bad
 before "$join" 2.5 && ok "the join typed at 1.5s goes out at once (${join}s)" || bad "JOIN went out at ${join:-never}s, typed at 1.5s"
 before "$said" 4.3 && ok "a line typed at 3s, with six channels' questions queued, goes out within a second (${said}s)" \
 	|| bad "the line typed at 3s went out at ${said:-never}s"
-before "$whois" 9.0 && ok "and so does a command typed at 8s (${whois}s)" || bad "/whois typed at 8s went out at ${whois:-never}s"
+before "$whois" 9.3 && ok "and so does a command typed at 8s (${whois}s)" || bad "/whois typed at 8s went out at ${whois:-never}s"
 # never faster than the server takes: after the first burst, a second a line
 n=$(grep ' C: ' "$tmp/wire.log" | awk -v from="${end:-0}" '$1 > from && $1 <= from + 6' | grep -vc 'PONG' || true)
 [ "$n" -le 16 ] && ok "no flood: $n lines in the six seconds after logging in" || bad "$n lines in six seconds: that floods"

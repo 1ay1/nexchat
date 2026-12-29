@@ -8,6 +8,8 @@
 #include <system_error>
 
 #ifndef _WIN32
+#include <cerrno>
+
 #include <fcntl.h>
 #include <unistd.h>
 #endif
@@ -62,13 +64,24 @@ std::expected<std::string, std::string> read_file(const fs::path& path) {
         if (ec) return std::unexpected("can't read " + path.string() + ": " + ec.message());
         return std::string{};
     }
+    std::string text;
+    char some[16384];
+#ifdef _WIN32
     std::ifstream in{path, std::ios::binary};
     if (!in) return std::unexpected("can't read " + path.string());
     // read(), not a streambuf iterator: that one throws when the disk fails
-    std::string text;
-    for (char some[16384]; in.read(some, sizeof some), in.gcount() > 0;)
-        text.append(some, static_cast<std::size_t>(in.gcount()));
+    while (in.read(some, sizeof some), in.gcount() > 0) text.append(some, static_cast<std::size_t>(in.gcount()));
     if (in.bad()) return std::unexpected("can't read " + path.string());
+#else
+    // not a stream: on macOS a folder, or a disk that fails, is an empty file to those
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : 0;
+    while (fd >= 0 && ((n = ::read(fd, some, sizeof some)) > 0 || (n < 0 && errno == EINTR)))
+        if (n > 0) text.append(some, static_cast<std::size_t>(n));
+    const int why = errno;
+    if (fd >= 0) ::close(fd);
+    if (n < 0) return std::unexpected("can't read " + path.string() + ": " + std::generic_category().message(why));
+#endif
     return text;
 }
 

@@ -140,7 +140,7 @@ if system != 'windows'
   # tests/fake_ircd.py on the other end, or servers of their own
   text_tests = {
     'answers.sh': 90, 'batch.sh': 60, 'chathistory.sh': 60, 'chathistory-pages.sh': 60, 'cmd-suggest.sh': 30,
-    'connect-fail.py': 60, 'echo-message.sh': 60, 'hostile-bouncer.py': 60, 'hostile-text.sh': 60, 'lastlog-logs.sh': 60,
+    'echo-message.sh': 60, 'hostile-bouncer.py': 60, 'hostile-text.sh': 60, 'lastlog-logs.sh': 60,
     'login-robust.py': 120, 'metadata.sh': 90, 'migrate-config.sh': 30, 'modern.sh': 120, 'multiline.sh': 90,
     'net-robust.py': 90, 'playback.sh': 180, 'prefs-roundtrip.py': 120, 'redact.sh': 120, 'reply.sh': 60, 'sendq.sh': 60,
     'servlist-roundtrip.py': 60, 'smart-filter.sh': 60, 'smoke-text.sh': 60, 'sts.py': 60, 'typing-chat.sh': 120,

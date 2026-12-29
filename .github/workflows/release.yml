@@ -215,6 +215,7 @@ jobs:
           WINDOWS: ${{ needs.test-windows.result }}
         run: |
           cd dist
+          rm -f testlog.txt    # of tests that failed
           # not what fails its tests
           [ "$LINUX" != failure ] || rm -f nexchat-*-linux-*
           [ "$MACOS" != failure ] || rm -f nexchat-*-macos-*
