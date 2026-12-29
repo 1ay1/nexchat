@@ -207,6 +207,8 @@ int test_program(mayag::AppConfig cfg) {
         ok(find_skin("ircpp").id == "frost", "Frost chosen under its old name is still Frost");
         ok(until([&] { return s.win.sess.type == SessionView::channel && s.win.sess.users.size() > 10; }), "connects, joins, and lists the users");
         ok(s.win.chans.size() >= 2 && s.win.chans[0].kind == ChanKind::server, "the tree has the network and the channel");
+        // the last of what the server says by itself: people come and go before it
+        ok(until([&] { return std::ranges::any_of(s.win.chans, [](const ChanItem& c) { return c.kind == ChanKind::dialog && c.name == "heidi"; }); }), "a private message opens a tab of its own");
         const std::size_t users = s.win.sess.users.size();
 
         // ── typing ──

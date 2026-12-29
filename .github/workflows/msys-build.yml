@@ -62,6 +62,14 @@ jobs:
       - name: Test
         run: ninja -C build test
 
+      # the step log above is cut short: the whole of it
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-${{ matrix.arch }}-testlog
+          path: build/meson-logs/testlog.txt
+          retention-days: 7
+
       - name: Install
         run: ninja -C build install
 
