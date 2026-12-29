@@ -25,6 +25,15 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-29" version="0.5.2">
+      <description>
+        <ul>
+          <li>A private notice that comes just as you join a channel shows in that channel</li>
+          <li>File transfers: waiting for an answer no longer takes from the time there is to connect</li>
+          <li>macOS: a settings file that can't be read is said, not taken for an empty one</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-29" version="0.5.1">
       <description>
         <p>The program is half as big, and builds on macOS again.</p>
