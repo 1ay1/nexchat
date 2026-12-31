@@ -25,6 +25,18 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-31" version="0.7.0">
+      <description>
+        <ul>
+          <li>A click on a link to a picture shows it in nexchat: zoom, drag, step through the chat's pictures, save or copy. Ctrl+click opens the browser</li>
+          <li>JPEG, PNG, GIF and WebP, and the ones that move do</li>
+          <li>The terminal client shows pictures too, sharp in kitty, Ghostty and WezTerm</li>
+          <li>Go To (Ctrl+P): a few letters find any tab, menu item or command</li>
+          <li>/catchup sums up what you missed in every tab</li>
+          <li>Linux: passwords can be kept in the system's keyring (off by default, under Preferences &gt; Network setup)</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-31" version="0.6.0">
       <description>
         <ul>

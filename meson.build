@@ -1,5 +1,5 @@
 project('nexchat', 'c', 'cpp',
-  version: '0.6.0',
+  version: '0.7.0',
   license: 'MIT',
   license_files: ['LICENSE', 'THIRD_PARTY_NOTICES.md'],
   meson_version: '>= 1.1.0',
