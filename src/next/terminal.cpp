@@ -76,6 +76,7 @@ struct App {
             if constexpr (std::is_same_v<T, tui::msg::Animate>) ++ui.anim_frame, ui.dirty = true;
             if constexpr (std::is_same_v<T, tui::msg::Refresh>) ui.dirty = true;
             if constexpr (std::is_same_v<T, tui::msg::Second>) ui.dirty |= ui.bouncer.tick();
+            if constexpr (std::is_same_v<T, tui::msg::Film>) ui.film_step();
         }, u.msg);
         return settle(m, {});
     }
@@ -118,6 +119,7 @@ struct App {
         if (!session::address().empty()) subs.push_back(dbus::bus_stream<&from_bus, Sub, Msg>("session bus", session::address(), session::bus()));
 #endif
         if (tui::ui().animating()) subs.push_back(Sub::every(120ms, Msg{FromUi{tui::msg::Animate{}}}));
+        if (const auto wait = tui::ui().film_wait()) subs.push_back(Sub::every(*wait, Msg{FromUi{tui::msg::Film{}}}));
         if (tui::ui().bouncer.is_open()) subs.push_back(Sub::every(1000ms, Msg{FromUi{tui::msg::Second{}}}));
         return Sub::batch(std::move(subs));
     }

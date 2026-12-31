@@ -19,7 +19,7 @@ Most settings are in the Preferences window. Open it from **Settings > Preferenc
 | Sounds | A sound for an event. |
 | Logging | Scrollback, logging chats to disk, the log file name, log timestamps, URL logging and the URL grabber. |
 | Advanced | Auto copy, real name, compact lists, server time, missed messages on join, auto reconnect, join delay, ban type. |
-| Network setup | The address to bind to, DCC address and ports, proxy server and its login. |
+| Network setup | The address to bind to, DCC address and ports, proxy server and its login, passwords in the keyring. |
 | File transfers | What to do with file offers, download folders, speed limits. |
 | Identd | The built-in identd server and its port. |
 
@@ -88,6 +88,7 @@ On/off settings take `on`, `off`, `yes`, `no`, `1` or `0`. A change is saved to 
 | `irc_display_name` | Your display name, set when you connect to a server that keeps one. | empty |
 | `irc_avatar` | A link to your picture, set the same way. | empty |
 | `net_throttle` | Holds lines back so the server doesn't drop you for flooding. See [the send queue](#the-send-queue). | on |
+| `net_keyring` | Keeps passwords in the system's keyring, not in the files (Linux and BSD). See [Security](security.md#passwords-in-the-keyring). | off |
 | `net_auto_reconnect` | Reconnects when the connection drops. | on |
 | `net_reconnect_delay` | Seconds to wait before reconnecting. | 10 |
 | `irc_join_delay` | Seconds to wait for your login before joining your channels. | 5 |
@@ -203,7 +204,8 @@ The files are plain text. Close nexchat before you edit one by hand, or it may w
 | `certs/` | Client certificates: `<network>.pem`, or `client.pem` for all networks. |
 | `bouncer/` | The bouncer nexchat runs for you, if you set one up. See [the bouncer manual](bouncer.md). |
 
-`servlist.conf` and `hexchat.conf` can hold passwords. Keep the folder private.
+`servlist.conf` and `hexchat.conf` can hold passwords. Keep the folder private,
+or [keep the passwords in the keyring](security.md#passwords-in-the-keyring).
 
 ## Command-line options
 

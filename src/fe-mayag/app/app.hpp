@@ -12,6 +12,7 @@
 //   macmenu.cpp    the same menus in the Mac's menu bar
 //   input.cpp      the input box, the other lines of text, questions
 //   navigate.cpp   tabs, scrolling, searching
+//   goto.cpp       Go To: a tab, a menu item or a command by its name
 //   testing.cpp    screenshots and the self test
 //   windows/       the Network List, Preferences, the tools, the bouncer
 
@@ -79,11 +80,13 @@ struct Windows {
     int cmd_word = 0;
     bool cmd_picked = false;            // the arrows chose one of the "/" list
     Vec2 pointer{};
+    Vec2 pixels{};                      // of the window, as it was last drawn
     enum { none, tab, nick, chat, input, link } popup_for = none;
     nx_key popup_buf = 0;
     std::string popup_text;             // the nick, the link, or the line of chat
     std::string popup_reply;            // the msgid Reply answers
     bool over_chat = false;             // the pointer is on the chat
+    bool over_goto = false;             // the pointer is on Go To
     bool selecting = false;             // a press on the chat is held
     std::optional<Vec2> drag_past;      // it was dragged over the edge: the chat scrolls until it's back
     float pane_from = 0;
@@ -119,6 +122,7 @@ struct TrayBlink {};
 struct Compose { std::string text; int caret = 0; };      // an input method at work; empty: done
 struct Sending {};                       // something said is still on its way
 struct Line {};                          // the pointer is on another line of the chat
+struct Film {};                          // the viewer's next frame is due
 struct MenuPicked {};                    // from the Mac's menu bar
 struct Wheel { std::uint64_t node; Vec2 delta; bool zoom = false; };
 struct KeyDown { std::uint64_t window; Key key; Mods mods; };
@@ -130,7 +134,7 @@ struct CloseTab { std::uint64_t node; };  // a middle click
 struct Close { std::uint64_t window; };
 }  // namespace msg
 using Msg = std::variant<msg::Blink, msg::Click, msg::Press, msg::Drag, msg::Over, msg::Wheel,
-                         msg::KeyDown, msg::Typed, msg::Pasted, msg::Focus, msg::Close, msg::Released, msg::CloseTab, msg::Scroll, msg::Sending, msg::TrayBlink, msg::Compose, msg::Line
+                         msg::KeyDown, msg::Typed, msg::Pasted, msg::Focus, msg::Close, msg::Released, msg::CloseTab, msg::Scroll, msg::Sending, msg::TrayBlink, msg::Compose, msg::Line, msg::Film
 #ifdef __APPLE__
                          , msg::MenuPicked
 #endif
@@ -192,6 +196,18 @@ void ask_find();
 void find_close();
 void find_sync();                       // look again, when the lines or the question changed
 std::string line_msgid(int line);       // the id a reply to that line of the chat needs ("": it can't have one)
+void goto_open();
+void goto_close();
+void goto_type(std::string_view text);
+
+// ── the picture viewer ──────────────────────────────────────────────────
+/// A link the viewer is for, if gui_url_preview lets it.
+[[nodiscard]] bool is_picture(const std::string& url);
+void viewer_open(const std::string& url, bool clicked = false);         // clicked: on its link, so what isn't a picture is the browser's
+void viewer_close();
+[[nodiscard]] std::optional<std::chrono::milliseconds> viewer_wait();   // until its next frame; nothing: it doesn't move
+[[nodiscard]] std::optional<UploadImage> viewer_frame();                // what it shows now
+[[nodiscard]] std::optional<UploadImage> viewer_upload();               // the same, if the renderer doesn't have it yet
 
 void set_pref(const char* name, int v);
 
@@ -242,6 +258,7 @@ struct App {
         }
 #endif
         tray_sync();
+        if (auto picture = viewer_upload()) c = Cmd::batch(std::move(c), Cmd{std::move(*picture)});
 #if !defined(__APPLE__) && !defined(_WIN32)
         // to the front, with what the click that asked gave us to show for it
         if (std::exchange(w().raise, false)) c = Cmd::batch(std::move(c), Cmd{WindowAction{WindowAction::Kind::activate, nx_window_token_take()}});
@@ -326,6 +343,12 @@ struct App {
     static std::optional<std::pair<nav::Area, int>> menu_area(std::uint64_t node);
     static Cmd handle(msg::Over o);
     static Cmd handle(msg::Line) { return {}; }     // update() finds it
+    static Cmd handle(msg::Film);
+    static Cmd viewer_click(const msg::Click& c);
+    static void viewer_press();
+    static void viewer_drag(const msg::Drag& d);
+    static void viewer_wheel(const msg::Wheel& e);
+    static Cmd viewer_key(const msg::KeyDown& k);
     static Cmd right_click(const msg::Click& c);
     static std::vector<MenuEntry> nick_popup();
     static Cmd handle(msg::Click c);
@@ -348,6 +371,8 @@ struct App {
     static Cmd handle(msg::Pasted p);
     static bool edit_key(InputState& in, const msg::KeyDown& k, bool& changed);
     static Cmd window_key(const msg::KeyDown& k);
+    static Cmd goto_key(const msg::KeyDown& k);
+    static Cmd goto_pick(int i);
     static std::string key_name(Key k);
     static bool binding(const msg::KeyDown& k, Cmd& out);
     static void move_tab(int dir);

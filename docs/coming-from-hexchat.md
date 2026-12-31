@@ -125,6 +125,8 @@ are off until you turn them on.
 - **Log search**: `/lastlog -l word` searches every saved log, and with a
   soju bouncer `/lastlog -s word` searches its history, including what was
   said while nexchat was closed.
+- **Catching up**: `/catchup` sums up what you missed in every tab: what was
+  said to you, who talked, what about, and the links and lines people reacted to.
 - **Stay online** (Server > Bouncer..., or Bouncer... in the Network List): stay in your
   channels while nexchat is closed. With soju installed, nexchat runs one
   for you; or point it at your soju or

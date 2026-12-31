@@ -44,6 +44,9 @@ struct Plan {
     bool                 paced = true;          ///< lines leave no faster than servers like
     bool                 reconnect = true;
     std::chrono::seconds retry{10};             ///< and longer each time it fails
+    /// A password of it isn't known yet, the network's or the proxy's: it isn't
+    /// dialled without, but goes to take_held().
+    bool                 login_held = false, proxy_held = false;
 };
 
 /// Hosts that said "only over TLS", and until when.
@@ -134,6 +137,8 @@ public:
 
     [[nodiscard]] std::vector<NetEvent> take_events() { return std::exchange(events_, {}); }
     [[nodiscard]] std::vector<Typed>    take_typed() { return std::exchange(typed_, {}); }
+    /// Asked to connect, and they can't yet: connect() them when their plan says so.
+    [[nodiscard]] std::vector<NetId>    take_held() { return std::exchange(held_, {}); }
 
     [[nodiscard]] std::vector<NetId> networks() const;
     [[nodiscard]] const Network* network(NetId id) const;
@@ -183,6 +188,7 @@ private:
     int                          depth_ = 0;     ///< of /allchan in /allserv in…
     std::vector<NetEvent>        events_;
     std::vector<Typed>           typed_;
+    std::vector<NetId>           held_;
 };
 
 /// `/server [-insecure|-ssl|-ssl-noverify] <host>[:port] [[+]port]`. What's

@@ -71,7 +71,7 @@ std::string pref(std::string_view name) {
 
 /// As the person has it, with the command character for '/'.
 void typed(Tab tab, std::string_view text) {
-    if (tab.buffer == lastlog_buffer) tab = shell().searched;   // what's typed there is for the tab it's about
+    if (is_results(tab)) tab = shell().searched;   // what's typed there is for the tab it's about
     const char slash = nx_core_cmd_char();
     if (text.size() > 1 && text[0] == slash && text[1] == slash) return shell().input(tab, "/say " + std::string{text.substr(1)});
     if (!text.empty() && text[0] == slash) {
@@ -210,7 +210,7 @@ void nx_core_window_focused(void) {
 void nx_core_close(nx_key buf) {
     auto& s = shell();
     const auto tab = tab_of(buf);
-    if (tab.buffer == lastlog_buffer) return s.tabs.erase(tab), nx_ui_buffer_free(buf);
+    if (is_results(tab)) return s.tabs.erase(tab), nx_ui_buffer_free(buf);
     if (tab.buffer != client::BufferId::server) return s.ask(Core::CloseTab{tab});
     if (tab.net == s.core->blank) return;
     s.ask(Core::Disconnect{tab.net, ""});

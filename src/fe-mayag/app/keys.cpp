@@ -10,6 +10,8 @@ Cmd App::handle(msg::Typed t) {
     if (pickers_type(t.window, t.text)) return {};
     if (t.window == 0) {
         if (nav::any_open(state().win)) return {};
+        if (state().win.go.open) { goto_type(t.text); return {}; }
+        if (state().win.viewer.open) return {};
         if (SessionView& v = state().win.sess; v.search_open && v.search.focused) { edit::insert(v.search.in, t.text); return {}; }
         w().completion.reset();
         state().win.sess.input.caret_on = true;
@@ -24,6 +26,7 @@ Cmd App::handle(msg::Typed t) {
 }
 
 Cmd App::handle(msg::Compose c) {
+    if (state().win.go.open || state().win.viewer.open) return {};
     InputState& in = state().win.sess.input;
     in.compose = std::move(c.text);
     in.compose_caret = c.caret;
@@ -32,7 +35,7 @@ Cmd App::handle(msg::Compose c) {
 
 Cmd App::handle(msg::Pasted p) {
     const SessionView& v = state().win.sess;
-    if (p.window == 0 && !(v.search_open && v.search.focused)) { paste(p.text); return {}; }
+    if (p.window == 0 && !state().win.go.open && !state().win.viewer.open && !(v.search_open && v.search.focused)) { paste(p.text); return {}; }
     std::erase_if(p.text, [](char c) { return c == '\n' || c == '\r'; });
     return handle(msg::Typed{p.window, std::move(p.text)});
 }
@@ -187,6 +190,8 @@ Cmd App::handle(msg::KeyDown k) {
     in.caret_on = true;
     w().blinks = 16;
     w().eat_text = false;
+    if (m.go.open) return goto_key(k);
+    if (m.viewer.open) return viewer_key(k);
     if (nav::any_open(m) || k.key == Key::f10) {
         const bool popup = m.popup_at.has_value();
         const int top = m.menu_open;
@@ -230,6 +235,7 @@ Cmd App::handle(msg::KeyDown k) {
             case Key::w: return action("Close");
             case Key::q: return action("Quit");
             case Key::f: return action("Search Text...");
+            case Key::p: return action("Go To...");
             case Key::g: find(k.mods.shift ? -1 : 1); return {};
             case Key::m: return action(k.mods.shift ? "Move to Marker Line" : "Reset Marker Line");
             case Key::equal: zoom(1); return {};

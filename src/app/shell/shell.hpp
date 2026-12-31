@@ -12,6 +12,7 @@
 
 #include <array>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -62,6 +63,11 @@ struct Shell {
             client::Time             at{};
             std::vector<std::pair<client::happened::Reacted, client::Time>> reactions;   ///< to lines that aren't up yet
         } page;
+        /// What people said since the tab was last looked at, oldest first: for /catchup.
+        struct Unread { client::Time at; std::string msgid, who, text; bool to_you = false, action = false, bot = false; };
+        std::deque<Unread> unread;
+        std::size_t        looked = 0;          ///< so many of them were on the screen since
+        void forget(const std::function<bool(const Unread&)>& which);
     };
     struct ShownNet { std::string name, nick; bool connected = false, connecting = false, away = false; };
     struct Mention  { client::Time at; std::string where, who, text; client::Tab tab; };
@@ -71,6 +77,8 @@ struct Shell {
     std::set<client::NetId>                   hidden;       ///< its server tab was closed
     std::set<client::NetId>                   listing;      ///< the Channel List window is on it
     std::optional<client::Tab>                front;
+    std::optional<client::Tab>                reading;      ///< the last one that was, without /lastlog's and /catchup's
+    std::set<client::Tab>                     opened;       ///< since the program's last update
     std::set<client::Tab>                     older;        ///< scrolled to the top: waiting for what was before
     struct { client::Tab tab; int waiting = 0; } bans;      ///< the Ban List window
     std::set<std::pair<client::NetId, std::string>> online; ///< friends
@@ -90,6 +98,7 @@ struct Shell {
     client::Tab                               searched;     ///< what (lastlog) has lines of
     std::vector<std::pair<std::string, std::string>> terminal;   ///< tui.conf
     std::optional<std::vector<Core::Row>>     rows;         ///< the Network List while it's being changed
+    std::set<std::string>                     not_shown;    ///< NetEntry::secret of those whose password we couldn't show
 
     void ask(Core::Msg m) { asks.push_back(std::move(m)); }
     void input(client::Tab tab, std::string text) { ask(Core::Input{tab, std::move(text)}); }
@@ -140,6 +149,15 @@ void load_keys(std::string_view keybindings_conf);
 void lastlog(client::Tab tab, std::string_view args);
 /// The tab lastlog() prints in: the hub has none of that number.
 inline constexpr client::BufferId lastlog_buffer{0x3fffe};
+/// The short of what was said in every tab since it was looked at, in one of its own.
+void catch_up(client::Tab tab);
+inline constexpr client::BufferId catchup_buffer{0x3fffd};
+/// When the program's update ends: `now` is in front, or none is. Not known any
+/// sooner: one burst can open tabs and fill them.
+void looked_at(std::optional<client::Tab> now);
+[[nodiscard]] constexpr bool is_results(client::Tab t) { return t.buffer == lastlog_buffer || t.buffer == catchup_buffer; }
+/// Opens one of these, or empties it, and goes there.
+void results_tab(client::Tab to, const char* name);
 /// The terminal's settings, before there's a Core to ask.
 void load_terminal(std::string_view text);
 

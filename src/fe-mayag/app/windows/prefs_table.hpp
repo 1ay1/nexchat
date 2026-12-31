@@ -215,6 +215,10 @@ struct PrefPage { std::string_view group, name; std::vector<PrefDef> rows; };
             {P::toggle, "The proxy needs a login (HTTP and SOCKS5)", "net_proxy_auth", "", "", 0},
             {P::text, "Username:", "net_proxy_user", "", "", 0},
             {P::password, "Password:", "net_proxy_pass", "", "", 0},
+#if !defined(_WIN32) && !defined(__APPLE__)
+            {P::header, "Saved Passwords", "", "", ""},
+            {P::toggle, "Keep passwords in the system's keyring", "net_keyring", "The passwords of your networks and of the proxy go to GNOME Keyring, KWallet or whichever you have, and out of nexchat's files. HexChat can't read them there.", "", 0},
+#endif
         }},
         {"", "File transfers", {
             {P::header, "Files and Directories", "", "", ""},

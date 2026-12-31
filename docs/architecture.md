@@ -20,6 +20,7 @@ src/
   bouncer/         a soju of our own, and finding out what a server is
   dcc/             file transfers and direct chats
   dbus/            as much D-Bus as a Linux desktop needs asked
+  keyring/         passwords in the system's keyring, for who wants that
   app/             Core: all of it as one jaal program, the UIs' child
     shell/           between Core and bridge.h: what it says, told to the UI; what the UI asks
   plugin/          hexchat-plugin.h, and who runs the plugins
@@ -34,7 +35,7 @@ src/
     bridge.h         the C ABI: nx_ui_* (core tells UI), nx_core_* (UI asks core)
     bridge-bnc.h     the same for the bouncer window
     lists.h          the editable lists, sounds, colours
-    image/           link previews: decoding
+    image/           pictures linked to: PNG, JPEG, GIF and WebP to pixels
     gen-ui.py        gives each UI's nx_ui_* names of their own, for one binary
   fe-mayag/        what's in the window
   fe-maya/         what's in the terminal

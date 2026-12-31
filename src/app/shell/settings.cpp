@@ -175,6 +175,7 @@ std::vector<Core::Msg> take_asks(std::optional<client::Tab> front) {
     std::vector<Core::Msg> out;
     // the list as edited goes before what's asked of it (connect)
     if (s.rows) out.push_back(Core::SetNetworks{*std::exchange(s.rows, std::nullopt)});
+    looked_at(front);
     if (front != s.front) {
         s.front = front;
         if (front)

@@ -16,6 +16,8 @@ makedepends=('git' 'meson' 'ninja' 'cmake' 'python' 'perl' 'luajit'
              'desktop-file-utils')
 optdepends=('vulkan-driver: drawing on the GPU'
             'enchant: spell checking'
+            'libjpeg-turbo: JPEG pictures'
+            'libwebp: WebP pictures'
             'perl: Perl scripts'
             'python: Python scripts'
             'luajit: Lua scripts')

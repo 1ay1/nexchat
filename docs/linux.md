@@ -13,6 +13,7 @@ The window needs a Wayland session. Wayland is the display system of most curren
 | OpenSSL | TLS (encryption). The release's packages have it built in. |
 | A D-Bus session bus | Notifications, the file chooser, light and dark, the tray icon. |
 | Enchant 2 (optional) | Spell checking. Without it, spelling is off. |
+| `libturbojpeg`, `libwebpdemux` (optional) | JPEG and WebP [pictures](window.md#pictures). PNG and GIF need neither. |
 
 nexchat does not use GTK. How to install it is in [Install](install.md).
 

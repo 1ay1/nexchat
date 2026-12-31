@@ -107,6 +107,7 @@ Node App::view(const Model&) {
     (void)said;
     const Look L = look();
     Ui u{L, ctx()};
+    w().pixels = {u.c.size.x * u.c.dpi_scale, u.c.size.y * u.c.dpi_scale};
     return main_window(u, state().win);
 }
 
@@ -157,6 +158,7 @@ std::vector<App::Sub> App::timers() {
     if (tray_blinks()) subs.push_back(Sub::every(500ms, msg::TrayBlink{}));
     if (state().sending_since.time_since_epoch().count() != 0) subs.push_back(Sub::every(250ms, msg::Sending{}));
     if (w().drag_past) subs.push_back(Sub::every(30ms, msg::Scroll{}));
+    if (const auto wait = viewer_wait()) subs.push_back(Sub::every(*wait, msg::Film{}));
     return subs;
 }
 

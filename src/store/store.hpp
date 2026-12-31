@@ -55,6 +55,7 @@ struct NetEntry {
         favorite = 64, stay_online = 128, bouncer = 256,
     };
     std::string name, nick, nick2, user, realname, password, encoding;
+    std::string secret;                         ///< K=, ours: the password is in the keyring, under this id
     int         login = 0;                      ///< a LoginMethod, or one newer than us
     unsigned    flags = cycle | use_global | use_proxy;
     int         selected = 0;                   ///< the server to start with
@@ -64,6 +65,13 @@ struct NetEntry {
     std::vector<std::string>     unknown;       ///< lines we have no name for
 
     [[nodiscard]] bool has(Flag f) const noexcept { return flags & f; }
+    /// The keyring has it, and hasn't said it yet. Who takes a password away takes
+    /// `secret` with it, so that this is never "none": set_password() does.
+    [[nodiscard]] bool password_unknown() const noexcept { return password.empty() && !secret.empty(); }
+    void set_password(std::string_view p) {
+        password = p;
+        if (p.empty()) secret.clear();
+    }
     bool operator==(const NetEntry&) const = default;
 };
 

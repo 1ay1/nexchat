@@ -148,6 +148,10 @@ void Hub::dial(NetId id, Entry& e, Time now) {
         e.phase = Phase::off;
         return emit(id, now, happened::Told{e.plan.name + " has no server to connect to."});
     }
+    if (e.plan.login_held || e.plan.proxy_held) {
+        e.phase = Phase::off;
+        return held_.push_back(id);
+    }
     e.server %= e.plan.servers.size();
     const auto& server = e.plan.servers[e.server];
 
@@ -422,6 +426,7 @@ bool Hub::typed(Tab tab, const Unhandled& command, Time now) {
         plan.settings.q_password.clear();
         plan.settings.channels.clear();
         plan.settings.commands.clear();
+        plan.login_held = false;
         if (!channel.empty()) plan.settings.channels.push_back({channel, {}});
         const auto id = add(std::move(plan));
         if (!only_open) connect(id, now);

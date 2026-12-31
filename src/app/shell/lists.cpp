@@ -86,6 +86,8 @@ void nx_core_net_get(int i, nx_net* out) {
     *out = {};
     static const NetEntry none;
     const auto& n = entry(i) ? *entry(i) : none;
+    if (n.password_unknown()) shell().not_shown.insert(n.secret);
+    else shell().not_shown.erase(n.secret);
     std::vector<std::string> channels;
     for (const auto& c : n.channels) channels.push_back(c.key.empty() ? c.name : c.name + " " + c.key);
     out->name = copy(n.name), out->nick = copy(n.nick), out->nick2 = copy(n.nick2), out->user = copy(n.user);
@@ -105,7 +107,9 @@ void nx_core_net_set(int i, const nx_net* in) {
     if (!entry(i)) return;
     auto n = *entry(i);
     n.name = view(in->name), n.nick = view(in->nick), n.nick2 = view(in->nick2), n.user = view(in->user);
-    n.realname = view(in->real), n.password = view(in->pass), n.encoding = view(in->encoding);
+    n.realname = view(in->real), n.encoding = view(in->encoding);
+    // empty because the keyring was still locked isn't cleared
+    if (!view(in->pass).empty() || !shell().not_shown.contains(n.secret)) n.set_password(view(in->pass));
     n.servers = lines_of(in->servers);
     n.commands = lines_of(in->commands);
     n.channels.clear();

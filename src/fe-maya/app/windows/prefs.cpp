@@ -172,6 +172,10 @@ const std::vector<Page>& pages() {
             {T::Toggle, "Use authentication (HTTP / SOCKS5)", "net_proxy_auth"},
             {T::Text, "Username", "net_proxy_user"},
             {T::Text, "Password", "net_proxy_pass"},
+#if !defined(_WIN32) && !defined(__APPLE__)
+            {T::Head, "Saved Passwords"},
+            {T::Toggle, "Keep passwords in the system's keyring", "net_keyring"},
+#endif
         }},
         {"File transfers", {
             {T::Head, "Files and Directories"},

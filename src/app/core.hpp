@@ -24,6 +24,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <variant>
 #include <vector>
@@ -32,6 +33,7 @@
 
 #include "../client/hub.hpp"
 #include "../dcc/transfers.hpp"
+#include "../keyring/keyring.hpp"
 #include "../store/store.hpp"
 #include "exec.hpp"
 #include "logs.hpp"
@@ -89,7 +91,14 @@ struct Core {
     struct FromLink { std::uint32_t number; net::LinkEvent event; };
     struct FromWire { int id; dcc::WireEvent event; };
     struct Tick     {};
-    struct Written  { File file; std::string error; };
+    struct Written  {
+        File file;
+        std::string error;
+        std::vector<keyring::Secret> kept = {};         ///< in the keyring now
+        std::vector<std::string> forgotten = {};        ///< and no longer in there
+        std::string not_kept = {};                      ///< why the passwords are in the file after all
+    };
+    struct Unlocked { std::map<std::string, std::string> found; std::string error; };   ///< the keyring's answer
     struct Replay   { client::Tab tab; std::vector<Old> lines; };
     struct Kept     { std::vector<Replay> read; std::string error; };
     struct TimerDue { int number; };
@@ -106,7 +115,7 @@ struct Core {
     using Msg = std::variant<Open, Input, Focus, Typing, Older, CloseTab, Reply, React, Connect, Disconnect,
                              SetPref, Quit, Loaded, FromLink, Tick, Written, GiveUp, ConnectRow, OpenUrl,
                              SetNetworks, SetFile, TimerDue, Keep, Kept, Settle, HooksDue, Work, Done,
-                             Transfer, FromWire, ProgramSaid, IdentdOver, NetworkBack, Locked>;
+                             Transfer, FromWire, ProgramSaid, IdentdOver, NetworkBack, Locked, Unlocked>;
 
     // ── what it tells ───────────────────────────────────────────────────
     struct Ready    {};                                 ///< the files are read
@@ -151,6 +160,15 @@ struct Core {
 
         struct Timer { client::Tab tab; std::string command; std::chrono::milliseconds wait; int left; };   ///< left 0: for ever
         std::map<int, Timer>               timers;
+
+        /// The passwords the keyring has for us (net_keyring), by the id that's in
+        /// `file` in their place. No text: it hasn't told us yet.
+        struct InKeyring { File file; std::optional<std::string> text; };
+        std::map<std::string, InKeyring>   in_keyring;
+        std::string                        proxy_secret;    ///< the id of net_proxy_pass
+        std::set<client::NetId>            waiting;     ///< to connect once it has
+        bool                               unlocking = false, keyring_fails = false;
+        std::stop_source                   no_more_questions;   ///< to the keyring's tasks, once we're leaving
 
         struct Saving { bool now = false, again = false, never = false; };
         std::string                        dir;
@@ -203,6 +221,7 @@ struct Core {
     static Cmd update(Model& m, FromLink l);
     static Cmd update(Model& m, Tick);
     static Cmd update(Model& m, Written w);
+    static Cmd update(Model& m, Unlocked u);
     static Cmd update(Model& m, TimerDue t);
     static Cmd update(Model& m, Keep k);
     static Cmd update(Model& m, Kept k);

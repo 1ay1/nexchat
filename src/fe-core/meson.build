@@ -77,12 +77,20 @@ fe_cpp_args += ['-isystem', third_party / 'jaal/include']
 fe_image_deps = []
 if host_machine.system() == 'darwin'
   fe_image_deps += dependency('appleframeworks', modules: ['CoreFoundation', 'CoreGraphics', 'ImageIO'])
+elif host_machine.system() != 'windows'
+  fe_image_deps += cxx.find_library('dl', required: false)
 endif
-fe_image_lib = static_library('nexchat_image', 'image/decode.cpp',
+fe_image_lib = static_library('nexchat_image', 'image/decode.cpp', 'image/frames.cpp',
   cpp_args: fe_cpp_args + ['-isystem', third_party / 'mayag/include'],
   dependencies: fe_image_deps,
   override_options: ['cpp_std=none', 'optimization=2'],
 )
+test('image', executable('image-tests', 'image/tests.cpp',
+  cpp_args: fe_cpp_args,
+  link_with: fe_image_lib,
+  dependencies: fe_image_deps,
+  override_options: ['cpp_std=none'],
+), args: [meson.project_source_root() / 'tests/pictures'], timeout: 60)
 
 # one program, two UIs: gen-ui.py says how
 ui_headers = files('bridge.h', 'bridge-bnc.h')

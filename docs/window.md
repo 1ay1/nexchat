@@ -77,7 +77,7 @@ On Linux and Windows the first menu is labelled **HexChat**. On macOS it is
 | Server | Disconnect, Reconnect, Join a Channel..., Channel List, Bouncer..., Marked Away |
 | Usermenu | Your own menu of commands. It is shown only when the setting `gui_usermenu` is on |
 | Settings | Preferences, and the editors listed under [Settings menu](#the-settings-menu) |
-| Window | The dialogs listed under [Window menu](#the-window-menu), then Reset Marker Line, Move to Marker Line, Copy Selection, Clear Text, Save Text..., Search |
+| Window | The dialogs listed under [Window menu](#the-window-menu), then Reset Marker Line, Move to Marker Line, Copy Selection, Clear Text, Save Text..., Go To..., Search |
 | Help | Contents, About |
 
 Some things to know:
@@ -91,7 +91,7 @@ Some things to know:
   empties the tab.
 - The marker line is drawn after the last text you have seen. **Reset Marker
   Line** puts it at the end; **Move to Marker Line** scrolls to it.
-- **Help > Contents** (<kbd>F1</kbd>) opens HexChat's online manual in your
+- **Help > Contents** (<kbd>F1</kbd>) opens nexchat's online manual in your
   browser.
 - Closing the window quits nexchat, unless the setting `gui_tray_close` is on
   and the window can hide. Then nexchat keeps running in the tray or the Dock.
@@ -104,7 +104,7 @@ All the shortcuts are in [keyboard and mouse](keys.md).
 |---|---|
 | A nick, in the user list or in the chat | The nick's name, then your User List Popup menu: the actions for a person. Edit it in **Settings > User List Popup** |
 | A tab or tree row | Clear Text and Close. A server's row also has Reconnect and Disconnect |
-| A link in the chat | Open the link, or copy it |
+| A link in the chat | Open the link, or copy it. A link to a picture also has [View Image](#pictures) |
 | Other chat text | Reply and React (when the message can be replied to), Copy, Copy Line, Select All, Search Text, Clear Text and Save Text, then every menu of the menu bar as a submenu |
 | The input box | Cut, Copy, Paste, Delete, Select All; formatting codes (Bold, Underline, Italic, Strikethrough, Normal) and colour codes; for a misspelled word, suggestions, Add and Ignore All |
 
@@ -113,6 +113,33 @@ answer to that message. Click the bar or press <kbd>Esc</kbd> to cancel.
 
 **React** puts an emoji on the message, or takes yours off again. More in
 [IRCv3](ircv3.md#reactions).
+
+## Pictures
+
+Click a link to a picture to see it in the window, without a browser. GIFs and
+animated WebPs move. <kbd>Ctrl</kbd>+click opens the link in your browser
+instead. If the link turns out to be a page, or a kind of picture nexchat can't
+show, your browser opens it.
+
+| To | Do this |
+|---|---|
+| Look closer, and back | Click the picture, or turn the wheel. <kbd>+</kbd>, <kbd>-</kbd> and <kbd>0</kbd> work too, and <kbd>1</kbd> is its own size |
+| Move around in it | Drag |
+| See the other pictures linked to in the same tab | <kbd>Left</kbd> and <kbd>Right</kbd>, or the arrows at the sides |
+| Stop one that moves, and start it again | <kbd>Space</kbd>, or **Pause** |
+| Save it | <kbd>Ctrl</kbd>+<kbd>S</kbd>, or **Save** |
+| Copy its link | <kbd>Ctrl</kbd>+<kbd>C</kbd>, or **Copy Link** |
+| Open it in your browser | <kbd>Enter</kbd>, or **Browser** |
+| Close it | <kbd>Esc</kbd>, **Close**, or a click beside it |
+
+It shows PNG, JPEG, GIF and WebP, up to 32 MB. On Linux and BSD, JPEG needs
+libjpeg-turbo's `libturbojpeg` and WebP needs `libwebpdemux`, which most
+desktops have. On Windows it shows PNG and GIF only. On macOS an animated WebP
+shows its first frame.
+
+nexchat fetches a picture only when you ask for it, because its site then sees
+your IP address. The last few are kept in memory, so going back to one doesn't
+ask its site again. With `/set gui_url_preview off`, a click opens the browser.
 
 ## The user list
 
@@ -124,6 +151,20 @@ selection from the keyboard.
 With **View > User List Buttons** on, a row of buttons sits under the list. A
 button runs its command on the selected nick. Choose the buttons in
 **Settings > User List Buttons**.
+
+## Go To
+
+<kbd>Ctrl</kbd>+<kbd>P</kbd> (**Window > Go To...**) opens a line to type in,
+with your tabs under it. A few letters of a name are enough: `nex` finds
+`#nexchat`. Once you type, it also finds menu items and commands.
+
+- It opens on the tab you're in, with the others in the tree's order around it
+  and how much is unread beside them.
+- <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>PgUp</kbd> and <kbd>PgDn</kbd> pick a
+  row, <kbd>Enter</kbd> or a click goes to it. A command is put in the input
+  box, for you to finish.
+- With the same channel on two networks, add the network: `libera nex`.
+- <kbd>Esc</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd> or a click outside closes it.
 
 ## Searching the text
 

@@ -26,7 +26,7 @@ tabs or as a tree.
 | Go to tab 1 to 9 | <kbd>Alt</kbd>+<kbd>1</kbd> ... <kbd>Alt</kbd>+<kbd>9</kbd> | same |
 | Go to the tab with new activity | <kbd>Alt</kbd>+<kbd>&#96;</kbd> | <kbd>Alt</kbd>+<kbd>&#96;</kbd> or <kbd>Alt</kbd>+<kbd>A</kbd> |
 | Previous / next tab, second way | - | <kbd>Alt</kbd>+<kbd>Left</kbd> / <kbd>Alt</kbd>+<kbd>Right</kbd> |
-| Pick a tab by typing its name | - | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
+| Pick a tab by typing its name | <kbd>Ctrl</kbd>+<kbd>P</kbd> | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
 | Move this tab left / right | <kbd>Alt</kbd>+<kbd>Left</kbd> / <kbd>Alt</kbd>+<kbd>Right</kbd> | - |
 | Move this network's tabs left / right | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>PgUp</kbd> / <kbd>PgDn</kbd> | - |
 | New server tab | <kbd>Ctrl</kbd>+<kbd>T</kbd> | - |
@@ -110,7 +110,7 @@ Searching wraps around at both ends.
 | Network List | <kbd>Ctrl</kbd>+<kbd>S</kbd> | same |
 | Preferences | <kbd>Ctrl</kbd>+<kbd>,</kbd> | - |
 | Open the menus with the keyboard | <kbd>F10</kbd> | <kbd>F10</kbd>, or <kbd>Alt</kbd>+<kbd>F</kbd> for the first menu, <kbd>Alt</kbd>+<kbd>V</kbd> for View and so on |
-| Every action, tab and command in one list (palette) | - | <kbd>Ctrl</kbd>+<kbd>P</kbd> |
+| Every action, tab and command in one list | <kbd>Ctrl</kbd>+<kbd>P</kbd> (**Go To**) | same (the palette) |
 | Show / hide the menu bar | <kbd>Ctrl</kbd>+<kbd>F9</kbd> | - |
 | Show / hide the user list | <kbd>Ctrl</kbd>+<kbd>F7</kbd> | <kbd>Ctrl</kbd>+<kbd>L</kbd> |
 | Full screen | <kbd>F11</kbd> | - |
@@ -177,7 +177,8 @@ Each step is 10%, from 50% to 300%. The keys work while the setting
 | The tabs or tree | Wheel | Scrolls them. Switches tabs instead while `gui_tab_scrollchans` is on |
 | Chat text | Drag | Selects. Drag past the top or bottom to scroll while selecting |
 | Chat text | <kbd>Shift</kbd>+click | Extends the selection to there |
-| A link | Click | Opens it |
+| A link | Click | Opens it. A link to a picture shows [the picture](window.md#pictures) |
+| A link | <kbd>Ctrl</kbd>+click | Opens it in the browser, a picture too |
 | A nick: beside a message, or named in one | Point | It is underlined and the pointer becomes a hand |
 | A nick in the chat | Click | Selects that person in the user list and opens the nick menu |
 | A channel name in the chat (`#nexchat`) | Click | Goes to that channel, joining it if you are not in it |
@@ -202,7 +203,8 @@ on. The menus are listed in [the window](window.md).
 | A tree row or tab | Click / middle-click / right-click | Switches / closes / opens its menu |
 | Chat text | Drag | Selects and copies |
 | Chat text | Double-click / triple-click | Selects a word / a line |
-| A link | Click | Opens it. While the setting `gui_url_mod` is not 0, it takes <kbd>Ctrl</kbd>+click |
+| A link | Click | Opens it. A link to a picture shows [the picture](terminal.md#pictures) |
+| A link | <kbd>Ctrl</kbd>+click | Opens it in the browser, a picture too. While the setting `gui_url_mod` is not 0, this does what a click does otherwise |
 | A channel name | <kbd>Ctrl</kbd>+click | Joins it |
 | A nick, link, channel or text | Right-click | The menu for that thing |
 | The chat | Middle-click | Pastes the selection |

@@ -20,6 +20,7 @@ constexpr std::array docs{   // sorted
     CommandDoc{"back", "", "Mark yourself back", "", true},
     CommandDoc{"ban", "<mask> [<bantype>]", "Keep someone from joining the channel", "/ban *!*@bad.example"},
     CommandDoc{"bouncer", "[list|add|del|on|off|setup] [<name>] [<host>]", "Stay online with a bouncer, and see or change its networks", "/bouncer add OFTC irc.oftc.net"},
+    CommandDoc{"catchup", "", "See what you missed in every tab, the short of it"},
     CommandDoc{"chanopt", "[-quiet] <variable> [<value>]", "See or change a setting of this channel only"},
     CommandDoc{"charset", "[<encoding>]", "See or change this network's text encoding"},
     CommandDoc{"clear", "[ALL|[-]<amount>]", "Clear this tab's text", "/clear"},

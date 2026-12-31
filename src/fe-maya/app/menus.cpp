@@ -239,7 +239,7 @@ void Ui::open_url_menu(const std::string& url, int x, int y) {
     ctx_kind = 2; ctx_word = url;
     std::vector<MenuItem> items{{url.size() > 40 ? url.substr(0, 39) + "…" : url, "", A_None, -1, false}, MenuItem::sep(),
                                 {"Open Link in Browser", "", A_UrlOpen}, {"Copy Link Location", "", A_UrlCopy}};
-    // an image link: look at it here (fetched only now, as the GUI's hover)
+    // an image link: look at it here (fetched only now, as in the window)
     if (nx_core_pref_int("gui_url_preview") && nx_core_url_is_image(url.c_str()))
         items.push_back({"Preview Image", "", A_UrlPreview});
     // urlhandlers.conf

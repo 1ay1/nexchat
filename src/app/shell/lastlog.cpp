@@ -55,16 +55,7 @@ struct Wanted {
 void say_in(Tab to, const std::string& text) { nx_ui_print(key_of(to), ("\x03" "24*\x0f\t" + text).c_str(), std::time(nullptr), 0); }
 void title(Tab to, const std::string& text, std::time_t at) { nx_ui_print(key_of(to), ("\x03" "22" + text + "\x0f").c_str(), at, 0); }
 
-void open(Tab to) {
-    auto& s = shell();
-    if (!s.tabs.contains(to)) {
-        s.tabs[to].name = "(lastlog)";
-        nx_ui_buffer_new(key_of(to), key_of(to.net), NX_BUF_QUERY, "(lastlog)", 1);
-    } else {
-        nx_ui_clear(key_of(to), 0);
-        nx_ui_buffer_focus(key_of(to));
-    }
-}
+void open(Tab to) { results_tab(to, "(lastlog)"); }
 
 // ── saved logs ──────────────────────────────────────────────────────────
 
@@ -137,6 +128,17 @@ void in_logs(Tab tab, Tab to, Wanted wanted) {
 
 }  // namespace
 
+void results_tab(Tab to, const char* name) {
+    auto& s = shell();
+    if (!s.tabs.contains(to)) {
+        s.tabs[to].name = name;
+        nx_ui_buffer_new(key_of(to), key_of(to.net), NX_BUF_QUERY, name, 1);
+    } else {
+        nx_ui_clear(key_of(to), 0);
+        nx_ui_buffer_focus(key_of(to));
+    }
+}
+
 void lastlog(Tab tab, std::string_view args) {
     auto& s = shell();
     bool every = false, regex = false, logs = false, bouncer = false;
@@ -179,7 +181,7 @@ void lastlog(Tab tab, std::string_view args) {
     open(to);
     int found = 0;
     for (const auto& [from, shown] : s.tabs) {
-        if (from == to || (every ? false : from != tab)) continue;
+        if (is_results(from) || (every ? false : from != tab)) continue;
         bool said = false;
         for (int i = 0, n = nx_ui_line_count(key_of(from)); i < n; ++i) {
             std::time_t at = 0;

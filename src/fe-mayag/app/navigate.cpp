@@ -115,7 +115,7 @@ void find_sync() {
     SessionView& v = s.win.sess;
     ChatState& c = v.chat;
     SearchState& f = v.search;
-    v.input.focused = !(v.search_open && f.focused);      // one caret
+    v.input.focused = !(v.search_open && f.focused) && !s.win.go.open && !s.win.viewer.open;      // one caret
     if (!v.search_open) return;
     c.all_hits = f.highlight_all;
     Looked now{s.cur, f.in.text, f.match_case, f.regex, c.rev};

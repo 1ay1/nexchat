@@ -80,6 +80,33 @@ void write_one(jaal::Sink<Core::Msg> out, std::stop_token, std::string dir, File
     out.send(Core::Written{file, done ? "" : done.error()});
 }
 
+/// A file with passwords in it, on its way to the disk without them.
+struct Sealed {
+    std::string                  text, open;    ///< `open`: with those that can't be put in the keyring
+    std::vector<keyring::Secret> put;
+    std::vector<std::string>     drop;
+};
+
+/// The keyring first and what's gone from the file last: whatever happens in
+/// between, a password is always in one of the two.
+void write_sealed(jaal::Sink<Core::Msg> out, std::stop_token stop, std::string dir, File file, Sealed s, std::stop_token leaving) {
+    Core::Written w{file, ""};
+    if (!s.put.empty()) {
+        if (const auto kept = keyring::keep(s.put, stop, leaving)) w.kept = std::move(s.put);
+        else w.not_kept = kept.error(), s.text = std::move(s.open);
+    }
+    const auto done = store::write_file(std::filesystem::path{dir} / file_names[std::to_underlying(file)], s.text);
+    if (!done) w.error = done.error();
+    else keyring::forget(s.drop, stop), w.forgotten = std::move(s.drop);
+    out.send(std::move(w));
+}
+
+void unlock(jaal::Sink<Core::Msg> out, std::stop_token stop, std::vector<std::string> ids, std::stop_token leaving) {
+    auto found = keyring::find(ids, stop, leaving);
+    if (found) out.send(Core::Unlocked{std::move(*found), ""});
+    else out.send(Core::Unlocked{{}, found.error()});
+}
+
 /// The jobs in their order: a tab's old lines are read before new ones are added.
 void keep_all(jaal::Sink<Core::Msg> out, std::stop_token, std::vector<LogJob> jobs) {
     Core::Kept k;
@@ -101,8 +128,6 @@ void keep_all(jaal::Sink<Core::Msg> out, std::stop_token, std::vector<LogJob> jo
 
 std::string text_of(Model& m, File file) {
     switch (file) {
-        case File::prefs: return m.prefs.conf().text();
-        case File::networks: return store::networks_text(m.networks, NX_VERSION);
         case File::ignores: {
             auto kept = m.ignores;
             std::erase_if(kept, [&](const auto& i) { return std::ranges::contains(m.unsaved, i.mask); });
@@ -115,6 +140,59 @@ std::string text_of(Model& m, File file) {
     }
 }
 
+// ── passwords in the keyring ────────────────────────────────────────────
+
+constexpr const char* proxy_secret_key = "net_proxy_pass_id";   // in hexchat.conf, ours
+
+/// It's in there, and we haven't been told it.
+bool locked_away(const Model& m, const std::string& id) {
+    const auto it = m.in_keyring.find(id);
+    return it != m.in_keyring.end() && !it->second.text;
+}
+
+Sealed seal(Model& m, File file) {
+    Sealed out;
+    std::set<std::string> used;
+    enum class Goes : std::uint8_t { in_file, in_keyring, on_its_way };
+    const auto place = [&](std::string& id, const std::string& password, std::string label) {
+        if (password.empty()) {   // none, or one we don't know: that one stays where it is
+            if (!id.empty()) used.insert(id);
+            return Goes::in_file;
+        }
+        const auto is_kept = [&] {
+            const auto it = m.in_keyring.find(id);
+            return it != m.in_keyring.end() && it->second.text == password && !used.contains(id);
+        };
+        if (!m.prefs.on("net_keyring") || (m.keyring_fails && !is_kept())) return id.clear(), Goes::in_file;
+        const bool kept = is_kept();
+        if (id.empty() || used.contains(id)) id = keyring::new_id();   // an entry may be a copy of another
+        used.insert(id);
+        if (!kept) out.put.push_back({id, std::move(label), password});
+        return kept ? Goes::in_keyring : Goes::on_its_way;
+    };
+    if (file == File::prefs) {
+        auto shut = m.prefs.conf(), open = shut;
+        const auto goes = place(m.proxy_secret, m.prefs.text("net_proxy_pass"), "nexchat: the proxy");
+        for (auto* conf : {&shut, &open})
+            if (!m.proxy_secret.empty() || conf->has(proxy_secret_key)) conf->set(proxy_secret_key, m.proxy_secret);
+        if (goes != Goes::in_file) shut.set("net_proxy_pass", "");
+        if (goes == Goes::in_keyring) open.set("net_proxy_pass", "");
+        out.text = shut.text(), out.open = open.text();
+    } else {
+        std::vector<store::NetEntry> shut, open;
+        for (auto& n : m.networks) {
+            const auto goes = place(n.secret, n.password, "nexchat: " + n.name);
+            shut.push_back(n), open.push_back(n);
+            if (goes != Goes::in_file) shut.back().password.clear();
+            if (goes == Goes::in_keyring) open.back().password.clear();
+        }
+        out.text = store::networks_text(shut, NX_VERSION), out.open = store::networks_text(open, NX_VERSION);
+    }
+    for (const auto& [id, it] : m.in_keyring)
+        if (it.file == file && !used.contains(id)) out.drop.push_back(id);
+    return out;
+}
+
 /// One at a time for each file: two writes could end in the wrong order.
 Cmd save(Model& m, File file) {
     auto& s = m.saving[std::to_underlying(file)];
@@ -124,7 +202,41 @@ Cmd save(Model& m, File file) {
         return {};
     }
     s.now = true;
+    if (file == File::prefs || file == File::networks) {
+        auto sealed = seal(m, file);
+        if (sealed.put.empty() && sealed.drop.empty()) return Cmd::task(&write_one, m.dir, file, std::move(sealed.text));
+        return Cmd::task(&write_sealed, m.dir, file, std::move(sealed), m.no_more_questions.get_token());
+    }
     return Cmd::task(&write_one, m.dir, file, text_of(m, file));
+}
+
+/// Passwords that aren't where net_keyring wants them: it was changed while the
+/// keyring was locked, or somebody wrote one in the file.
+void put_in_place(Model& m, std::vector<Cmd>& cmds) {
+    const bool on = m.prefs.on("net_keyring");
+    const auto wrong = [&](const std::string& id, const std::string& password) {
+        if (password.empty()) return false;
+        const auto it = m.in_keyring.find(id);
+        return on ? !m.keyring_fails && (it == m.in_keyring.end() || it->second.text != password) : !id.empty();
+    };
+    if (std::ranges::any_of(m.networks, [&](const auto& n) { return wrong(n.secret, n.password); })) cmds.push_back(save(m, File::networks));
+    if (wrong(m.proxy_secret, m.prefs.text("net_proxy_pass"))) cmds.push_back(save(m, File::prefs));
+}
+
+Cmd ask_keyring(Model& m) {
+    std::vector<std::string> ids;
+    for (const auto& [id, it] : m.in_keyring)
+        if (!it.text) ids.push_back(id);
+    if (ids.empty() || std::exchange(m.unlocking, true)) return {};
+    return Cmd::task(&unlock, std::move(ids), m.no_more_questions.get_token());
+}
+
+client::Plan plan_of(const Model& m, const store::NetEntry& entry) {
+    auto plan = store::make_plan(entry, m.prefs.conf(), m.dir);
+    plan.login_held = entry.password.empty() && locked_away(m, entry.secret);
+    // it has a user only when the proxy is asked with a login
+    plan.proxy_held = !plan.proxy.user.empty() && plan.proxy.password.empty() && locked_away(m, m.proxy_secret);
+    return plan;
 }
 
 // ── what the settings mean to the networks ──────────────────────────────
@@ -160,8 +272,8 @@ void remember_typed(Model& m) {
 
 void apply_plans(Model& m) {
     for (std::size_t i = 0; i < m.networks.size(); ++i)
-        m.hub.plan(m.ids[i], store::make_plan(m.networks[i], m.prefs.conf(), m.dir));
-    m.hub.plan(m.blank, store::make_plan({}, m.prefs.conf(), m.dir));
+        m.hub.plan(m.ids[i], plan_of(m, m.networks[i]));
+    m.hub.plan(m.blank, plan_of(m, {}));
 }
 
 void apply_rules(Model& m) {
@@ -283,7 +395,15 @@ Cmd changed(Model& m, std::string_view name) {
     }
     if (name.starts_with("dcc_") || name.starts_with("net_")) transfer_options(m);
     if (name.starts_with("identd")) m.identd_failed = false;
-    return Cmd::batch(save(m, File::prefs), report(m, Core::Changed{std::string{name}}));
+    std::vector<Cmd> cmds;
+    if (name == "net_keyring") {
+        m.keyring_fails = false, cmds.push_back(save(m, File::networks));
+        if (!m.prefs.on(name)) cmds.push_back(ask_keyring(m));   // those it hasn't told us go back too
+    }
+    if (name == "net_proxy_pass" && m.prefs.text(name).empty() && !locked_away(m, m.proxy_secret)) m.proxy_secret.clear();
+    cmds.push_back(save(m, File::prefs));
+    cmds.push_back(report(m, Core::Changed{std::string{name}}));
+    return Cmd::batch(std::move(cmds));
 }
 
 void set(Answer& a, std::string_view args) {
@@ -467,7 +587,7 @@ void open_url(Model& m, std::string_view rest) {
         if (m.hub.phase(id) == client::Hub::Phase::off) m.hub.connect(id, now);
         return;
     }
-    auto plan = store::make_plan({}, m.prefs.conf(), m.dir);
+    auto plan = plan_of(m, {});
     plan.name = to->server.host;
     plan.servers = {to->server};
     if (!channel.empty()) plan.settings.commands = {"join " + channel};   // as if typed: it comes to the front
@@ -589,7 +709,7 @@ void keep_login(Model& m, std::vector<client::Hub::NetEvent>& events, std::vecto
         const auto it = std::ranges::find(m.ids, events[n].net);
         if (!r || it == m.ids.end()) continue;
         auto& entry = m.networks[static_cast<std::size_t>(it - m.ids.begin())];
-        if (!entry.password.empty()) continue;
+        if (!entry.password.empty() || entry.password_unknown()) continue;
         entry.user = r->account, entry.password = r->password;
         entry.login = std::to_underlying(store::LoginMethod::sasl);
         apply_plans(m);
@@ -617,6 +737,7 @@ void note_seen(Model& m, std::vector<Cmd>& cmds, bool now) {
 
 Cmd leave(Model& m, std::string_view why) {
     if (std::exchange(m.leaving, true)) return {};
+    m.no_more_questions.request_stop();
     std::vector<Cmd> cmds;
     note_seen(m, cmds, true);
     m.hub.quit(why, wall_clock());
@@ -675,6 +796,8 @@ Cmd settle(Model& m, std::vector<Cmd> cmds = {}) {
         const auto* net = m.hub.network(p.first.net);
         return !net || !net->buffer(p.first.buffer);
     });
+    for (const auto id : m.hub.take_held()) m.waiting.insert(id);
+    if (!m.waiting.empty() && !m.leaving) cmds.push_back(ask_keyring(m));
     auto of_transfers = transfers_done(m, events);
     recall_opened(m, events);
     if (!events.empty()) cmds.push_back(report(m, Core::Happened{std::move(events)}));
@@ -864,11 +987,18 @@ Cmd Core::update(Model& m, Loaded l) {
     m.sts = store::sts_text(m.hub.sts());
     m.networks = store::parse_networks(text(File::networks));
     if (m.networks.empty() && l.error[std::to_underlying(File::networks)].empty()) m.networks = starter_networks();
+    // one that's in the file too was put there after: it's the one that counts
+    const auto in_keyring = [&](File f, const std::string& id, bool in_file) {
+        if (!id.empty()) m.in_keyring[id] = {f, in_file ? std::optional<std::string>{""} : std::nullopt};
+    };
+    for (const auto& n : m.networks) in_keyring(File::networks, n.secret, !n.password.empty());
+    m.proxy_secret = m.prefs.conf().get(proxy_secret_key);
+    in_keyring(File::prefs, m.proxy_secret, !m.prefs.text("net_proxy_pass").empty());
     for (auto f = std::to_underlying(File::commands); f < file_count; ++f) m.text[f] = std::move(l.text[f]);
     m.commands = user_commands(m.text[std::to_underlying(File::commands)]);
     m.tab_options.load(m.text[std::to_underlying(File::tab_options)]);
-    m.blank = m.hub.add(store::make_plan({}, m.prefs.conf(), m.dir));
-    for (const auto& n : m.networks) m.ids.push_back(m.hub.add(store::make_plan(n, m.prefs.conf(), m.dir)));
+    m.blank = m.hub.add(plan_of(m, {}));
+    for (const auto& n : m.networks) m.ids.push_back(m.hub.add(plan_of(m, n)));
     m.seen = store::parse_last_seen(text(File::seen));
     *m.last_lines = std::move(l.last_lines);
     remember(m);
@@ -879,6 +1009,8 @@ Cmd Core::update(Model& m, Loaded l) {
         for (std::size_t i = 0; i < m.networks.size(); ++i)
             if (m.networks[i].has(store::NetEntry::auto_connect)) m.hub.connect(m.ids[i], now);
     for (auto& url : std::exchange(m.urls, {})) open_url(m, url);
+    cmds.push_back(ask_keyring(m));
+    put_in_place(m, cmds);
     cmds.push_back(report(m, Ready{}));
     return settle(m, std::move(cmds));
 }
@@ -889,7 +1021,52 @@ Cmd Core::update(Model& m, Written w) {
     s.now = false;
     if (!w.error.empty())
         cmds.push_back(report(m, Trouble{std::string{file_names[std::to_underlying(w.file)]} + ": " + w.error}));
+    for (auto& k : w.kept) m.in_keyring[k.id] = {w.file, std::move(k.text)};
+    for (const auto& id : w.forgotten) m.in_keyring.erase(id);
+    // once, and not again with every save: it would ask the person each time
+    if (!w.not_kept.empty() && !std::exchange(m.keyring_fails, true) && !m.leaving)
+        cmds.push_back(report(m, Trouble{"Passwords can't go to the keyring: " + w.not_kept + ".\n\nThey are in " +
+                                         file_names[std::to_underlying(w.file)] + " as plain text."}));
     if (std::exchange(s.again, false)) cmds.push_back(save(m, w.file));
+    return settle(m, std::move(cmds));
+}
+
+Cmd Core::update(Model& m, Unlocked u) {
+    std::vector<Cmd> cmds;
+    m.unlocking = false;
+    for (auto& [id, text] : u.found)
+        if (const auto it = m.in_keyring.find(id); it != m.in_keyring.end()) it->second.text = text;
+    // one that was typed in the meantime stays
+    for (auto& n : m.networks)
+        if (const auto it = u.found.find(n.secret); it != u.found.end() && n.password.empty()) n.password = it->second;
+    if (const auto it = u.found.find(m.proxy_secret); it != u.found.end() && m.prefs.text("net_proxy_pass").empty()) {
+        m.prefs.set("net_proxy_pass", it->second);
+        transfer_options(m);
+        cmds.push_back(report(m, Changed{"net_proxy_pass"}));
+    }
+    apply_plans(m);
+    const auto& blank = *m.hub.plan(m.blank);
+    for (const auto id : m.hub.networks()) {   // from /server and links
+        auto plan = *m.hub.plan(id);
+        if (std::ranges::contains(m.ids, id) || !plan.proxy_held || blank.proxy_held) continue;
+        plan.proxy = blank.proxy, plan.proxy_held = false;
+        m.hub.plan(id, std::move(plan));
+    }
+    std::string without;
+    for (const auto id : std::exchange(m.waiting, {})) {
+        const auto* plan = m.hub.plan(id);
+        if (!plan || m.leaving) continue;
+        if (!plan->login_held && !plan->proxy_held) {
+            if (m.hub.phase(id) == client::Hub::Phase::off) m.hub.connect(id, wall_clock());
+        } else without += (without.empty() ? "" : ", ") + plan->name;
+    }
+    if (!without.empty())
+        cmds.push_back(report(m, Trouble{"Not connected without a password: " + without + ".\n\n" +
+            (u.error.empty() ? "The keyring doesn't have it. Type it again in the Network List, or in the settings if it's the proxy's."
+                             : "The keyring can't be read: " + u.error + ". Connect again to try once more.")}));
+    else if (!u.error.empty() && !m.prefs.on("net_keyring") && !m.leaving)
+        cmds.push_back(report(m, Trouble{"Passwords are still in the keyring: " + u.error + ".\n\nThey go back into the files once it's unlocked."}));
+    put_in_place(m, cmds);
     return settle(m, std::move(cmds));
 }
 
@@ -961,7 +1138,10 @@ Cmd Core::update(Model& m, SetNetworks s) {
     m.networks.clear();
     m.ids.clear();
     for (auto& [id, entry] : s.rows) {
-        auto plan = store::make_plan(entry, m.prefs.conf(), m.dir);
+        // edited before the keyring told us
+        if (const auto it = m.in_keyring.find(entry.secret); entry.password.empty() && it != m.in_keyring.end())
+            entry.password = it->second.text.value_or("");
+        auto plan = plan_of(m, entry);
         if (m.hub.network(id)) m.hub.plan(id, std::move(plan));
         else id = m.hub.add(std::move(plan));
         m.ids.push_back(id);
@@ -985,6 +1165,7 @@ Cmd Core::update(Model& m, SetFile s) {
 }
 
 Cmd Core::update(Model& m, Disconnect d) {
+    m.waiting.erase(d.net);
     m.hub.disconnect(d.net, d.why, wall_clock());
     return settle(m);
 }

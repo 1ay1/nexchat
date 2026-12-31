@@ -80,7 +80,7 @@ void Ui::mouse(const maya::MouseEvent& m) {
         return;
     }
     if (preview.open) {
-        if (m.kind == maya::MouseEventKind::Press) { preview.open = false; dirty = true; }
+        preview_mouse(m);
         return;
     }
     if (netlist.is_open()) {
@@ -264,8 +264,14 @@ void Ui::mouse(const maya::MouseEvent& m) {
             break;
         }
         if (clicks >= 3) { b->view.select_line(b->chat, *h); copy(b->view.selection_text(b->chat)); break; }
-        // a single click: open a link (Ctrl+click when the GUI wants a modifier)
-        if (is_url && (nx_core_pref_int("gui_url_mod") == 0 || m.mods.ctrl)) { nx_core_open_url(word->text.c_str()); break; }
+        // a single click: see a picture, open another link (Ctrl+click when the GUI
+        // wants a modifier; when it doesn't, that's the browser for a picture too)
+        if (is_url && (nx_core_pref_int("gui_url_mod") == 0 || m.mods.ctrl)) {
+            const bool browser = m.mods.ctrl && nx_core_pref_int("gui_url_mod") == 0;
+            if (!browser && nx_core_pref_int("gui_url_preview") && nx_core_url_is_image(word->text.c_str())) open_preview(word->text, true);
+            else nx_core_open_url(word->text.c_str());
+            break;
+        }
         if (is_chan && m.mods.ctrl) { command("join " + word->text); break; }
         if (is_nick) users.select_nick(word->text);
         b->view.select_begin(*h);

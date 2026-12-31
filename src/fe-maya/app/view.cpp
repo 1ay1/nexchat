@@ -1,86 +1,9 @@
 // SPDX-License-Identifier: MIT
-// view.cpp: the frame, and the link preview over it
+// view.cpp: the frame
 
 #include "ui.hpp"
 
 namespace nx::tui {
-
-void Ui::open_preview(const std::string& url) {
-    preview = Preview{true, true, url, {}, 0, 0, {}, preview.gen + 1};
-    struct Ask { unsigned gen; };
-    const int cols = std::clamp(W - 8, 10, 120), rows = std::clamp(H - 8, 4, 40);
-    nx_core_image_fetch(url.c_str(), cols, rows * 2,
-        [](void* ud, int w, int h, const unsigned char* rgb, const char* err) {
-            auto* a = static_cast<Ask*>(ud);
-            Ui& u = ui();
-            if (u.preview.open && u.preview.gen == a->gen) {
-                u.preview.loading = false;
-                if (rgb && w > 0 && h > 0) {
-                    u.preview.w = w; u.preview.h = h;
-                    u.preview.rgb.assign(rgb, rgb + static_cast<std::size_t>(w) * h * 3);
-                } else {
-                    u.preview.error = err ? err : "not an image";
-                }
-                u.dirty = true;
-            }
-            delete a;
-        }, new Ask{preview.gen});
-    dirty = true;
-}
-
-maya::Element Ui::preview_element(int sw, int sh) const {
-    using namespace maya::dsl;
-    const Preview& p = preview;
-    std::vector<Rich> body;
-    int inner = 0;
-    if (p.loading || !p.error.empty() || p.rgb.empty()) {
-        const std::string t = p.loading ? "loading…" : "can't show it: " + p.error;
-        inner = std::min(std::max(30, display_width(t) + 2), std::max(10, sw - 4));
-        body.push_back(Rich{t, role::muted()}.fit(inner));
-    } else {
-        inner = std::min(p.w, std::max(1, sw - 4));
-        const int rows = std::min((p.h + 1) / 2, std::max(1, sh - 4));
-        auto px = [&](int x, int y) {
-            if (y >= p.h) y = p.h - 1;
-            const unsigned char* c = &p.rgb[(static_cast<std::size_t>(y) * p.w + x) * 3];
-            return maya::Color::rgb(c[0], c[1], c[2]);
-        };
-        for (int r = 0; r < rows; ++r) {
-            Rich row;
-            for (int x = 0; x < inner; ++x)
-                row.append("▀", Style{}.with_fg(px(x, r * 2)).with_bg(px(x, r * 2 + 1)));
-            body.push_back(std::move(row));
-        }
-    }
-    const int w = inner + 4;
-    std::vector<Rich> card;
-    Rich top{"╭─ ", role::border()};
-    std::string title = p.url;
-    if (display_width(title) > w - 8) title = Rich{title}.take(std::max(1, w - 9)).text + "…";
-    top.append(title, role::text());
-    top.append(" ", role::border());
-    std::string fill;
-    for (int i = top.width(); i < w - 1; ++i) fill += "─";
-    top.append(fill, role::border());
-    top.append("╮", role::border());
-    card.push_back(std::move(top));
-    for (auto& r : body) {
-        Rich row{"│ ", role::border()};
-        row.append(r);
-        row.append(" │", role::border());
-        card.push_back(std::move(row));
-    }
-    Rich foot{"╰", role::border()};
-    const Rich hint{" Esc close · Enter open ", role::muted()};
-    std::string f2;
-    for (int i = 1 + hint.width(); i < w - 2; ++i) f2 += "─";
-    foot.append(f2 + "─", role::border());
-    foot.append(hint);
-    foot.append("╯", role::border());
-    card.push_back(foot.fit(w));
-    const int x = std::max(0, (sw - w) / 2), y = std::max(0, (sh - static_cast<int>(card.size())) / 2);
-    return (v(stack_rows(card)) | padding(y, 0, 0, x)).build();
-}
 
 bool Ui::animating() {
     const Network* n = cur_net();

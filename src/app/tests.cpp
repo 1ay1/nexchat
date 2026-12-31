@@ -13,6 +13,10 @@
 
 #include <jaal/host/headless.hpp>
 
+#ifdef NX_BUS_CONF
+#include "../keyring/fake.hpp"
+#endif
+
 #include <netinet/in.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -376,6 +380,119 @@ static void ident(const std::filesystem::path& dir) {
     CHECK(r.until([&] { return r.m().gone; }));
 }
 
+#ifdef NX_BUS_CONF
+/// net_keyring: out of the files and back, and never lost on the way.
+static void passwords(const std::filesystem::path& dir) {
+    ::setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nowhere", 1);
+    const auto on_server = [&](const Server& s) {   // the same list, at another port
+        auto text = file(dir, "servlist.conf");
+        const auto at = text.find("S=127.0.0.1/");
+        (void)store::write_file(dir / "servlist.conf", text.replace(at, text.find('\n', at) - at, "S=127.0.0.1/" + std::to_string(s.port)));
+    };
+    const auto has = [&](const char* name, std::string_view text) { return file(dir, name).contains(text); };
+    const auto quit = [&](Run& r) {
+        r.tell(Core::Quit{});
+        CHECK(r.until([&] { return r.m().gone; }));
+    };
+    (void)store::write_file(dir / "servlist.conf", "v=1\n\nN=Test\nI=me\nP=sesame\nL=7\nF=8\nD=0\nS=127.0.0.1/1\n\nN=Other\nP=open\nF=0\nD=0\nS=127.0.0.1/1\n\n");
+    (void)store::write_file(dir / "hexchat.conf", "net_keyring = 1\nnet_proxy_pass = through\n");
+    {   // no keyring: as if it were off, and said once
+        Server server;
+        on_server(server);
+        Run r;
+        r.tell(Core::Open{dir.string()});
+        CHECK(r.until([&] { return server.heard("PASS sesame\n") && !r.m().trouble.empty(); }));
+        r.tell(Core::SetPref{"away_timeout", "7"});
+        CHECK(r.until([&] { return has("hexchat.conf", "away_timeout = 7\n"); }));
+        CHECK(r.m().trouble.size() == 1 && r.m().trouble[0].starts_with("Passwords can't go to the keyring: "));
+        CHECK(has("servlist.conf", "P=sesame\n") && has("servlist.conf", "P=open\n") && has("hexchat.conf", "net_proxy_pass = through\n"));
+        quit(r);
+    }
+    FakeKeyring ring;
+    if (!ring.there()) return (void)std::puts("no dbus-daemon: no keyring tried");
+    ::setenv("DBUS_SESSION_BUS_ADDRESS", ring.address.c_str(), 1);
+    const auto moved = [&] {
+        return !has("servlist.conf", "P=") && has("servlist.conf", "K=") && !has("hexchat.conf", "through") && has("hexchat.conf", "net_proxy_pass_id = ");
+    };
+    {   // what's in the files goes there
+        Server server;
+        on_server(server);
+        Run r;
+        r.tell(Core::Open{dir.string()});
+        CHECK(r.until([&] { return server.heard("PASS sesame\n") && moved(); }));
+        CHECK(ring.items().size() == 3 && r.m().trouble.empty());
+        quit(r);
+    }
+    ring.locked = true;
+    {   // it's unlocked before the network is connected; what's changed and deleted is so there too
+        Server server;
+        on_server(server);
+        Run r;
+        r.tell(Core::Open{dir.string()});
+        CHECK(r.until([&] { return server.heard("PASS sesame\n"); }));
+        CHECK(ring.asked == 1 && r.m().core.prefs.text("net_proxy_pass") == "through" && moved());
+        std::vector<Core::Row> rows;
+        for (std::size_t i = 0; i < 2; ++i) rows.push_back({r.m().core.ids[i], r.m().core.networks[i]});
+        auto late = rows;                       // edited before the keyring had answered
+        late[0].entry.password.clear(), late[0].entry.name = "Renamed";
+        r.tell(Core::SetNetworks{late});
+        CHECK(r.until([&] { return has("servlist.conf", "N=Renamed\n"); }));
+        CHECK(r.m().core.networks[0].password == "sesame" && ring.items().size() == 3);
+        late.push_back({{}, r.m().core.networks[0]});   // a copy of it, with another password
+        late[2].entry.name = "Copy", late[2].entry.set_password("new");
+        late[1].entry.set_password("");
+        r.tell(Core::SetNetworks{late});
+        CHECK(r.until([&] { return has("servlist.conf", "N=Copy\n") && !r.m().core.saving[1].now; }));
+        const auto& now = r.m().core.networks;
+        CHECK(now[0].secret != now[2].secret && now[1].secret.empty() && moved());
+        const auto items = ring.items();
+        CHECK(items.size() == 3 && items.at(now[0].secret).text == "sesame" && items.at(now[2].secret).text == "new");
+        quit(r);
+    }
+    ring.locked = ring.refuses = true;
+    {   // not unlocked: not connected without, and nothing is lost by saving
+        Server server;
+        on_server(server);
+        Run r;
+        r.tell(Core::Open{dir.string()});
+        CHECK(r.until([&] { return !r.m().trouble.empty(); }));
+        CHECK(r.m().trouble[0].starts_with("Not connected without a password: Renamed, Copy.") && r.m().core.hub.links().empty());
+        std::vector<Core::Row> rows;
+        for (std::size_t i = 0; i < 3; ++i) rows.push_back({r.m().core.ids[i], r.m().core.networks[i]});
+        rows[0].entry.name = "Again";
+        r.tell(Core::SetNetworks{rows});
+        r.tell(Core::SetPref{"net_keyring", "0"});
+        CHECK(r.until([&] { return has("servlist.conf", "N=Again\n") && has("hexchat.conf", "net_keyring = 0\n"); }));
+        CHECK(r.until([&] { return r.m().trouble.size() == 2; }));      // it asked, and says that they stay there
+        CHECK(r.m().trouble.back().starts_with("Passwords are still in the keyring: "));
+        CHECK(moved() && ring.items().size() == 3);
+        // asked for again, and back in the files as it's off now
+        ring.refuses = false;
+        r.tell(Core::ConnectRow{0});
+        CHECK(r.until([&] { return server.heard("PASS sesame\n") && ring.items().empty(); }));
+        CHECK(has("servlist.conf", "P=sesame\n") && has("servlist.conf", "P=new\n") && !has("servlist.conf", "K="));
+        CHECK(has("hexchat.conf", "net_proxy_pass = through\n") && has("hexchat.conf", "net_proxy_pass_id = \n"));
+        quit(r);
+    }
+    ring.locked = ring.ignores = true;
+    {   // closed while it still asks: what was to go there is in the file
+        Run r;
+        r.tell(Core::Open{dir.string(), false});
+        CHECK(r.until([&] { return r.m().ready; }));
+        std::vector<Core::Row> rows;
+        for (std::size_t i = 0; i < 3; ++i) rows.push_back({r.m().core.ids[i], r.m().core.networks[i]});
+        rows[1].entry.set_password("typed");
+        const int before = ring.asked;
+        r.tell(Core::SetPref{"net_keyring", "1"});
+        r.tell(Core::SetNetworks{rows});
+        CHECK(r.until([&] { return ring.asked > before; }));
+        r.tell(Core::Quit{});
+        CHECK(r.until([&] { return r.m().gone; }));
+    }
+    CHECK(has("servlist.conf", "P=sesame\n") && has("servlist.conf", "P=typed\n") && has("hexchat.conf", "net_proxy_pass = through\n"));
+}
+#endif
+
 int main() {
     std::signal(SIGPIPE, SIG_IGN);
     link_programs();
@@ -388,6 +505,10 @@ int main() {
     unreadable(root / "b");
     kept(root / "c");
     ident(root / "d");
+#ifdef NX_BUS_CONF
+    std::filesystem::create_directories(root / "e");
+    passwords(root / "e");
+#endif
     std::filesystem::remove_all(root);
     if (failures) std::fprintf(stderr, "%d failed\n", failures);
     return failures != 0;

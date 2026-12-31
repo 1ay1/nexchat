@@ -2,14 +2,12 @@
 #pragma once
 // popups.hpp — the right-click menus and the small transient things
 //
-//   url_menu        a link: the URL (greyed), Open Link in Browser / Connect,
-//                   Copy Selected Link, then the URL handlers
+//   url_menu        a link: the URL (greyed), View Image if it's one, Open Link
+//                   in Browser / Connect, Copy Selected Link, then the URL handlers
 //   input_menu      the input box: spelling suggestions, the edit actions,
 //                   Insert Attribute or Color Code
 //   text_menu       empty chat text: copy / search / clear, then the main menu
 //   tooltip_at      a tooltip where the pointer is
-//   url_preview     the image a link points at, in an arrowless popover above
-//                   the pointer, at most 360px on its longest side
 
 #include "menu.hpp"
 
@@ -21,7 +19,7 @@ namespace nx::kit::ui {
 // ── menus ───────────────────────────────────────────────────────────────
 
 /// A link's menu. URL handlers (urlhandlers.conf) follow the fixed items.
-[[nodiscard]] inline std::vector<MenuEntry> url_menu(std::string_view url, std::vector<MenuEntry> handlers = {}) {
+[[nodiscard]] inline std::vector<MenuEntry> url_menu(std::string_view url, std::vector<MenuEntry> handlers = {}, bool picture = false) {
     using E = MenuEntry;
     std::string shown{url};
     if (shown.size() >= 52) {
@@ -32,6 +30,7 @@ namespace nx::kit::ui {
     std::vector<E> m{E{E::item, std::move(shown), {}, false, false}, E::sep(),
                      E{E::item, url.starts_with("irc://") || url.starts_with("ircs://") ? "Connect" : "Open Link in Browser"},
                      E{E::item, "Copy Selected Link"}};
+    if (picture) m.insert(m.begin() + 2, E{E::item, "View Image"});
     for (auto& h : handlers) m.push_back(std::move(h));
     return m;
 }
@@ -116,7 +115,7 @@ namespace nx::kit::ui {
     return m;
 }
 
-// ── tooltip, link preview ───────────────────────────────────────────────
+// ── tooltip ─────────────────────────────────────────────────────────────
 
 /// A tooltip under the pointer (GTK puts it below, clamped into the window).
 [[nodiscard]] inline Node tooltip_at(const Ui& u, std::string_view text_, Vec2 pointer) {
@@ -131,30 +130,6 @@ namespace nx::kit::ui {
     constexpr std::string_view t[] = {"Filter Colors", "No outside messages", "Topic Protection", "Invite Only",
                                       "Moderated", "Ban List", "", "", "Keyword", "User Limit"};
     return i < std::size(t) ? t[i] : std::string_view{};
-}
-
-struct PreviewImage {
-    float width = 640, height = 427;   ///< the image's own size
-    Rgb sky = hex(0x5b9bd5), ground = hex(0x4f7a3a), sun = hex(0xf6d55c);
-};
-
-/// The link preview: a picture fitted into 360px (never scaled up) in a
-/// popover with a 1px @borders edge, its bottom centre just above `pointer`.
-[[nodiscard]] inline Node url_preview(const Ui& u, const PreviewImage& img, Vec2 pointer) {
-    const float k = std::min({1.0f, 360.0f / img.width, 360.0f / img.height});
-    const float w = std::round(img.width * k), hgt = std::round(img.height * k);
-    // no image decoding here: the picture is drawn (a landscape) at its size
-    Node pic = (z(box() | size(w, hgt) | linear_gradient(img.sky, mix(img.sky, colors::white, 0.4f)),
-                  box() | size(w * 0.18f, w * 0.18f) | pill | bg(img.sun) | absolute(w * 0.68f, hgt * 0.14f),
-                  box() | size(w * 1.2f, hgt * 0.7f) | radius(w * 0.5f) | bg(mix(img.ground, colors::white, 0.15f))
-                        | absolute(-w * 0.35f, hgt * 0.55f),
-                  box() | size(w, hgt * 0.32f) | bg(img.ground) | absolute(0, hgt * 0.68f))
-                | size(w, hgt) | clip).build();
-    const float pw = w + 2 * 7, ph = hgt + 2 * 7;   // popover contents padding
-    const float x = std::clamp(pointer.x - pw / 2, 2.0f, std::max(u.c.size.x - pw - 2, 2.0f));
-    const float y = std::max(pointer.y - ph - 6, 2.0f);
-    return (node(std::move(pic)) | pad(6) | bg(u.L.ui.bg) | border(1, u.L.ui.borders) | radius(6)
-            | shadow(12, colors::black.fade(0.25f), {0, 2}) | absolute(x, y)).build();
 }
 
 }  // namespace nx::kit::ui

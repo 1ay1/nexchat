@@ -195,6 +195,7 @@ std::vector<NetEntry> parse_networks(std::string_view text) {
             case 'U': net.user = value; break;
             case 'R': net.realname = value; break;
             case 'P': net.password = value; break;
+            case 'K': net.secret = value; break;
             case 'E': net.encoding = value; break;
             case 'L': net.login = to_number(value, 0); break;
             case 'F': net.flags = to_number(value, 0u); break;
@@ -229,6 +230,7 @@ std::string networks_text(const std::vector<NetEntry>& list, std::string_view ve
         put_some('U', net.user);
         put_some('R', net.realname);
         put_some('P', net.password);
+        put_some('K', net.secret);
         if (net.login) put('L', std::to_string(net.login));
         put_some('E', net.encoding);
         put('F', std::to_string(net.flags));

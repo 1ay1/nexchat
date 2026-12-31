@@ -104,6 +104,25 @@ type. <kbd>Return</kbd> goes to the older match,
 
 `-s` is explained in [the bouncer manual](bouncer.md).
 
+## Catching up
+
+`/catchup` sums up what was said in all your tabs since you last looked at
+them, in a tab of its own:
+
+- **To you**, first: private messages, lines with your name in them, and
+  replies to you.
+- Then each tab, the busiest first: who talked most, the words several people
+  kept using, and the messages with a link or with reactions. A tab with five
+  messages or fewer shows them all.
+
+The tab you typed it in counts from when you last left it, so you can go to a
+busy channel first and type it there. What your bouncer or server replays from
+while you were away counts too. Lines from people you ignore don't, and
+nexchat keeps the last 3000 of each tab.
+
+nexchat works it out by counting, on your computer. Nothing is sent anywhere.
+The words it leaves out as too common are English ones.
+
 ## The marker line
 
 A red line marks where you stopped reading (`text_show_marker`, on by

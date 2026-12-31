@@ -271,7 +271,7 @@ with its own focus, Esc to close) or a special buffer:
 | Bouncer | Server → Bouncer…: the same window and Stay online setup (windows/bouncer.cpp over bridge-bnc.h); detection and probing are the core's (src/bouncer/probe.cpp) |
 
 Not in the TUI: the character chart (a terminal has its own input
-method), image previews, the spell checker.
+method), the spell checker.
 
 ## 7. Theming
 

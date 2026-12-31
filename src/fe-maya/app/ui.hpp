@@ -9,6 +9,7 @@
 //   program.cpp    the jaal program over it, run by maya
 //   ui.cpp         buffers, preferences, dialogs
 //   view.cpp       the frame
+//   picture.cpp    a picture linked to, over it
 //   keys.cpp       keys, keybindings.conf, sending a line
 //   mouse.cpp      clicks, drags, hover
 //   menus.cpp      the menu bar, the right-click menus, what an item does
@@ -37,6 +38,7 @@
 
 #include "bridge.h"
 #include "bridge-bnc.h"
+#include "image/decode.hpp"
 #include "bars.hpp"
 #include "chantree.hpp"
 #include "cmdpopup.hpp"
@@ -176,8 +178,9 @@ struct Input { std::variant<maya::KeyEvent, maya::MouseEvent, maya::PasteEvent, 
 struct Animate {};      // the next frame of a spinner or the typing dots
 struct Refresh {};      // the status line's message is over
 struct Second {};       // the Bouncer window looks again
+struct Film {};         // a moving picture's next frame
 }  // namespace msg
-using Msg = std::variant<msg::Input, msg::Animate, msg::Refresh, msg::Second>;
+using Msg = std::variant<msg::Input, msg::Animate, msg::Refresh, msg::Second, msg::Film>;
 using Cmd = jaal::Cmd<Msg, maya::set_title, maya::write_clipboard, maya::emit_host_sequence>;
 
 class Ui;
@@ -334,17 +337,42 @@ public:
     bool picking_theme = false;
     std::string theme_before;
 
-    // ── link preview (gui_url_preview): an image link, drawn in half blocks
-    // ▀ (top pixel the fg, bottom the bg), in a card over the chat. Fetched
-    // when asked (the menu), never on its own.
+    // ── link preview (gui_url_preview): an image link, in a card over the
+    // chat (picture.cpp). Fetched when asked (a click, the menu), never on its own.
+    struct Place {                         // of a picture the terminal draws, in cells
+        int x = 0, y = 0, cols = 0, rows = 0, screen_w = 0, screen_h = 0;
+        bool scaled = false;               // the terminal makes it smaller
+        bool operator==(const Place&) const = default;
+    };
     struct Preview {
-        bool open = false, loading = false;
+        bool open = false, loading = false, paused = false;
         std::string url, error;
-        int w = 0, h = 0;                  // pixels: w wide, h tall (2 per row)
+        std::vector<std::string> links;    // the tab's pictures, and which this is
+        std::size_t at = 0;
+        // in half blocks: w pixels wide, h tall (2 per row)
+        int w = 0, h = 0;
         std::vector<unsigned char> rgb;
+        // or drawn by the terminal
+        nx::media::Picture film;
+        std::size_t frame = 0, sent = 0;   // the one it's at; how many the terminal has
+        std::optional<std::size_t> shown;  // the one on screen
+        std::optional<Place> want;
+        std::chrono::steady_clock::time_point due{};
         unsigned gen = 0;                  // a late answer for an old preview is dropped
+        bool straight = false;             // a click on its link: what isn't a picture goes to the browser
+        std::chrono::steady_clock::time_point opened{};
     } preview;
-    void open_preview(const std::string& url);
+    void open_preview(const std::string& url, bool clicked = false);
+    void preview_trouble(std::string why);
+    void preview_mouse(const maya::MouseEvent& m);
+    void load_preview();
+    void step_preview(int by);
+    void close_preview();
+    bool preview_key(const maya::KeyEvent& k);
+    std::optional<Place> picture_place() const;
+    void settle_picture();
+    [[nodiscard]] std::optional<std::chrono::milliseconds> film_wait() const;   // until its next frame; nothing: it doesn't move
+    void film_step();
     maya::Element preview_element(int sw, int sh) const;
     void switcher_done(Switcher::Outcome o);
 

@@ -29,12 +29,13 @@ static void conf() {
 static void networks() {
     const std::string file =
         "v=2.16.2\n\n"
-        "N=One\nI=nick\ni=alt\nU=user\nR=Real Name\nP=pa ss:1\nL=6\nE=UTF-8 (Unicode)\nF=23\nD=1\n"
+        "N=One\nI=nick\ni=alt\nU=user\nR=Real Name\nP=pa ss:1\nK=0a1b\nL=6\nE=UTF-8 (Unicode)\nF=23\nD=1\n"
         "S=irc.example.org/+6697\nS=irc.example.net/6667\nS=irc.example.com\nC=MSG NickServ hello\nJ=#chan,key\nJ=#other\nZ=from the future\n\n"
         "N=Two\nF=0\nD=0\nS=2001:db8::1/7000\n\n";
     const auto list = parse_networks(file);
     CHECK(list.size() == 2 && list[0].servers.size() == 3 && list[0].channels[0].key == "key");
     CHECK(networks_text(list, "2.16.2") == file);
+    CHECK(!list[0].password_unknown() && parse_networks("N=a\nK=1")[0].password_unknown() && !list[1].password_unknown());
     CHECK(parse_networks("S=stray\nN=\n\nX").size() == 1);
 
     auto evil = list[1];

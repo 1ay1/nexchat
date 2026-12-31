@@ -31,6 +31,8 @@ static std::optional<Vec2> chat_point(std::uint64_t node, Vec2 local) {
 Cmd App::handle(msg::Press p) {
     State& s = state();
     ScrollPart part{};
+    if (s.win.go.open) { if (p.node == node_id("go-in")) edit::press(s.win.go.in, p.local.x, p.count, p.shift); return {}; }
+    if (s.win.viewer.open) { viewer_press(); return {}; }
     if (ScrollState* sc = bar(p.node, part)) { scrollbar_press(look(), *sc, part, p.local.y, 48); return {}; }
     if (tool_slide(p.node, p.local)) return {};
     SearchState& find = s.win.sess.search;
@@ -65,6 +67,8 @@ Cmd App::handle(msg::Press p) {
 Cmd App::handle(msg::Drag d) {
     State& s = state();
     ScrollPart part{};
+    if (s.win.go.open) { if (d.node == node_id("go-in")) edit::drag(s.win.go.in, d.local.x); return {}; }
+    if (s.win.viewer.open) { viewer_drag(d); return {}; }
     if (ScrollState* sc = bar(d.node, part)) { scrollbar_drag(look(), *sc, part, d.travel.y); if (s.win.sess.chat.scroll.at_bottom()) s.win.sess.chat.new_lines = 0; return {}; }
     if (tool_slide(d.node, d.local)) return {};
     if (d.node == node_id("input")) edit::drag(s.win.sess.input, d.local.x, d.local.y);
@@ -124,6 +128,7 @@ void App::zoom(int dir) {
 
 Cmd App::handle(msg::Wheel e) {
     State& s = state();
+    if (s.win.viewer.open) { viewer_wheel(e); return {}; }
     const std::size_t rows = s.win.chans.size();
     if (e.zoom && pref("gui_zoom_keys") != 0) {
         // a trackpad sends many small moves: a step for every 40 pixels
@@ -137,7 +142,8 @@ Cmd App::handle(msg::Wheel e) {
         cycle(e.delta.y > 0 ? -1 : 1);
         return {};
     }
-    if (e.node == node_id("chat")) scroll_chat(e.delta.y);
+    if (e.node == node_id("go-area") || which(e.node, "go", s.win.go.list.items.size()) >= 0) s.win.go.list.scroll.scroll_by({0, e.delta.y});
+    else if (e.node == node_id("chat")) scroll_chat(e.delta.y);
     else if (e.node == node_id("tree-row-area") || which(e.node, "tree-row", rows) >= 0) s.win.tree_scroll.scroll_by({0, e.delta.y});
     else if (e.node == node_id("tab-area") || which(e.node, "tab", rows) >= 0)
         s.win.tab_scroll.scroll_by({std::abs(e.delta.x) > std::abs(e.delta.y) ? e.delta.x : e.delta.y, e.delta.y});
@@ -179,12 +185,20 @@ Cmd App::handle(msg::Over o) {
     const bool chat = m.sess.chat.link_at(o.node) != nullptr || o.node == node_id("chat") || o.node == node_id("chat", 3) || o.node == node_id("chat", 4);
     if (o.in) { in_chat = chat ? o.node : 0; w().over_chat = chat; }
     else if (o.node == in_chat || (chat && in_chat == 0)) { in_chat = 0; w().over_chat = false; }
+    w().over_goto = o.in && m.go.open;
     return {};
 }
 
 Cmd App::handle(msg::Click c) {
     State& s = state();
     MainWindowState& m = s.win;
+    if (m.go.open) {
+        // a row is gone to; anywhere else than on the panel closes it
+        if (const int i = which(c.node, "go", m.go.list.items.size()); i >= 0) return goto_pick(i);
+        if (c.node != node_id("go-in") && c.node != node_id("go-area") && c.node != node_id("go-card")) goto_close();
+        return {};
+    }
+    if (m.viewer.open) return viewer_click(c);
     if (c.right) return right_click(c);
     const auto a = menu_area(c.node);
     if (m.popup_at) {
@@ -246,11 +260,13 @@ Cmd App::handle(msg::Click c) {
     }
     // a link that text was selected from isn't being opened
     else if (const ChatLink* on = m.sess.chat.link_at(c.node)) {
-        // a click on a name is that person's menu; on a channel, going there; on an address, opening it
+        // a click on a name is that person's menu; on a channel, going there; on a picture's
+        // address, seeing it (Ctrl: in the browser); on another, opening it
         const std::string what = on->what;
         if (m.sess.chat.has_selection()) ;
         else if (link_kind(what) == link_nick) chat_nick_menu(what.substr(1));
         else if (link_kind(what) == link_channel) nx_core_command(s.cur, ("join " + what.substr(1)).c_str());
+        else if (is_picture(what) && !c.mods.ctrl && !c.mods.super) viewer_open(what, true);
         else nx_core_open_url(what.c_str());
     }
     else if (const int i = which(c.node, "cmd", m.sess.cmd.items.size()); i >= 0) cmd_insert(i);

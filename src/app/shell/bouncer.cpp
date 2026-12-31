@@ -129,7 +129,8 @@ void take_after(NetEntry& e, const NetEntry& base) {
     constexpr unsigned same = NetEntry::use_tls | NetEntry::allow_invalid | NetEntry::use_proxy | NetEntry::cycle;
     if (e.servers != base.servers) e.servers = base.servers, e.selected = base.selected;
     e.flags = (e.flags & ~same) | (base.flags & same);
-    e.password = base.password;
+    if (base.password_unknown()) e.password.clear(), e.secret = base.secret;
+    else e.set_password(base.password);
     e.login = base.login;
 }
 
@@ -687,7 +688,7 @@ int nx_bnc_setup_bouncer(int from, const char* addr, const char* user, const cha
     if (e.nick.empty()) e.nick = shell().core->prefs.text("irc_nick1");
     if (e.nick.empty()) e.nick = view(user);
     e.user = view(user);
-    e.password = view(pass);
+    e.set_password(view(pass));
     e.login = by_password;
 
     auto& todo = queued[e.name] = {};
@@ -705,7 +706,7 @@ int nx_bnc_setup_persist(int net, const char* account, const char* password, cha
     auto& e = rows()[static_cast<std::size_t>(net)].entry;
     e.flags = (e.flags & ~unsigned{NetEntry::use_global}) | NetEntry::stay_online;
     e.nick = e.user = view(account);
-    e.password = view(password);
+    e.set_password(view(password));
     e.login = std::to_underlying(LoginMethod::sasl);
     shell().ask(Core::ConnectRow{static_cast<std::size_t>(net)});
     return 1;

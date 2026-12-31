@@ -89,9 +89,9 @@ void Ui::key(const maya::KeyEvent& k_in) {
     }
     if (preview.open) {
         // Enter opens it in the browser, anything else closes the card
+        if (preview_key(k)) return;
         if (sk && *sk == SpecialKey::Enter) nx_core_open_url(preview.url.c_str());
-        preview.open = false;
-        dirty = true;
+        close_preview();
         return;
     }
     if (netlist.is_open()) {

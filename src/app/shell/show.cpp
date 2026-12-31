@@ -330,6 +330,23 @@ std::string answered(Tab tab, const std::string& msgid) {
     return "replying to " + r->nick + ": " + said + (said.size() < text.size() ? "\xe2\x80\xa6" : "");
 }
 
+/// For /catchup, which looked_at() takes it from again if it's on the screen.
+void unread(Tab tab, Shell::ShownTab& shown, const Event& e, const ev::Said& said, bool query) {
+    constexpr std::size_t most = 3000;
+    const auto* b = shell().buffer(tab);
+    if (!b || e.when <= b->read) return;        // read on another device
+    const auto& net = *shell().network(tab.net);
+    const auto answers = std::ranges::find(b->recent, said.reply_to, &client::Recent::msgid);
+    const bool to_us = !said.reply_to.empty() && answers != b->recent.end() && net.support().same(answers->nick, net.nick());
+    auto text = client::plain_text(said.text);
+    std::ranges::replace(text, '\n', ' ');
+    shown.unread.push_back({e.when, e.msgid, said.who, std::move(text), said.mention || to_us || (query && said.kind != ev::Said::Kind::notice),
+                            said.kind == ev::Said::Kind::action, said.bot});
+    if (shown.unread.size() <= most) return;
+    shown.unread.pop_front();
+    if (shown.looked) --shown.looked;
+}
+
 void one(const client::Hub::NetEvent& n, Touched& touched) {
     auto& s = shell();
     const auto& e = n.event;
@@ -347,6 +364,7 @@ void one(const client::Hub::NetEvent& n, Touched& touched) {
         if (!b) return;   // closed again already
         if (!s.tabs.contains(tab)) {
             s.tabs[tab].name = b->name;
+            s.opened.insert(tab);
             nx_ui_buffer_new(key_of(tab), key_of(n.net), kind_of(b->kind), b->name.c_str(), opened->to_front);
             tell_plugins(tab, "Open Context");
         } else if (opened->to_front) {
@@ -362,6 +380,9 @@ void one(const client::Hub::NetEvent& n, Touched& touched) {
     const auto* b = s.buffer(tab);
     if (std::holds_alternative<ev::BufferClosed>(e.what) || (std::holds_alternative<ev::ReadUpTo>(e.what) && b && b->read >= b->newest))
         nx_ui_notify_withdraw((network_name(tab.net) + "\t" + shown.name).c_str());
+    if (std::holds_alternative<ev::ReadUpTo>(e.what) && b && tab != s.front && tab != s.reading)   // ours comes back too
+        shown.forget([&](const auto& u) { return u.at <= b->read; });
+    if (const auto* gone = std::get_if<ev::Deleted>(&e.what)) shown.forget([&](const auto& u) { return !u.msgid.empty() && u.msgid == gone->msgid; });
     if (std::holds_alternative<ev::BufferClosed>(e.what)) {
         tell_plugins(tab, "Close Context");
         s.tabs.erase(tab);
@@ -454,6 +475,7 @@ void one(const client::Hub::NetEvent& n, Touched& touched) {
             nx_ui_mentions_changed();
         }
         if (!said->own && !e.missed && (said->mention || !notice)) alert(tab, shown.name, *said, query, net->away());
+        if (!said->own && !old && !lines.empty()) unread(tab, shown, e, *said, query);
     }
     if (const auto* o = std::get_if<ev::Online>(&e.what)) {
         if (o->online) s.online.emplace(n.net, lower(o->nick));

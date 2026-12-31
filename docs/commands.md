@@ -208,6 +208,7 @@ with `@`) is someone who runs the channel.
 | `/close [-m]` | Closes the current tab. `-m` closes all private chats |
 | `/settab <new name>` | Renames this tab. The `tab_trunc` length limit still applies |
 | `/lastlog [-a] [-l] [-s] [-h] [-m] [-r] [--] <string>` | Searches the chat and shows the matching lines in a tab of their own. See below |
+| `/catchup` | Shows what you missed in every tab, summed up in a tab of its own. See [Catching up](logging.md#catching-up) |
 | `/echo <text>` | Prints text that only you see |
 | `/settext <new text>` | Replaces what is in the input box |
 | `/setcursor [-\|+]<position>` | Moves the caret in the input box, to a position or by a number of places |

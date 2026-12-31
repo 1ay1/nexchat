@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-// decode.cpp: an image file to pixels, for link previews. macOS reads every
+// decode.cpp: one still image file to pixels, for frames.cpp. macOS reads every
 // common kind itself (ImageIO); elsewhere it's PNG, with mayag's decoder.
 
-#include "decode.h"
-
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+
+unsigned char* nx_image_still(const void* data, std::size_t len, int max_w, int max_h, int* w, int* h);
 
 #ifdef __APPLE__
 #include <CoreGraphics/CoreGraphics.h>
@@ -36,7 +37,7 @@ void fit(std::int64_t w, std::int64_t h, int max_w, int max_h, int& out_w, int& 
 
 #ifdef __APPLE__
 
-unsigned char* nx_image_decode(const void* data, std::size_t len, int max_w, int max_h, int* w, int* h) {
+unsigned char* nx_image_still(const void* data, std::size_t len, int max_w, int max_h, int* w, int* h) {
     CFDataRef bytes = CFDataCreate(nullptr, static_cast<const UInt8*>(data), static_cast<CFIndex>(len));
     CGImageSourceRef src = bytes ? CGImageSourceCreateWithData(bytes, nullptr) : nullptr;
     CGImageRef img = src ? CGImageSourceCreateImageAtIndex(src, 0, nullptr) : nullptr;
@@ -170,9 +171,9 @@ bool affordable(Bytes png) {
 
 }  // namespace
 
-unsigned char* nx_image_decode(const void* data, std::size_t len, int max_w, int max_h, int* w, int* h) {
+unsigned char* nx_image_still(const void* data, std::size_t len, int max_w, int max_h, int* w, int* h) {
     const std::span png{static_cast<const std::uint8_t*>(data), len};
-    if (!affordable(png)) return nullptr;
+    if (png.size() < 33 || !affordable(png)) return nullptr;
     const mayag::imageio::DecodedImage img = mayag::imageio::decode_png(png);
     if (!img.ok()) return nullptr;
 

@@ -17,11 +17,13 @@
 
 #include "chanview.hpp"
 #include "cmdpopup.hpp"
+#include "gotopanel.hpp"
 #include "inputbar.hpp"
 #include "menu.hpp"
 #include "popups.hpp"
 #include "scene.hpp"
 #include "userlist.hpp"
+#include "viewer.hpp"
 #include "xtext.hpp"
 
 #include <optional>
@@ -83,9 +85,8 @@ struct MainWindowState {
     /// a tooltip pinned by the program (gadgets the view knows show their
     /// own while hovered)
     std::optional<std::pair<std::string, Vec2>> tooltip;
-    /// the link preview, while the pointer rests on an image link
-    std::optional<Vec2> preview_at;
-    PreviewImage preview{};
+    ViewerState viewer;                     ///< a picture someone linked to
+    GotoState go;                           ///< Go To (Ctrl+P)
 };
 
 namespace detail {
@@ -359,6 +360,8 @@ namespace detail {
 
     std::vector<Node> layers = backdrop_layers(L);
     layers.push_back((v_list(std::move(rows)) | fill_both()).build());
+    if (s.viewer.open) layers.push_back(viewer_panel(u, s.viewer));
+    if (s.go.open) layers.push_back(goto_panel(u, s.go));
     s.menu_places.clear();
     const auto put_menus = [&](std::vector<MenuPlace> ps) {
         if (s.menu_windows) { for (MenuPlace& p : ps) s.menu_places.push_back(std::move(p)); return; }
@@ -373,7 +376,6 @@ namespace detail {
     if (s.popup_at)
         put_menus(menu_places(u, "popup", "popup-sub", s.popup, *s.popup_at, s.popup_hover, s.popup_sub,
                               s.popup_sub_hover, s.popup_sub2, s.menu_windows));
-    if (s.preview_at) layers.push_back(url_preview(u, s.preview, *s.preview_at));
     // tooltips: the program's, else a hovered mode button's
     if (s.tooltip) layers.push_back(tooltip_at(u, s.tooltip->first, s.tooltip->second));
     else if (u.c.input != nullptr && s.menu_open < 0 && !s.popup_at)

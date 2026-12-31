@@ -126,7 +126,7 @@ void nx_core_react (nx_key buf, const char *msgid, const char *emoji);
 /* Link previews (gui_url_preview): fetch url and decode it as an image,
    scaled to fit max_w x max_h pixels. done(ud, w, h, rgb, err) comes back
    on the main loop with w*h RGB triples (NULL: not an image, or failed;
-   err says why). The core's httpget: public addresses only, 8 MB. */
+   err says why). The core's httpget: public addresses only, 32 MB. */
 typedef void (*nx_image_done) (void *ud, int w, int h, const unsigned char *rgb, const char *err);
 void nx_core_image_fetch (const char *url, int max_w, int max_h, nx_image_done done, void *ud);
 /* a link that may be an image, by its name (the server still has to say) */

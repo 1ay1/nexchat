@@ -355,6 +355,7 @@ void Ui::on_internal_prompt(const std::string& title, const std::string& value) 
 // after every message: what follows from it, whatever it was
 void Ui::settle() {
     check_prefs();
+    settle_picture();
     if (users_stale) sync_users();   // a channel's names come one by one
     if (menus_stale && !menubar.is_open()) { menus_stale = false; build_menubar(); dirty = true; }
     // scrolled up to the first line: ask the server for what came before

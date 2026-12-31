@@ -152,6 +152,7 @@ inline std::string acc(const MenuState& s, std::string_view k) {
             it("_Copy Selection", a("Ctrl+Shift+C")),
             it("C_lear Text"),
             it("Save Text..."),
+            it("_Go To...", a("Ctrl+P")),
             sub("Search", {it("Search Text...", a("Ctrl+F")), it("Search Next", a("Ctrl+G")), it("Search Previous", a("Ctrl+Shift+G"))}),
         }},
         {"_Help", {it("_Contents", "F1"), it("_About")}},

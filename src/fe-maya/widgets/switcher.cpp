@@ -8,31 +8,13 @@
 
 #include <maya/dsl.hpp>
 
+#include "../../fe-core/match.hpp"
 #include "chat.hpp"
 #include "theme.hpp"
 
 namespace nx::tui {
 
-int Switcher::score(std::string_view name, std::string_view query) {
-    if (query.empty()) return 1;
-    auto lower = [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
-    // Strip the channel sigils for matching: "nex" should find "#nexchat".
-    std::size_t base = 0;
-    while (base < name.size() && (name[base] == '#' || name[base] == '&')) ++base;
-    if (!query.empty() && (query[0] == '#' || query[0] == '&')) base = 0;
-
-    int s = 0, run = 0;
-    std::size_t qi = 0;
-    for (std::size_t i = base; i < name.size() && qi < query.size(); ++i) {
-        if (lower(name[i]) != lower(query[qi])) { run = 0; continue; }
-        const bool word_start = i == base || !std::isalnum(static_cast<unsigned char>(name[i - 1]));
-        s += 1 + run * 2 + (word_start ? 3 : 0) + (i == base + qi ? 4 : 0);   // contiguous prefix wins
-        ++run;
-        ++qi;
-    }
-    if (qi < query.size()) return 0;
-    return s + (name.size() - base == query.size() ? 10 : 0);   // an exact name wins outright
-}
+int Switcher::score(std::string_view name, std::string_view query) { return match_score(name, query); }
 
 void Switcher::open(std::vector<ChanEntry> entries, std::vector<std::string> networks) {
     all_ = std::move(entries);

@@ -88,7 +88,7 @@ Cmd App::right_click(const msg::Click& c) {
             handlers.push_back(MenuEntry{MenuEntry::item, name});
             handlers.back().cmd = cmd;
         }
-        open(url_menu(w().popup_text, std::move(handlers)));
+        open(url_menu(w().popup_text, std::move(handlers), is_picture(what)));
     } else if (c.node == node_id("input")) {
         w().popup_for = Windows::input;
         w().bad_word = {-1, -1};
@@ -162,9 +162,9 @@ std::vector<MenuEntry> App::nick_popup() {
     if (const std::string p = meta("pronouns"); !p.empty()) about += (about.empty() ? "" : " ") + ("(" + p + ")");
     if (!about.empty()) top.push_back(E{E::item, about, {}, false, false});
     if (const std::string st = meta("status"); !st.empty()) top.push_back(E{E::item, st, {}, false, false});
-    // their picture: in the browser, and only when asked
+    // their picture: only when asked
     if (std::string_view{nx_core_user_meta(state().cur, w().popup_text.c_str(), "avatar")}.starts_with("http"))
-        top.push_back(E{E::item, "Open Avatar"});
+        top.push_back(E{E::item, "View Avatar"});
     top.push_back(E::sep());
     for (E& e : conf_menu(NX_LIST_POPUP)) top.push_back(std::move(e));
     return top;
@@ -240,6 +240,7 @@ Cmd App::action(const std::string& l, int top) {
         });
     }
     else if (l == "Search Text..." || l == "Search Text\u2026") ask_find();
+    else if (l == "Go To...") goto_open();
     else if (l == "Search Next") find(1);
     else if (l == "Search Previous") find(-1);
     else if (const auto t = menu_tool(l)) tool_open(*t);
@@ -261,11 +262,16 @@ Cmd App::popup_action(const MenuEntry& e) {
     switch (w().popup_for) {
         case Windows::nick:
             if (!e.cmd.empty()) nx_core_nick_command(s.cur, e.cmd.c_str(), w().popup_text.c_str());
-            else if (l == "Open Avatar") nx_core_open_url(nx_core_user_meta(s.cur, w().popup_text.c_str(), "avatar"));
+            else if (l == "View Avatar") {
+                const std::string at = nx_core_user_meta(s.cur, w().popup_text.c_str(), "avatar");
+                if (pref("gui_url_preview") != 0) viewer_open(at, true);
+                else nx_core_open_url(at.c_str());
+            }
             return {};
         case Windows::link:
             if (!e.cmd.empty()) { nx_core_open_url_with(e.cmd.c_str(), w().popup_text.c_str()); return {}; }
             if (l == "Copy Selected Link" || l == "Copy Channel Name") return Cmd{WriteClipboard{w().popup_text}};
+            if (l == "View Image") { viewer_open(w().popup_text); return {}; }
             // a channel named in the chat: gone to (joined, if we aren't in it)
             if (l.starts_with("Join ")) { nx_core_command(s.cur, ("join " + w().popup_text).c_str()); return {}; }
             nx_core_open_url(w().popup_text.c_str());

@@ -103,7 +103,7 @@ proxy, turn on **Bypass the proxy** in that network's settings.
 | Your IP address | the person you send a file to or open a direct chat with | see [File transfers and direct chat](dcc.md) |
 | That you are typing | the channel or person you type to | off by default: **Preferences > Interface > Input box > Let others see when I'm typing** |
 | How far you have read | the server or bouncer, where it has read markers | no setting |
-| Your IP address, to a web site | the site of an image link you point at | the image is fetched only when you point at it: `/set gui_url_preview off` |
+| Your IP address, to a web site | the site of an image link you click or choose to view | the image is fetched only when you click its link, choose View Image (Preview Image in the terminal) or step to it: `/set gui_url_preview off` |
 
 Your first nick names also start as your login name. Change them in the
 Network List.
@@ -216,7 +216,7 @@ Without it the plugin does not load.
 ## Where passwords are kept
 
 nexchat keeps passwords in files in your config folder. None of them is
-encrypted.
+encrypted, unless you [keep them in the keyring](#passwords-in-the-keyring).
 
 | What | File | How |
 |---|---|---|
@@ -254,6 +254,33 @@ On Linux, BSD and macOS nexchat limits who can read these files:
 If nexchat copied your HexChat folder at its first start, the same passwords
 are still in the HexChat folder too. See
 [Coming from HexChat](coming-from-hexchat.md).
+
+### Passwords in the keyring
+
+On Linux and BSD, nexchat can keep passwords in the system's keyring instead:
+GNOME Keyring, KWallet, KeePassXC or any other that offers the Secret Service.
+Turn on **Preferences > Network > Network setup > Keep passwords in the
+system's keyring**, or type `/set net_keyring on`. It is off by default,
+because HexChat reads the same files and can't get a password from there.
+
+The passwords of your networks and of the proxy then move to the keyring. The
+files keep only a random number for each: the line `K=` in `servlist.conf`,
+and `net_proxy_pass_id` in `hexchat.conf`. Turn it off, and the passwords go
+back into the files. If the keyring is locked, nexchat asks you to unlock it
+first; until you do, they stay in there.
+
+- If the keyring is locked when nexchat starts, it asks you to unlock it. A
+  network whose password can't be read is not connected without it.
+- If there is no keyring, or you don't unlock it to save a password, the
+  password stays in the file as plain text, and nexchat tells you.
+- A copy of your config folder on another computer doesn't have these
+  passwords. Type them again there, or turn the setting off before you copy.
+- A program that runs as you can ask an unlocked keyring for them. The keyring
+  protects them in backups, in copies of the folder and on a stolen disk.
+
+These stay in files as they were: channel keys, FiSH keys, and what is in the
+`bouncer` folder. That includes the own password of a network that goes
+through the bouncer on this computer.
 
 ## What is kept on disk
 

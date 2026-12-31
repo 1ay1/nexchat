@@ -264,6 +264,8 @@ void command(const Core::Command& c) {
         nx_core_open_url(c.args.c_str());
     } else if (name == "lastlog") {
         lastlog(c.tab, args);
+    } else if (name == "catchup") {
+        catch_up(c.tab);
     } else if (name == "bouncer") {
         bouncer_command(c);
     } else if (name == "help") {

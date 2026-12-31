@@ -99,6 +99,7 @@ std::string raw_line(std::string_view command) {
     return std::string{command};
 }
 std::string identify(const std::string& password) { return "PRIVMSG NickServ :IDENTIFY " + password; }
+constexpr const char* locked = "its password is in the keyring, which is locked: connect it once, and try again";
 
 /// All of a network's at once: soju forgets the ones it had. `first` is the
 /// login's, if it has one.
@@ -172,6 +173,7 @@ bool Soju::owns(const Net& e) const {
 
 Done Soju::adopt(const Net& e, const std::string& nick) const {
     if (owns(e)) return {};
+    if (e.password_unknown()) return std::unexpected(locked);
     if (e.servers.empty()) return std::unexpected("it has no server address");
     const auto at = static_cast<std::size_t>(e.selected);
     const auto server = store::parse_server_entry(e.servers[at < e.servers.size() ? at : 0], e.has(NetEntry::use_tls));
@@ -206,6 +208,7 @@ Done Soju::adopt(const Net& e, const std::string& nick) const {
 
 Done Soju::go_through(Net& e, const std::string& nick) const {
     if (owns(e) || e.servers.empty()) return {};
+    if (e.password_unknown()) return std::unexpected(locked);
     constexpr unsigned taken = NetEntry::use_tls | NetEntry::use_global | NetEntry::allow_invalid;
     const auto at = static_cast<std::size_t>(e.selected);
     const auto& server = e.servers[at < e.servers.size() ? at : 0];
@@ -220,7 +223,7 @@ Done Soju::go_through(Net& e, const std::string& nick) const {
     e.servers = {"127.0.0.1/" + std::to_string(port())};
     e.selected = 0;
     e.user = std::string{user} + "/" + on_it(e.name);
-    e.password = password();
+    e.set_password(password());
     e.login = std::to_underlying(LoginMethod::server_password);
     // the user name is soju's login now, so it isn't the global one. The nick
     // still is: with none of its own it follows the settings
@@ -248,7 +251,7 @@ bool Soju::go_direct(Net& e) const {
     e.flags |= was->flags | (was->tls ? unsigned{NetEntry::use_tls} : 0u);
     e.user = was->user;
     e.login = was->login;
-    e.password = pw;
+    e.set_password(pw);
     auto all = directs();
     std::erase_if(all, [&](const Direct& d) { return on_it(d.name) == name; });
     (void)write_directs(all);

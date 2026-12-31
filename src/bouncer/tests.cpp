@@ -87,6 +87,11 @@ static void files(const fs::path& dir) {
     e.password.clear();
     GOOD(s.go_through(e, "dee"));
     CHECK(s.go_direct(e) && e.password.empty());
+    // one whose password is in a keyring that's locked stays where it is
+    e.secret = "1";
+    const auto locked = e;
+    CHECK(!s.go_through(e, "dee") && !s.adopt(e, "dee") && e == locked);
+    e.secret.clear();
     // as written before it kept them all
     GOOD(s.go_through(e, "dee"));
     std::ofstream{dir / "bouncer" / "direct"} << "Other\told.example/6667\t1\tbob\t0\t0\n";

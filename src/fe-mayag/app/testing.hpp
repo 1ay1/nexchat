@@ -6,7 +6,10 @@
 
 #include "app.hpp"
 #include "fonts.hpp"
+#include "image/decode.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <set>
 
 namespace nx::gui {
@@ -106,6 +109,18 @@ int shot_program(const char* png, mayag::AppConfig cfg) {
         state().win.sess.search.in.sel_anchor = -1;
         find_sync();
     }
+    if (const char* i = std::getenv("NEXCHAT_SHOT_GOTO")) { goto_open(); goto_type(i); find_sync(); }
+    if (const char* i = std::getenv("NEXCHAT_SHOT_VIEW")) {           // a picture's link
+        viewer_open(i);
+        app.send(msg::Line{});
+        (void)app.settle([](const auto&) { return !state().win.viewer.loading; }, 10s);
+        if (std::getenv("NEXCHAT_SHOT_ZOOM")) {                      // at its own size
+            app.tick();
+            app.send(msg::KeyDown{0, Key::n1, {}});
+            const auto until = std::chrono::steady_clock::now() + 1s;
+            (void)app.settle([&](const auto&) { return std::chrono::steady_clock::now() > until; }, 2s);
+        }
+    }
     if (const char* i = std::getenv("NEXCHAT_SHOT_PASTE")) paste(i);
     if (const char* i = std::getenv("NEXCHAT_SHOT_SENDING")) {        // said, and the server hasn't answered
         nx_core_command(state().cur, "recv :srv CAP me ACK :echo-message");
@@ -158,6 +173,7 @@ int shot_program(const char* png, mayag::AppConfig cfg) {
         ro.dpi_scale = scale;
         ro.fonts = fonts()->fork();         // the window draws with its own
         ro.images.emplace_back(logo_texture, std::make_shared<const ImageData>(logo_pixels()));
+        if (const auto shown = viewer_frame()) ro.images.emplace_back(shown->id, std::make_shared<const ImageData>(shown->image.get()));
         return render_to_png(root, size, file, ro);
     };
     if (std::getenv("NEXCHAT_SHOT_THEMES") == nullptr) return draw(png, 2.0f) ? 0 : 1;
@@ -666,6 +682,188 @@ int test_program(mayag::AppConfig cfg) {
             app.type("x");
             ok(s.win.sess.input.text == "x", "and typing is for the channel again");
             app.press_key(Key::backspace);
+
+            // ── Go To ──
+            {
+                const GotoState& go = s.win.go;
+                const nx_key here = s.cur;
+                const auto name = [&] { const Buffer* b = s.front(); return b != nullptr ? b->name : std::string{}; };
+                app.press_key(Key::p, ctrl);
+                ok(go.open && go.list.items.size() == s.rows.size() && go.list.items[static_cast<std::size_t>(go.list.selected)].name == name(), "Ctrl+P lists the tabs, on the one in front");
+                app.press_key(Key::down);
+                app.press_key(Key::up);
+                app.press_key(Key::enter);
+                ok(!go.open && s.cur == here, "Return there stays there");
+                app.press_key(Key::p, ctrl);
+                {   // as with many tabs, and the one in front far down
+                    GotoList& l = s.win.go.list;
+                    for (int i = 0; i < 40; ++i) l.items.push_back({.name = "#more" + std::to_string(i)});
+                    l.selected = 30, l.center = true;
+                    const auto seen = [&] {
+                        app.tick();
+                        app.tick();
+                        const auto row = app.node_rect(node_id("go", static_cast<std::size_t>(l.selected))), area = app.node_rect(node_id("go-area"));
+                        const float y = row ? row->min().y - l.scroll.offset.y : -1.0f;      // where it's laid out, less the scrolling
+                        return row && area && ((row->min().y >= area->min().y - 1 && row->max().y <= area->max().y + 1)
+                                               || (y >= area->min().y - 1 && y < area->max().y));
+                    };
+                    ok(seen() && l.scroll.offset.y > 0, "far down a long list, it's in view");
+                    app.press_key(Key::page_down);
+                    ok(l.selected > 31 && seen(), "Page Down goes on from there");
+                    app.press_key(Key::up);
+                    ok(seen(), "and so does Up");
+                    app.press_key(Key::escape);
+                }
+                app.press_key(Key::p, ctrl);
+                app.type("heid");
+                app.tick();
+                ok(!go.list.items.empty() && go.list.items[0].name == "heidi" && s.win.sess.input.text.empty(), "a few letters find one, and don't go in the input box");
+                ok(app.node_rect(node_id("go", 0)).has_value() && app.node_rect(node_id("go-in")).has_value(), "it's drawn");
+                app.press_key(Key::enter);
+                ok(!go.open && name() == "heidi", "Return goes there");
+                app.press_key(Key::p, ctrl);
+                app.type("nexchat");
+                app.tick();
+                app.tick();
+                if (const auto r = app.node_rect(node_id("go", 0))) app.window().click(r->center());
+                app.tick();
+                ok(!go.open && s.cur == here, "so does a click");
+                ok(w().over_chat, "and the pointer is on the chat again");
+                app.press_key(Key::p, ctrl);
+                app.type("friends");
+                ok(!go.list.items.empty() && go.list.items[0].name == "Friends List" && go.list.items[0].desc.starts_with("Window"), "menu items are found too");
+                app.press_key(Key::enter);
+                app.tick();
+                ok(!go.open && tool(Tool::friends).open, "and done");
+                tool_close(Tool::friends);
+                app.press_key(Key::p, ctrl);
+                app.type("/topic");
+                ok(!go.list.items.empty() && go.list.items[0].name == "/topic", "and commands");
+                app.press_key(Key::enter);
+                ok(s.win.sess.input.text == "/topic " && s.win.sess.input.focused, "which wait in the input box for the rest");
+                app.press_key(Key::a, ctrl);
+                app.press_key(Key::backspace);
+                app.press_key(Key::p, ctrl);
+                app.type("qqzzqq");
+                app.press_key(Key::enter);
+                ok(go.open && go.list.items.empty() && s.cur == here, "Return on nothing found does nothing");
+                app.press_key(Key::escape);
+                drain();
+                ok(!go.open && s.cur == here && s.win.sess.input.text.empty(), "Escape closes it");
+            }
+
+            // ── pictures linked to ──
+            if (const char* site = std::getenv("NEXCHAT_TEST_PICTURES")) {
+                const std::string base = site;
+                const ViewerState& v = s.win.viewer;
+                for (const char* n : {"still.webp", "moving.gif", "gone.png"})
+                    nx_core_command(s.cur, ("recv :alice!a@h PRIVMSG #nexchat :look (" + base + n + ").").c_str());
+                ok(until([&] { return has_line("gone.png"); }), "links to pictures come");
+                const auto menu = nx::kit::ui::url_menu(base + "moving.gif", {}, is_picture(base + "moving.gif"));
+                ok(std::ranges::any_of(menu, [](const MenuEntry& e) { return e.label == "View Image"; }) && !is_picture(base + "notes.txt"), "their menu has View Image, and only theirs");
+                w().popup_for = Windows::link;
+                w().popup_text = base + "moving.gif";
+                (void)App::popup_action(MenuEntry{MenuEntry::item, "View Image"});
+                ok(v.open && v.loading && v.count == 3 && v.at == 1, "it opens, among the others of the chat");
+                ok(until([&] { return !v.loading; }) && v.trouble.empty() && v.w == 8 && v.h == 4 && v.frames == 2, "the picture is there: " + v.trouble);
+                app.tick();
+                ok(app.node_rect(node_id("view")).has_value() && app.node_rect(node_id("view-step", 1)).has_value(), "it's drawn");
+                ok(viewer_wait() == std::chrono::milliseconds{200}, "and moves, as fast as it says");
+                app.press_key(Key::space);
+                ok(!viewer_wait(), "Space stops it");
+                {   // what's on the screen: all red, then blue on its left half
+                    const auto colour = [&](float x) {
+                        const auto r = app.node_rect(node_id("view", 1));
+                        const auto p = r ? app.window().pixel({r->min().x + x, r->center().y}) : Color<Srgb>{};
+                        return p.c0 > 0.8f && p.c2 < 0.2f ? 'r' : p.c2 > 0.8f && p.c0 < 0.2f ? 'b' : '?';
+                    };
+                    const auto next = [&] { app.send(msg::Film{}); app.tick(); app.tick(); };
+                    for (int n = 0; n < 2 && colour(2) != 'r'; ++n) next();
+                    ok(colour(2) == 'r' && colour(6) == 'r', "its first frame is on the screen");
+                    next();
+                    ok(colour(2) == 'b' && colour(6) == 'r', "and then its second");
+                }
+                app.type("abc");
+                ok(s.win.sess.input.text.empty(), "what's typed doesn't go in the input box behind it");
+                app.press_key(Key::right);
+                ok(v.at == 2 && until([&] { return !v.loading; }) && v.w == 0 && !v.trouble.empty(), "Right goes to the next, which says why there's none");
+                app.press_key(Key::right);
+                ok(v.at == 2, "and is the last");
+                app.press_key(Key::left);
+                app.press_key(Key::left);
+                ok(v.at == 0 && until([&] { return !v.loading; }) && v.at == 0 && v.url.ends_with("still.webp") && !viewer_wait(), "two quick steps back end on the first");
+                app.press_key(Key::escape);
+                ok(!v.open && s.win.sess.input.text.empty(), "Escape closes it");
+                viewer_open(base + "moving.gif");
+                viewer_close();
+                answered();
+                ok(!v.open && !viewer_wait(), "one that's closed before it comes stays closed");
+
+                // a click on the link itself
+                nx_core_command(s.cur, ("recv :alice!a@h PRIVMSG #nexchat :and " + base + "page.png").c_str());
+                ok(until([&] { return has_line("page.png"); }), "another link comes");
+                s.win.sess.chat.scroll.offset.y = 1.0e9f;
+                drain();
+                const auto link = [&](const std::string& name) {
+                    const auto& urls = s.win.sess.chat.urls;
+                    const auto it = std::ranges::find(urls, base + name, &ChatLink::what);
+                    return it == urls.end() ? std::uint64_t{0} : it->node;
+                };
+                const auto click_on = [&](std::uint64_t node) {
+                    const auto r = app.node_rect(node);
+                    if (!r) return false;
+                    app.window().move_to(r->center());
+                    app.tick();
+                    app.window().click(r->center());
+                    app.tick();
+                    return true;
+                };
+                const auto browser = [&](const std::string& name) {
+                    const char* to = std::getenv("NEXCHAT_TEST_OPENED");
+                    std::ifstream in{to ? to : ""};
+                    const std::string all{std::istreambuf_iterator<char>{in}, {}};
+                    return all.find(base + name + "\n") != all.npos;
+                };
+                ok(click_on(link("moving.gif")) && v.open && v.url == base + "moving.gif", "a click on a picture's link shows it");
+                app.send(msg::Click{node_id("view"), 2, false, {}});
+                ok(v.open, "a second click right after it doesn't close it");
+                ok(until([&] { return !v.loading; }) && v.w == 8 && !browser("moving.gif"), "here, not in the browser");
+                app.tick();
+                ok(click_on(node_id("view-do", 0)) && v.paused && click_on(node_id("view-do", 0)) && !v.paused, "Pause and Play");
+                ok(click_on(node_id("view", 1)) && v.open && v.zoom == 2, "a click on the picture is a closer look");
+                app.tick();
+                ok(click_on(node_id("view", 1)) && v.open && v.zoom == 0, "and another goes back");
+                app.send(msg::Wheel{node_id("view", 1), {0, 50}});
+                ok(v.zoom > 1.1f && v.zoom < 1.4f, "the wheel zooms");
+                app.press_key(Key::n0);
+                ok(v.zoom == 0, "0 has all of it again");
+                ok(click_on(node_id("view-do", 2)) && v.copied, "Copy Link says it did");
+                {
+                    const std::string to = std::string{std::getenv("NEXCHAT_TEST_OPENED") ? std::getenv("NEXCHAT_TEST_OPENED") : ""} + ".gif";
+                    ok(nx::media::saver(v.url)(to) && std::filesystem::file_size(to) == 96, "what's saved is the file as it came");
+                }
+                app.window().click({4, 4});
+                app.tick();
+                ok(!v.open, "a click beside it closes it");
+                app.send(msg::Click{link("moving.gif"), 1, false, {}, ctrl});
+                ok(!v.open && until([&] { return browser("moving.gif"); }), "Ctrl+click is the browser");
+                drain();
+                ok(click_on(link("page.png")) && until([&] { return !v.open; }) && until([&] { return browser("page.png"); }), "and so is what turns out to be a page");
+                {   // zooming: what's under the pointer stays there, and the edge stays outside
+                    ViewerState big{.w = 4000, .h = 3000};
+                    const Vec2 win{1000, 800}, at{300, 200};
+                    const auto under = [&] { const ViewerPlace p = viewer_place(big, win, 15); return Vec2{(at.x - p.x) / p.k, (at.y - p.y) / p.k}; };
+                    const Vec2 was = under();
+                    viewer_zoom(big, 1, at, win, 15);
+                    ok(std::abs(under().x - was.x) < 3 && std::abs(under().y - was.y) < 3, "what's under the pointer stays there");
+                    big.pan = {1.0e6f, -1.0e6f};
+                    const ViewerPlace p = viewer_place(big, win, 15);
+                    ok(p.x == 0 && std::abs(p.y + p.h - (win.y - viewer_foot(15))) <= 1, "and it can't be dragged away");
+                    viewer_zoom(big, 0, at, win, 15);
+                    ok(big.zoom == 0 && viewer_place(big, win, 15).w < win.x, "all the way out is all of it");
+                }
+                drain();
+            }
 
             // ── Reply, from the line itself ──
             nx_core_command(s.cur, "recv @msgid=zz9 :alice!a@h PRIVMSG #nexchat :answer me from here");

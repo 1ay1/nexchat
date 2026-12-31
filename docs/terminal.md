@@ -134,7 +134,7 @@ The mouse works everywhere a pointer makes sense.
 | Menus | Click to open, move over items, click one |
 | Tree or tabs | Click switches, middle-click closes, right-click opens a menu, the wheel scrolls. Click the arrow beside a network to fold it |
 | Chat | The wheel scrolls. Drag selects. Double-click selects a word, triple-click a line |
-| A link, nick or channel in the chat | Click a link to open it (<kbd>Ctrl</kbd>+click while the setting `gui_url_mod` is not 0). <kbd>Ctrl</kbd>+click a channel to join it. Click a nick to select it in the user list. Right-click any of them for its menu |
+| A link, nick or channel in the chat | Click a link to open it, or to [see it](#pictures) if it's a picture (<kbd>Ctrl</kbd>+click while the setting `gui_url_mod` is not 0). <kbd>Ctrl</kbd>+click a channel to join it. Click a nick to select it in the user list. Right-click any of them for its menu |
 | User list | Click selects (<kbd>Ctrl</kbd> adds, <kbd>Shift</kbd> selects a range), double-click runs the `gui_ulist_doubleclick` command, right-click opens the nick menu |
 | Topic | Click to edit |
 | Status row | Click the lag to ping, the away mark to switch away, "N more" to jump to the bottom |
@@ -174,10 +174,27 @@ The menus hold what the window's menus hold. **View > Menu Bar** hides the bar;
 | Bouncer | **Server > Bouncer...**, described in [bouncer](bouncer.md) |
 
 The terminal UI leaves out what a terminal already owns or cannot draw: fonts
-and zoom, opacity, the tray, the spell checker, the character chart and image
-previews. For notifications it rings the terminal bell and sends a desktop
-notification where the terminal supports that. The terminal's title shows the
-name of the current tab.
+and zoom, opacity, the tray, the spell checker and the character chart. For
+notifications it rings the terminal bell and sends a desktop notification where
+the terminal supports that. The terminal's title shows the name of the current
+tab.
+
+## Pictures
+
+Click a link to a picture to see it. It reads the same formats as
+[the window](window.md#pictures), and what it can't show opens in your browser.
+<kbd>Ctrl</kbd>+click always opens the browser. With `/set gui_url_preview off`,
+so does a click.
+
+- In kitty, Ghostty and WezTerm the picture is sharp, and GIFs and animated
+  WebPs move. Over SSH kitty and Ghostty show the first frame, and WezTerm
+  isn't recognised.
+- In other terminals, and inside tmux, screen or Zellij, it is drawn in coloured
+  half blocks, and shows its first frame.
+- <kbd>Left</kbd> and <kbd>Right</kbd>, or the wheel, go to the other pictures
+  linked to in the same tab. <kbd>Space</kbd> stops one that moves, and starts it
+  again.
+- <kbd>Enter</kbd> opens it in your browser. Any other key, or a click, closes it.
 
 ## Themes
 

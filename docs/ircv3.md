@@ -197,7 +197,8 @@ password in the Network List yourself.
 > [!WARNING]
 > The password is what you type after `/register`, so it stays in the input
 > box's history until nexchat is closed. Passwords saved in the Network List
-> are stored as plain text: see [Security and privacy](security.md).
+> are stored as plain text, unless you keep them in the keyring: see
+> [Security and privacy](security.md#where-passwords-are-kept).
 
 ## Answers where you asked
 
@@ -234,7 +235,7 @@ shows them like this:
 - The display name follows the nick in the user list, in a quieter colour.
 - A right-click on a nick shows the display name, pronouns and status at the
   top of the menu.
-- The same menu has **Open Avatar** (in the terminal: **View Avatar**) when
+- The same menu has **View Avatar** when
   the person has one. The picture is fetched only when you choose that.
 - `/whois` lists what the server adds to it.
 

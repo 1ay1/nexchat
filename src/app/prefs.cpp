@@ -75,7 +75,7 @@ constexpr Setting table[] = {
     num("irc_smart_filter", 0), str("irc_user_name"), no("irc_wallops"), yes("irc_who_join"),
     yes("irc_whois_front"),
 
-    yes("net_auto_reconnect"), no("net_auto_reconnectonfail"), str("net_bind_host"), num("net_ping_timeout", 60),
+    yes("net_auto_reconnect"), no("net_auto_reconnectonfail"), str("net_bind_host"), no("net_keyring"), num("net_ping_timeout", 60),
     no("net_proxy_auth"), str("net_proxy_host"), str("net_proxy_pass"), num("net_proxy_port", 0),
     num("net_proxy_type", 0), num("net_proxy_use", 0), str("net_proxy_user"), num("net_reconnect_delay", 10),
     yes("net_throttle"),
