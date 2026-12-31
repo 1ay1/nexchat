@@ -169,8 +169,19 @@ smaller, and <kbd>Ctrl</kbd>+<kbd>0</kbd> puts it back to 100%. Holding
 
 ## Colours and looks
 
-nexchat starts in Clearlooks, HexChat's own look. The look and its dark colour
-scheme are chosen in Preferences; see [settings](settings.md). Your colours
+nexchat starts in Clearlooks, HexChat's own look. **View > Theme** has over a
+hundred others, on shelves: scenes drawn behind the chat (a skyline, falling
+petals, digital rain), neon, editor schemes, old machines and more. A click uses
+a theme at once.
+
+- The search finds a theme by its name or by a word on it, such as "paper" or
+  "purple". <kbd>Ctrl</kbd>+<kbd>F</kbd> goes there, and <kbd>Return</kbd> uses
+  the first one found.
+- The arrow keys go from theme to theme.
+- **Surprise Me** picks one from the shelf you're on. **Undo** goes back to the
+  one before.
+
+Most themes have a light and a dark side; some are dark (or red) all day. Your colours
 from HexChat (`colors.conf`) come along when your settings are copied; see
 [coming from HexChat](coming-from-hexchat.md).
 

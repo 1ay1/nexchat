@@ -7,6 +7,8 @@
 #include "app.hpp"
 #include "fonts.hpp"
 
+#include <set>
+
 namespace nx::gui {
 
 namespace {
@@ -60,6 +62,13 @@ std::string unreadable(const Look& L) {
     need("marked", L.pal.mark_fg(), L.pal.mark_bg(), ink_contrast);
     need("faint", mix(L.pal.bg(), L.pal.fg(), L.faint(0.0f)), L.pal.bg(), quiet_contrast);
     for (int i = 18; i < 32; ++i) need(("color " + std::to_string(i)).c_str(), L.pal[i], L.pal.bg(), hue_contrast);
+    // and where what's behind the glass is brightest
+    if (L.fx.see_through())
+        for (const Rgb c : L.fx.behind()) {
+            const Rgb on = mix(L.pal.bg().with_alpha(1.0f), c.with_alpha(1.0f), (1.0f - L.fx.glass) * c.a);
+            need("chat on the backdrop", L.pal.fg(), on, ink_contrast);
+            for (int i = 18; i < 32; ++i) need(("color " + std::to_string(i) + " on the backdrop").c_str(), L.pal[i], on, hue_contrast);
+        }
     return out;
 }
 
@@ -370,6 +379,43 @@ int test_program(mayag::AppConfig cfg) {
             while (nord < skins().size() && skins()[nord].id != "nord") ++nord;
             app.send(msg::Click{node_id("theme", nord), 1, false, {}});
             ok(s.theme == "nord", "a click on a theme's picture is that theme");
+            app.send(msg::Click{node_id("theme-do", 1), 1, false, {}});
+            ok(s.theme == was, "Undo goes back to the one before");
+            app.send(msg::KeyDown{win, Key::f, ctrl});
+            app.send(msg::Typed{win, "arctic"});
+            app.send(msg::KeyDown{win, Key::enter, {}});
+            ok(s.theme == "nord", "Ctrl+F finds a theme by what's said of it, and Return uses it");
+            app.send(msg::KeyDown{win, Key::escape, {}});
+            ok(tool(Tool::prefs).open, "Escape empties that search too");
+            drain();
+            const auto in_sight = [&] {
+                const auto area = app.host().child_node_rect(win, node_id("pref-area"));
+                for (std::size_t i = 0; i < skins().size(); ++i)
+                    if (skins()[i].id == s.theme)
+                        if (const auto r = app.host().child_node_rect(win, node_id("theme", i)); r && area) return r->top() >= area->top() - 1 && r->bottom() <= area->bottom() + 1;
+                return false;
+            };
+            bool seen = true, moved = true;
+            for (const Key k : {Key::down, Key::down, Key::right, Key::down, Key::down, Key::left, Key::up, Key::down, Key::down, Key::down}) {
+                const std::string from = s.theme;
+                app.send(msg::KeyDown{win, k, {}});
+                drain();
+                moved &= s.theme != from;
+                seen &= in_sight();
+            }
+            ok(moved, "the arrows go from theme to theme");
+            ok(seen, "and the page follows them");
+            app.send(msg::Click{node_id("theme-kind", 3), 1, false, {}});
+            app.send(msg::Click{node_id("theme-do", 0), 1, false, {}});
+            drain();
+            ok(find_skin(s.theme).kind == theme_kinds[2] && in_sight(), "Surprise Me stays on the shelf that's open, and shows it");
+            app.send(msg::Click{node_id("theme-kind", 0), 1, false, {}});
+            {
+                std::set<std::string_view> ids;
+                bool shelved = true;
+                for (const Skin& k : skins()) shelved &= ids.insert(k.id).second && std::ranges::contains(theme_kinds, k.kind) && !k.about.empty();
+                ok(shelved, "every theme has a name of its own, a shelf and a word on it");
+            }
             nx_core_tui_set("gui_theme", was.c_str());
             s.read_prefs();
 

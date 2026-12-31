@@ -902,7 +902,7 @@ bool tool_key(Tool t, Key k, Mods m) {
     if (t == Tool::bouncers) return bouncers_key(k, m);
     ToolWin& w = tool(t);
     // Ctrl+F: the window's search; Escape empties it before it closes the window
-    const std::string find = t == Tool::prefs ? "pref-find" : is_list(t) && !spec(t).find.empty() ? tool_id(t, "find") : "";
+    const std::string find = t == Tool::prefs ? prefs_find_id() : is_list(t) && !spec(t).find.empty() ? tool_id(t, "find") : "";
     if (!find.empty() && k == Key::f && (m.ctrl || m.super)) { entry_commit(); entry_focus(find, 0, true); return true; }
     if (!find.empty() && k == Key::escape && entry_state().id == find && !entry_state().in.text.empty()) {
         if (std::string* text = tool_entry_text(find, 0)) text->clear();
@@ -910,6 +910,7 @@ bool tool_key(Tool t, Key k, Mods m) {
         tool_entry_changed(find, 0);
         return true;
     }
+    if (t == Tool::prefs) return prefs_key(k, m);
     if (t == Tool::keys && w.ls.edit_row >= 0 && w.ls.edit_col == 0) {
         // pressing the shortcut writes its name
         const char* name = nullptr;

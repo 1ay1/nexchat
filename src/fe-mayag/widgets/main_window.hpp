@@ -20,6 +20,7 @@
 #include "inputbar.hpp"
 #include "menu.hpp"
 #include "popups.hpp"
+#include "scene.hpp"
 #include "userlist.hpp"
 #include "xtext.hpp"
 
@@ -356,15 +357,8 @@ namespace detail {
     rows.push_back(std::move(body));
     if (strip && tab_pos == 6) rows.push_back(std::move(*strip));
 
-    std::vector<Node> layers;
-    {
-        for (const Fill& f : L.backdrop()) {   // the theme's wash (glass themes), else the window colour
-            Node ground = (box() | size(pct(100), pct(100)) | absolute(0, 0)).build();
-            ground.style().fill = f;
-            layers.push_back(std::move(ground));
-        }
-        layers.push_back((v_list(std::move(rows)) | fill_both()).build());
-    }
+    std::vector<Node> layers = backdrop_layers(L);
+    layers.push_back((v_list(std::move(rows)) | fill_both()).build());
     s.menu_places.clear();
     const auto put_menus = [&](std::vector<MenuPlace> ps) {
         if (s.menu_windows) { for (MenuPlace& p : ps) s.menu_places.push_back(std::move(p)); return; }

@@ -122,6 +122,7 @@ inline std::string acc(const MenuState& s, std::string_view k) {
             E::sep(),
             sub("_Channel Switcher", {rad("_Tabs", !s.tree), rad("T_ree", s.tree)}),
             sub("_Network Meters", {rad("Off", s.meters == 0), rad("Graph", s.meters == 1), rad("Text", s.meters == 2), rad("Both", s.meters == 3)}),
+            it("T_heme..."),
             E::sep(),
             chk("_Fullscreen", s.fullscreen, "F11"),
         }},

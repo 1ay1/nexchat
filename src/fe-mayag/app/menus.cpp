@@ -243,6 +243,7 @@ Cmd App::action(const std::string& l, int top) {
     else if (l == "Search Next") find(1);
     else if (l == "Search Previous") find(-1);
     else if (const auto t = menu_tool(l)) tool_open(*t);
+    else if (l == "Theme...") { tool_open(Tool::prefs); prefs_page("Theme"); }
     else if (l == "Bouncer...") bouncers_open(nx_core_buffer_netlist_index(s.cur));
     else if (l == "Contents") nx_core_open_url("https://1ay1.github.io/nexchat/docs/");
     return {};

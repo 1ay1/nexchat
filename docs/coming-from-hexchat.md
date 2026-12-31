@@ -43,8 +43,8 @@ nexchat looks for its bundled plugins in `NEXCHAT_LIBDIR` (or
 - **Wayland**: on Linux the window needs a Wayland compositor. The compositor
   places it, so its position isn't remembered. Its app id is
   `io.github.nexchat`, for the taskbar's icon and for window rules.
-- **Themes**: nexchat starts in Clearlooks, HexChat's own look. Preferences >
-  Theme has the others. Each theme is light and dark.
+- **Themes**: nexchat starts in Clearlooks, HexChat's own look. View > Theme
+  has the others. Most are both light and dark.
 - **Files**: Windows and the Mac have their usual file chooser, and Linux the
   desktop's own (through its portal). On a Linux with no portal you type the
   path.

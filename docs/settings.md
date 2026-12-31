@@ -9,7 +9,7 @@ Most settings are in the Preferences window. Open it from **Settings > Preferenc
 | Page | What's there |
 |---|---|
 | Appearance | Font, colored and indented nicks, grouped messages, marker line, day separators, text zoom, timestamps, what the title bar shows. |
-| Theme | The look of the whole window: classic HexChat, modern, editor color schemes, glass and neon. |
+| Theme | The look of the whole window: scenes, neon, modern, editor color schemes, retro, nature, candy, loud and classic HexChat. |
 | Input box | Cursor, nick box, paste warning, the command list shown while typing `/`, typing notices, replies, multi-line messages, spell checking, nick completion. |
 | User list | Hostnames, icons, colors, sorting, position, away tracking, the double-click command, lag and throttle meters. |
 | Channel switcher | Tabs or tree, where it sits, sorting, when new tabs come to the front, where notices go, unread counts. |

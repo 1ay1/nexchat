@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <map>
+#include <random>
+#include <sstream>
 
 namespace nx::gui {
 
@@ -46,6 +48,13 @@ struct {
     bool sounds_set = false;                            // Sounds: only the events that have one
     std::string font_size[2];                           // the chat font's and the window's, while it's typed
     std::vector<float> font_size_xs[2];
+    // the Theme page
+    std::string theme_find;
+    std::vector<float> theme_find_xs;
+    int theme_kind = 0;                                 // 0 all, else theme_kinds[n - 1]
+    std::string theme_was;                              // what Undo goes back to
+    int theme_cols = 3;                                 // as last drawn
+    Tracked theme_grid{.glue = true}, area{.glue = true};
 } g;
 
 /// The table's pages, with Sounds where HexChat has it, and the themes.
@@ -180,30 +189,161 @@ int dark_choice() {
     return v && *v ? std::clamp(std::atoi(v), 0, 2) : 0;
 }
 
+/// Every word of `find` is in its name, its shelf or what's said of it.
+bool theme_has(const Skin& s, const std::string& find) {
+    const std::string all = lower(s.name) + ' ' + lower(s.kind) + ' ' + lower(s.about);
+    std::istringstream words{find};
+    for (std::string w; words >> w;) if (all.find(w) == std::string::npos) return false;
+    return true;
+}
+/// The themes the page shows, a shelf each: places in skins().
+struct Shelf { std::string_view kind; std::vector<std::size_t> themes; };
+std::vector<Shelf> shelves() {
+    std::vector<Shelf> out;
+    const std::string find = lower(g.theme_find);
+    for (std::size_t n = 0; n < theme_kinds.size(); ++n) {
+        if (g.theme_kind != 0 && g.theme_kind != static_cast<int>(n) + 1) continue;
+        Shelf x{theme_kinds[n], {}};
+        for (std::size_t i = 0; i < skins().size(); ++i) if (skins()[i].kind == x.kind && theme_has(skins()[i], find)) x.themes.push_back(i);
+        if (!x.themes.empty()) out.push_back(std::move(x));
+    }
+    return out;
+}
+constexpr float shelf_h = 28, card_gap = 14;
+std::size_t theme_now() { return static_cast<std::size_t>(&find_skin(state().theme) - skins().data()); }
+
+void use_theme(std::size_t i) {
+    if (i >= skins().size() || i == theme_now()) return;
+    g.theme_was = skins()[theme_now()].id;
+    nx_core_tui_set("gui_theme", std::string{skins()[i].id}.c_str());
+    state().read_prefs();
+}
+/// The page scrolled so that the theme in use is in sight.
+void show_theme() {
+    if (!g.theme_grid.ready() || !g.area.ready()) return;
+    float y = g.theme_grid.rect().origin.y - g.area.rect().origin.y + g.scroll.offset.y;
+    for (const Shelf& s : shelves()) {
+        y += shelf_h;
+        for (std::size_t n = 0; n < s.themes.size(); ++n)
+            if (s.themes[n] == theme_now()) {
+                // the first row comes with its heading
+                const auto row = n / static_cast<std::size_t>(g.theme_cols);
+                const float head = row == 0 ? shelf_h : 0, at = y + static_cast<float>(row) * (theme_card_h + card_gap);
+                g.scroll.reveal(Rect{{0, at - head}, {1, theme_card_h + head}}, card_gap);
+                return;
+            }
+        y += static_cast<float>((s.themes.size() - 1) / static_cast<std::size_t>(g.theme_cols) + 1) * (theme_card_h + card_gap);
+    }
+}
+
+/// Cards side by side, as wide as `cols` of them fill the page.
+std::vector<Node> theme_lines(const Ui& u, const std::vector<std::size_t>& themes, int cols) {
+    const float w = std::floor((u.card_w - 6 - card_gap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
+    std::vector<Node> out, line;
+    for (const std::size_t i : themes) {
+        const bool on = i == theme_now(), hot = u.hov("theme", i);
+        line.push_back(u.memo(MemoKey{}.add(std::string_view{"theme"}).add(i).add(state().dark).add(on).add(hot).add(w), [&] { return theme_card(u, skins()[i], state().dark, on, i, w); }));
+        if (static_cast<int>(line.size()) == cols || i == themes.back())
+            out.push_back((h_list(std::exchange(line, {}), card_gap) | pad(0, 3, card_gap, 3) | height(theme_card_h + card_gap)).build());
+    }
+    return out;
+}
+int theme_columns(const Ui& u) { return std::max(2, static_cast<int>(u.card_w / 176)); }
+
 std::vector<Node> theme_rows(const Ui& u) {
     std::vector<Node> out;
     out.push_back(form_box(u, nodes(form_row(u, "Light or dark", "System follows the desktop's setting", segmented(u, "pref-dark", dark_names, dark_choice())))));
-    const float room = std::max(u.c.size.x - side_w - 70, 300.0f);
-    const int cols = std::max(2, static_cast<int>(room / 168));
-    const float w = std::floor((room - 14 * static_cast<float>(cols - 1)) / static_cast<float>(cols));
-    const auto group = [&](std::string_view title, auto&& in) {
-        std::vector<Node> line;
-        out.push_back(card_title(u, title));
-        const auto flush = [&] { if (!line.empty()) out.push_back((h_list(std::exchange(line, {}), 14) | margin(3, 0, 5, 3)).build()); };
-        for (std::size_t i = 0; i < skins().size(); ++i) {
-            const Skin& s = skins()[i];
-            if (!in(s)) continue;
-            line.push_back(theme_card(u, s, state().dark, s.id == find_skin(state().theme).id, i, w));
-            if (static_cast<int>(line.size()) == cols) flush();
-        }
-        flush();
-    };
-    const auto ours = [](const Skin& s) { return s.id == "frost" || s.id == "indigo"; };
-    group("Classic HexChat", [&](const Skin& s) { return !s.from_scheme && !s.neon; });
-    group("Modern", ours);
-    group("Editor color schemes", [&](const Skin& s) { return s.from_scheme && !s.neon && !ours(s); });
-    group("Glass and neon", [](const Skin& s) { return s.neon; });
+
+    // the one in use, and ways to another
+    const Skin& now = skins()[theme_now()];
+    Node ways = (h(node(button(u, "theme-do", "Surprise Me", {}, 0)), node(button(u, "theme-do", "Undo", {.sensitive = !g.theme_was.empty()}, 1))) | gap(6)).build();
+    Node says = (v(text_owned(std::string{now.name}) | font(u.L.ui_size + 1) | bold | fg(u.L.ui.fg), node(Node(small_text(u, now.about)))) | gap(1)).build();
+    says.style().layout.width = px(std::max(u.card_w - u.width_of(ways) - 18, 100.0f));
+    out.push_back((h(node(std::move(says)), node(std::move(ways))) | gap(12) | align(Align::center) | pad(8, 3, 2, 3) | fill_width()).build());
+    int own = 0;
+    for (int i = 0; i < NX_COLORS; ++i) own += nx_color_get(i) >= 0;
+    if (own > 0)
+        out.push_back((h(node(note_row(u, (own == 1 ? std::string{"One color is"} : std::to_string(own) + " colors are") + " your own, and stay whatever the theme is.", button(u, "pref-colreset", "Reset all colors")))) | pad(0, 3) | fill_width()).build());
+
+    EntryOpts fo = entry_opts("theme-find", 0, &g.theme_find_xs);
+    fo.placeholder = "Find a theme: neon, paper, blue\u2026";
+    out.push_back((h(node(search_field(u, "theme-find", g.theme_find, std::move(fo)))) | pad(4, 3, 0, 3) | fill_width()).build());
+    std::vector<Node> chips;
+    for (std::size_t i = 0; i <= theme_kinds.size(); ++i) {
+        const bool on = static_cast<int>(i) == g.theme_kind, hot = u.hov("theme-kind", i);
+        Node c = (h(text_owned(std::string{i ? theme_kinds[i - 1] : "All"}) | font(small_font(u) + 1) | fg(on ? u.L.ui.selected_fg : quiet(u, hot ? 1.0f : 0.8f)))
+                  | center | pad(0, 10) | height(24) | radius(u.L.r(12)) | bg(on ? u.L.ui.selected_bg : paint::hair(u.L, hot ? 0.12f : 0.06f))).build();
+        c.style().id = node_id("theme-kind", i);
+        c.style().cursor = CursorShape::arrow;
+        chips.push_back(std::move(c));
+    }
+    Node bar = (h_list(std::move(chips), 6) | pad(2, 3) | fill_width()).build();
+    bar.style().layout.wrap = true;
+    out.push_back(std::move(bar));
+
+    const std::vector<Shelf> all = shelves();
+    const int cols = g.theme_cols = theme_columns(u);
+    std::vector<Node> grid;
+    for (const Shelf& s : all) {
+        grid.push_back((h(text_owned(std::string{s.kind}) | font(u.L.ui_size) | bold | fg(u.L.ui.fg), text_owned(std::to_string(s.themes.size())) | font(small_font(u)) | fg(quiet(u)))
+                        | gap(7) | align(Align::center) | pad(0, 3) | height(shelf_h)).build());
+        for (Node& n : theme_lines(u, s.themes, cols)) grid.push_back(std::move(n));
+    }
+    if (all.empty()) grid.push_back((node(empty_state(u, "No such theme", "Try a color or a mood, or another shelf.")) | height(200) | fill_width()).build());
+    Node shown = (v_list(std::move(grid)) | fill_width()).build();
+    shown.style().id = node_id("theme-grid");
+    u.c.track(g.theme_grid, node_id("theme-grid"));
+    out.push_back(std::move(shown));
     return out;
+}
+
+/// The arrows go from theme to theme, each used at once; Return in the search
+/// is its first. False: not a key of the page.
+bool theme_key(Key k, Mods m) {
+    if (m.ctrl || m.alt || m.super) return false;
+    const bool typing = entry_state().id == "theme-find";
+    if (!entry_state().id.empty() && !typing) return false;
+    const auto all = shelves();
+    if (all.empty()) return false;
+    if (k == Key::enter && typing) { use_theme(all.front().themes.front()); show_theme(); return true; }
+    if ((k == Key::left || k == Key::right) && typing && !g.theme_find.empty()) return false;
+    if (k != Key::left && k != Key::right && k != Key::up && k != Key::down) return false;
+    std::vector<std::vector<std::size_t>> rows;
+    std::size_t row = 0, col = 0;
+    bool found = false;
+    for (const Shelf& s : all)
+        for (std::size_t n = 0; n < s.themes.size(); ++n) {
+            if (n % static_cast<std::size_t>(g.theme_cols) == 0) rows.emplace_back();
+            if (s.themes[n] == theme_now()) row = rows.size() - 1, col = rows.back().size(), found = true;
+            rows.back().push_back(s.themes[n]);
+        }
+    if (found) {
+        if (k == Key::up && row > 0) --row;
+        else if (k == Key::down && row + 1 < rows.size()) ++row;
+        else if (k == Key::left) { if (col > 0) --col; else if (row > 0) col = rows[--row].size() - 1; }
+        else if (k == Key::right) { if (col + 1 < rows[row].size()) ++col; else if (row + 1 < rows.size()) ++row, col = 0; }
+        col = std::min(col, rows[row].size() - 1);
+    }
+    use_theme(rows[row][col]);
+    show_theme();
+    return true;
+}
+
+bool theme_click(std::uint64_t node) {
+    if (const int i = which(node, "theme", skins().size()); i >= 0) { entry_state() = {}; use_theme(static_cast<std::size_t>(i)); return true; }
+    if (const int i = which(node, "theme-kind", theme_kinds.size() + 1); i >= 0) { g.theme_kind = i; return true; }
+    if (node == node_id("theme-do", 0)) {       // one of those shown, not the one in use
+        std::vector<std::size_t> from;
+        for (const Shelf& s : shelves()) for (const std::size_t i : s.themes) if (i != theme_now()) from.push_back(i);
+        static std::minstd_rand dice{std::random_device{}()};
+        if (!from.empty()) { use_theme(from[dice() % from.size()]); show_theme(); }
+        return true;
+    }
+    if (node == node_id("theme-do", 1)) {
+        if (!g.theme_was.empty()) { use_theme(static_cast<std::size_t>(&find_skin(g.theme_was) - skins().data())); show_theme(); }
+        return true;
+    }
+    return false;
 }
 
 constexpr std::pair<const char*, int> color_names[] = {{"Text", COL_FG}, {"Background", COL_BG}, {"Selected text", COL_MARK_FG},
@@ -395,6 +535,13 @@ std::vector<Node> found_rows(const Ui& u) {
         if (const std::string& n = pages()[i].name; lower(n).find(f) != std::string::npos || page_words(n).find(f) != std::string_view::npos)
             go.push_back(card_row(u, n, {}, chevron('r', quiet(u), 14), "pref-goto", i));
     if (!go.empty()) { out.push_back(card_title(u, "Pages", true)); out.push_back(card(u, std::move(go))); }
+    std::vector<std::size_t> themes;        // two rows of them; the Theme page has a search of its own
+    const std::size_t room = 2 * static_cast<std::size_t>(theme_columns(u));
+    for (std::size_t i = 0; i < skins().size() && themes.size() < room; ++i) if (lower(skins()[i].name).find(f) != std::string::npos) themes.push_back(i);
+    if (!themes.empty()) {
+        out.push_back(card_title(u, "Themes", out.empty()));
+        for (Node& n : theme_lines(u, themes, theme_columns(u))) out.push_back(std::move(n));
+    }
     sections(u, out, [&](const Def& x) {
         return x.d->kind != PrefDef::header && x.d->kind != PrefDef::note
             && (lower(x.d->label).find(f) != std::string::npos || lower(x.d->help).find(f) != std::string::npos || lower(x.section).find(f) != std::string::npos);
@@ -459,6 +606,7 @@ Node prefs_view(const Ui& window) {
     rows.insert(rows.begin(), (h(text_owned(g.find.empty() ? page_name() : std::string{"Search results"}) | font(L.ui_size + 7) | bold | fg(k.fg)) | pad(0, 0, 4, classic ? 0 : 2)).build());
     Node area = (node(v_list(std::move(rows)) | gap(6) | pad(18, page_pad, 24, page_pad) | fill_width()) | scroll(g.scroll) | grow(1, 1) | min_size(0, 0) | clip).build();
     area.style().id = node_id("pref-area");
+    u.c.track(g.area, node_id("pref-area"));
     std::vector<Node> right;
     right.push_back(std::move(area));
     if (g.scroll.scrollable_y()) right.push_back(vscrollbar(u, g.scroll, k.fg, k.bg, "pref-sb"));
@@ -488,11 +636,7 @@ bool prefs_click(const ToolClick& c) {
     const std::uint64_t win = window_of(Tool::prefs);
     if (const int i = which(node, "pref-page", pages().size()); i >= 0) { show_page(i); return true; }
     if (const int i = which(node, "pref-goto", pages().size()); i >= 0) { show_page(i); return true; }
-    if (const int i = which(node, "theme", skins().size()); i >= 0) {
-        nx_core_tui_set("gui_theme", std::string{skins()[static_cast<std::size_t>(i)].id}.c_str());
-        state().read_prefs();
-        return true;
-    }
+    if (theme_click(node)) return true;
     if (const int i = which(node, "pref-dark", 3); i >= 0) { nx_core_tui_set("gui_dark", std::to_string(i).c_str()); state().read_prefs(); return true; }
     if (node == node_id("pref-colreset")) {
         confirm("Go back to the theme's colors for everything? The colors you chose are forgotten.", [] { for (int i = 0; i < NX_COLORS; ++i) nx_color_set(i, -1); state().read_prefs(); });
@@ -589,12 +733,15 @@ bool prefs_slide(std::uint64_t node, Vec2 local) {
     return true;
 }
 
+std::string prefs_find_id() { return g.find.empty() && page_name() == "Theme" && entry_state().id != "pref-find" ? "theme-find" : "pref-find"; }
+bool prefs_key(Key k, Mods m) { return g.find.empty() && page_name() == "Theme" && theme_key(k, m); }
+
 ScrollState* prefs_scroll(std::uint64_t node) {
     // whatever is on the page scrolls it
-    static constexpr const char* one[] = {"pref-area", "pref-zoom", "pref-font", "pref-colreset"};
+    static constexpr const char* one[] = {"pref-area", "pref-zoom", "pref-font", "pref-colreset", "theme-find", "theme-grid"};
     for (const char* n : one) if (node == node_id(n)) return &g.scroll;
     for (const char* n : {"pref", "pref-row", "pref-browse"}) if (which(node, n, defs().size()) >= 0) return &g.scroll;
-    if (which(node, "pref-seg", defs().size() * 16) >= 0 || which(node, "theme", skins().size()) >= 0 || which(node, "swatch", NX_COLORS) >= 0
+    if (which(node, "pref-seg", defs().size() * 16) >= 0 || which(node, "theme", skins().size()) >= 0 || which(node, "theme-kind", theme_kinds.size() + 1) >= 0 || which(node, "theme-do", 2) >= 0 || which(node, "swatch", NX_COLORS) >= 0
         || which(node, "pref-goto", pages().size()) >= 0 || which(node, "pref-dark", 3) >= 0 || which(node, "pref-sset", 2) >= 0
         || node == spin_arrow("pref-fsize", true, 0) || node == spin_arrow("pref-fsize", false, 0) || node == node_id("pref-fsize", 0)
         || node == spin_arrow("pref-fsize", true, 1) || node == spin_arrow("pref-fsize", false, 1) || node == node_id("pref-fsize", 1)
@@ -608,7 +755,7 @@ ScrollState* prefs_bar(std::uint64_t node, ScrollPart& part) {
     return nullptr;
 }
 bool prefs_entry_at(std::uint64_t node, std::string& id, std::size_t& i) {
-    if (node == node_id("pref-find")) { id = "pref-find"; i = 0; return true; }
+    for (const char* n : {"pref-find", "theme-find"}) if (node == node_id(n)) { id = n; i = 0; return true; }
     for (const std::size_t k : {std::size_t{0}, std::size_t{1}})
         if (node == node_id("pref-fsize", k)) {
             if (!entry_state().is("pref-fsize", k)) g.font_size[k] = std::to_string(font_now(static_cast<int>(k)).size);
@@ -620,17 +767,19 @@ bool prefs_entry_at(std::uint64_t node, std::string& id, std::size_t& i) {
 }
 std::string* prefs_entry_text(std::string_view id, std::size_t i) {
     if (id == "pref-find") return &g.find;
+    if (id == "theme-find") return &g.theme_find;
     if (id == "pref-fsize") return i < 2 ? &g.font_size[i] : nullptr;
     const auto it = g.text.find(i);
     return id == "pref" && it != g.text.end() ? &it->second : nullptr;
 }
 std::vector<float>* prefs_entry_xs(std::string_view id, std::size_t i) {
     if (id == "pref-find") return &g.find_xs;
+    if (id == "theme-find") return &g.theme_find_xs;
     if (id == "pref-fsize") return i < 2 ? &g.font_size_xs[i] : nullptr;
     return id == "pref" && g.text.contains(i) ? &g.xs[i] : nullptr;
 }
 void prefs_entry_changed(std::string_view id, std::size_t i) {
-    if (id == "pref-find") { g.scroll.offset.y = 0; return; }
+    if (id == "pref-find" || id == "theme-find") { g.scroll.offset.y = 0; return; }
     if (id == "pref-fsize") {       // a size that makes sense applies; half of one waits
         const int k = i == 1 ? 1 : 0;
         const int n = std::atoi(g.font_size[k].c_str());

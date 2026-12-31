@@ -18,6 +18,7 @@
 
 #include "controls.hpp"
 #include "logo.hpp"
+#include "scene.hpp"
 
 #include <mayag/widget/color_picker.hpp>
 
@@ -308,33 +309,49 @@ struct Choices {
 
 // ── themes ──────────────────────────────────────────────────────────────
 
-/// The window in a theme's colours, its name under it. id_of("theme", i).
+/// How tall a theme's picture is, and the whole card with its name.
+inline constexpr float theme_pic_h = 106, theme_card_h = theme_pic_h + 6 + 17;
+
+/// A theme as a small picture of the window: its panes over its own backdrop,
+/// a talk in its nick colours, a mention, the tab you're in.
 [[nodiscard]] inline Node theme_card(const Ui& u, const Skin& s, bool dark, bool on, std::size_t i, float w) {
     const Look T = Look::of(s.id, dark);
     const Chrome& k = u.L.ui;
     const auto bar = [](float w, Rgb c, float hh = 3) { return (box() | size(w, hh) | radius(hh / 2) | bg(c)).build(); };
-    const auto line = [&](int nick, float nw, float w) {
-        return (h(h(spacer(), node(bar(nw, T.pal[nick]))) | width(18), node(bar(w, T.pal.fg().fade(0.6f)))) | gap(4) | align(Align::center)).build();
+    const auto line = [&](int nick, float nw, float w, Rgb ink) {
+        return (h(h(spacer(), node(bar(nw, T.pal[nick]))) | width(18), node(bar(w, ink))) | gap(4) | align(Align::center) | height(5)).build();
     };
+    const Rgb said = T.pal.fg().fade(0.62f);
     const Rgb side = T.list_bg(), rule = T.modern() ? paint::hair(T, 0.12f) : T.ui.borders;
     Node tree = (v(node(bar(18, T.list_fg().fade(0.45f))),
                    h(node(bar(20, T.list_sel_fg()))) | align(Align::center) | pad(0, 4) | height(9) | radius(T.r(2)) | bg(T.list_sel_bg()) | margin(0, -4, 0, -4),
-                   node(bar(22, T.list_fg().fade(0.6f))), node(bar(14, T.pal[COL_NEW_MSG])))
+                   node(bar(22, T.list_fg().fade(0.6f))), node(bar(14, T.pal[COL_NEW_MSG])), node(bar(19, T.pal[COL_HILIGHT])))
                  | gap(5) | pad(7, 7) | width(40) | bg(side)).build();
-    Node chat = (v(node(line(19, 12, 46)), node(line(20, 16, 34)), node(line(22, 10, 52)), node(line(24, 14, 28)), node(line(26, 12, 40)))
-                 | gap(5) | pad(8, 6) | grow(1, 1) | min_size(0, 0) | bg(T.pal.bg()) | clip).build();
-    Node input = (h(node(bar(14, T.ui.fg.fade(0.7f))), node(bar(1.5f, T.pal.fg(), 7))) | gap(6) | align(Align::center) | pad(0, 7) | height(14) | bg(T.pal.bg())).build();
-    Node pic = (v(h(node(bar(12, T.ui.fg.fade(0.7f))), node(bar(9, T.ui.fg.fade(0.7f))), node(bar(14, T.ui.fg.fade(0.7f))))
-                      | gap(5) | align(Align::center) | pad(0, 7) | height(12) | bg(T.solid_bg),
-                  node(hline(rule)),
-                  h(node(std::move(tree)), node(vline(rule)), node(std::move(chat))) | align(Align::stretch) | grow(1, 1) | min_size(0, 0),
-                  node(hline(rule)), node(std::move(input)))
-                | align(Align::stretch) | height(92) | fill_width() | bg(T.solid_bg) | clip | radius(u.L.r(7))).build();
+    // a mention is on a tint of its colour, a link in the accent
+    Node mention = (h(node(line(20, 16, 30, T.pal[COL_HILIGHT]))) | align(Align::center) | height(9) | margin(-2, -6, -2, -6) | pad(0, 6) | bg(T.pal[COL_HILIGHT].fade(0.08f))).build();
+    Node chat = (v(node(line(19, 12, 46, said)), node(std::move(mention)), node(line(22, 10, 52, said)), node(line(24, 14, 28, T.ui.accent_ink)),
+                   node(line(26, 12, 40, said)), node(line(18, 15, 34, said)), node(line(28, 11, 48, said)))
+                 | gap(4) | pad(7, 6) | grow(1, 1) | min_size(0, 0) | bg(T.pal.bg()) | clip).build();
+    std::vector<Node> who;
+    for (const int c : {20, 27, 23, 29, 21}) who.push_back((h(node(bar(3, T.pal[c])), node(bar(c % 2 ? 12.0f : 9.0f, T.list_fg().fade(0.55f)))) | gap(3) | align(Align::center) | height(3)).build());
+    Node people = (v_list(std::move(who), 5) | pad(7, 5) | width(28) | bg(side)).build();
+    Node input = (h(node(bar(14, T.ui.fg.fade(0.7f))), node(bar(1.5f, T.ui.accent_ink, 7))) | gap(6) | align(Align::center) | pad(0, 7) | height(14) | bg(T.pal.bg())).build();
+    std::vector<Node> layers = backdrop_layers(T);
+    layers.push_back((v(h(node(bar(12, T.ui.fg.fade(0.7f))), node(bar(9, T.ui.fg.fade(0.7f))), node(bar(14, T.ui.fg.fade(0.7f))))
+                          | gap(5) | align(Align::center) | pad(0, 7) | height(12) | bg(T.ui.bg),
+                      node(hline(rule)),
+                      h(node(std::move(tree)), node(vline(rule)), node(std::move(chat)), node(vline(rule)), node(std::move(people))) | align(Align::stretch) | grow(1, 1) | min_size(0, 0),
+                      node(hline(rule)), node(std::move(input)))
+                    | align(Align::stretch) | fill_both()).build());
+    // the one in use is marked on the picture, where the eye is
+    if (on) layers.push_back((h(node(tick(k.selected_fg, 12))) | center | size(20, 20) | radius(10) | bg(k.selected_bg) | absolute(w - 26, 6)).build());
+    Node pic = (z(std::move(layers)) | height(theme_pic_h) | fill_width() | bg(T.solid_bg) | clip | radius(u.L.r(7))).build();
     const bool hot = u.hov("theme", i);
-    Node n = (v(node(std::move(pic)) | radius(u.L.r(8)) | border(on ? 2.0f : 1.0f, on ? k.selected_bg : paint::hair(u.L, hot ? 0.4f : 0.16f), on ? StrokeAlign::outside : StrokeAlign::inside),
-                h(text_owned(std::string{s.name}) | font(small_font(u)) | fg(on ? k.fg : quiet(u, hot ? 0.95f : 0.7f)),
-                  node(on ? tick(k.accent_ink, 11) : gap_box(0, 0))) | gap(5) | center)
-              | align(Align::stretch) | gap(5) | width(w)).build();
+    Node name = (text_owned(std::string{s.name}) | font(small_font(u)) | fg(on ? k.fg : quiet(u, hot ? 0.95f : 0.75f))).build();
+    if (on) name = (node(std::move(name)) | bold).build();
+    Node n = (v(node(std::move(pic)) | radius(u.L.r(8)) | border(on ? 3.0f : hot ? 2.0f : 1.0f, on ? k.selected_bg : paint::hair(u.L, hot ? 0.55f : 0.16f), on ? StrokeAlign::outside : StrokeAlign::inside),
+                h(node(std::move(name))) | center | height(17))
+              | align(Align::stretch) | gap(6) | width(w)).build();
     n.style().id = node_id("theme", i);
     n.style().cursor = CursorShape::arrow;
     return n;

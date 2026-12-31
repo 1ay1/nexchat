@@ -149,6 +149,8 @@ void tool_entry_commit();
 [[nodiscard]] mayag::Node prefs_view(const Ui& u);
 bool prefs_click(const ToolClick& c);
 bool prefs_slide(std::uint64_t node, Vec2 local);
+bool prefs_key(mayag::Key k, mayag::Mods m);
+[[nodiscard]] std::string prefs_find_id();  // the search Ctrl+F is for
 [[nodiscard]] ScrollState* prefs_scroll(std::uint64_t node);
 [[nodiscard]] ScrollState* prefs_bar(std::uint64_t node, ScrollPart& part);
 [[nodiscard]] bool prefs_entry_at(std::uint64_t node, std::string& id, std::size_t& i);
