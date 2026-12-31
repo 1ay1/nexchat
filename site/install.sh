@@ -58,7 +58,12 @@ dl=$repo/releases/download/v$want
 fetch() {
 	[ -f "$tmp/SHA256SUMS.txt" ] || curl -fsSL -o "$tmp/SHA256SUMS.txt" "$dl/SHA256SUMS.txt" ||
 		die "no checksums for v$want"
-	sum=$(awk -v f="$1" '{ sub(/^\.\//, "", $2) } $2 == f { print $1 }' "$tmp/SHA256SUMS.txt")
+	# (no awk: minimal systems, Fedora's for WSL, come without)
+	sum=
+	while read -r s n; do
+		n=${n#\*}
+		[ "${n#./}" != "$1" ] || sum=$s
+	done < "$tmp/SHA256SUMS.txt"
 	[ -n "$sum" ] || die "v$want has no $1: build from source ($repo#building)"
 	step "Downloading $1"
 	curl -fL --progress-bar -o "$tmp/$1" "$dl/$1" || die "download failed: $dl/$1"
@@ -133,6 +138,18 @@ Linux)
 	run flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 	run flatpak install --user --noninteractive --reinstall -y "$tmp/$f"
 	launcher flatpak run io.github.nexchat
+	# WAYLAND_DISPLAY can be a path. Flatpak before 1.12 takes only the name of
+	# a socket in $XDG_RUNTIME_DIR: give it one.
+	case $(flatpak --version) in *' '1.[0-9].*|*' '1.1[01].*)
+		[ -n "$dry" ] || ! grep -q 'made by the nexchat installer' "$bin/nexchat" || cat > "$bin/nexchat" <<-'EOF'
+			#!/bin/sh
+			# made by the nexchat installer
+			case ${WAYLAND_DISPLAY-} in /*)
+				ln -sf "$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/wayland-nexchat" && export WAYLAND_DISPLAY=wayland-nexchat ;;
+			esac
+			exec flatpak run io.github.nexchat "$@"
+			EOF
+	esac
 	open_with="nexchat  (or from your app menu)"
 	;;
 MINGW*|MSYS*|CYGWIN*)
