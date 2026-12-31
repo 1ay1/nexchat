@@ -97,11 +97,12 @@ void nx_ui_bell (void);
 void nx_ui_menus_changed (void);
 /* history from before the top line (oldest first, a batch at a time; kind as
    nx_ui_print's); older_done puts the batch on top: n lines, 0 = the server
-   has no more */
+   has no more, -1 = they didn't come, ask again some other time */
 void nx_ui_print_older (nx_key buf, const char *text, time_t stamp, int kind);
 void nx_ui_older_done (nx_key buf, int n);
 /* scrolled to the top of buf: ask for what came before (oldest: the top
-   line's time). 0 if it can't (no chathistory, or nothing more) */
+   line's time). 0 if it can't (no chathistory, or nothing more), -1 if not
+   now (offline, or what was missed is still coming) */
 int  nx_core_history_older (nx_key buf, time_t oldest);
 /* /reply on its own: choose the message to answer (msgid NULL), or reply
    to msgid; the bar over the input says so */

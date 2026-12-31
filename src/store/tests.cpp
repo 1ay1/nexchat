@@ -112,8 +112,8 @@ static void lists() {
     parse_sts("irc.test 6697 1800001000\nold.test 6697 1700000000\nbad\nbad.test 0 1800001000\n", book, now);
     CHECK(book.rules().size() == 1 && sts_text(book) == "irc.test 6697 1800001000\n");
 
-    const auto seen = parse_last_seen("[seen]\nA=B=1800000000\nNet=1700000000\nbad=x\n");
-    CHECK(seen.size() == 2 && seen.contains("A=B") && last_seen_text(seen) == "[seen]\nA=B=1800000000\nNet=1700000000\n");
+    const auto seen = parse_last_seen("[seen]\nA=B=1800000000.045\nNet=1700000000\nbad=x\n");
+    CHECK(seen.size() == 2 && seen.at("A=B") == client::Time{1'800'000'000'045ms} && last_seen_text(seen) == "[seen]\nA=B=1800000000.045\nNet=1700000000\n");
 }
 
 static void files() {

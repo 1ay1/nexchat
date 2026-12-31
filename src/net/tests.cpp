@@ -237,6 +237,18 @@ static void queue() {
     CHECK(q.pop(t + 2s) == "PONG");   // it waits for nobody
     CHECK(q.pop(t + 20s) == "typed" && q.pop(t + 20s) == "here" && q.pop(t + 20s) == "5" && !q.pop(t + 20s));
     CHECK(q.pop(t + 40s) == "who" && q.empty() && !q.ready_at());
+
+    q.pace({2000ms, 1, Pace::all});   // a bouncer's history: past those that wait, and they wait no longer for it
+    for (const char* s : {"a", "b"}) q.push(Lane::talk, s), q.push(Lane::show, s + "-old"s);
+    CHECK(q.pop(t + 60s) == "a" && q.pop(t + 60s) == "a-old" && q.ready_at() < t + 60s && q.pop(t + 60s) == "b-old");
+    CHECK(!q.pop(t + 60s) && q.ready_at() == t + 62s && q.pop(t + 62s) == "b" && q.empty());
+
+    q.pace({1000ms, 5, 1});           // one is free; and what nobody typed leaves room for what someone does
+    for (const char* s : {"1", "2", "3", "4", "5"}) q.push(Lane::show, s);
+    for (const char* s : {"1", "2", "3", "4"}) CHECK(q.pop(t + 90s) == s);
+    CHECK(!q.pop(t + 90s) && q.ready_at() == t + 91s);
+    q.push(Lane::talk, "hi");
+    CHECK(q.pop(t + 90s) == "hi" && !q.pop(t + 90s) && q.pop(t + 92s) == "5" && q.empty());
 }
 
 static void proxies() {

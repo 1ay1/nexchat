@@ -50,8 +50,9 @@ void scroll_chat(float dy) {
     if (c.scroll.at_bottom()) c.new_lines = 0;
     Buffer* b = s.front();
     if (dy > 0 && c.scroll.offset.y <= 0.5f && b != nullptr && !b->older_asked && !b->older_none && !b->stamps.empty()) {
-        b->older_asked = nx_core_history_older(s.cur, b->stamps.front()) != 0;
-        if (!b->older_asked) b->older_none = true;
+        const int asked = nx_core_history_older(s.cur, b->stamps.front());
+        b->older_asked = asked > 0;
+        b->older_none = asked == 0;
         s.stale = true;
     }
 }

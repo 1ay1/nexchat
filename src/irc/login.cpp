@@ -207,6 +207,8 @@ void Login::request_offered() {
     };
     const bool idle = requests_.empty();
     for (const auto& cap : cfg_.caps) want(cap);
+    if (!offered_.contains("draft/chathistory") && !offered_.contains("chathistory"))
+        for (const auto& cap : cfg_.caps_without_history) want(cap);
     if (!logged_in_ && pick_mech() != Mech::none) want("sasl");
     if (!batch.empty()) requests_.push_back(std::move(batch));
     if (idle) next_request();

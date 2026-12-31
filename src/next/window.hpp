@@ -135,6 +135,12 @@ struct Window {
         if (auto x = gui::App::on(m.ui, e)) return from_ui(std::move(*x));
         return std::nullopt;
     }
+    /// Logging out, or a shutdown: say goodbye and finish writing. The second
+    /// time it ends there and then.
+    static std::optional<Msg> on(const Model& m, jaal::sig s) {
+        if (m.core.leaving || (s != jaal::sig::terminate && s != jaal::sig::hangup && s != jaal::sig::interrupt)) return std::nullopt;
+        return ToCore{app::Core::Quit{}};
+    }
 
     static mayag::Theme theme(const Model& m) { return gui::App::theme(m.ui); }
     static mayag::Node view(const Model& m) {

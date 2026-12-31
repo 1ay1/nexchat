@@ -362,7 +362,7 @@ void Ui::settle() {
                                && b->view.reaches_top(b->chat)) {
         std::time_t oldest = 0;
         for (std::size_t i = 0; i < b->chat.size() && !oldest; ++i) oldest = b->chat[i].stamp;
-        if (nx_core_history_older(core_key(cur), oldest)) { b->older_asked = true; flash("loading older messages…"); dirty = true; }
+        if (nx_core_history_older(core_key(cur), oldest) > 0) { b->older_asked = true; flash("loading older messages…"); dirty = true; }
     }
 }
 

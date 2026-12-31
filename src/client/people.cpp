@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Who is where: buffers, channel members, and what the server says about them.
 #include <algorithm>
+#include <format>
 #include <utility>
 
 #include "network.hpp"
@@ -35,8 +36,7 @@ Buffer& Network::open(std::string_view name, bool to_front) {
     b.name = name;
     b.kind = support_.is_channel(name) ? Buffer::Kind::channel : Buffer::Kind::query;
     by_name_[key(name)] = id;
-    // lines from when we weren't on are no news: no later than we were
-    if (newest_line_) b.newest = last_seen_ == Time{} ? newest_line_(name) : std::min(newest_line_(name), last_seen_);
+    b.newest = b.kept = kept(name);
     if (to_front) front_ = id;   // the UI says so too, but only after the lines that came with it
     emit(id, happened::BufferOpened{to_front});
     return b;
@@ -180,15 +180,31 @@ void Network::on_join(const Message& m) {
     fetch_history(*b);
 }
 
+Time Network::kept(std::string_view name) const {
+    if (!newest_line_) return {};
+    const auto newest = newest_line_(support_.get("NETWORK").value_or(""), name);
+    // lines from when we weren't on are no news: no later than we were. Those
+    // since we came are: its tab was closed, and is back
+    return last_seen_ == Time{} || newest >= opened_at_ ? newest : std::min(newest, last_seen_);
+}
+
 void Network::fetch_history(Buffer& b, Time since) {
-    if (settings_.history <= 0 || !(has("draft/chathistory") || has("chathistory"))) return;
+    if (settings_.history <= 0) return;
+    if (has_playback()) {
+        ask_playback(b.name, since);
+        return;
+    }
+    if (!has_history()) return;
     int count = settings_.history;
-    if (const int most = support_.number("CHATHISTORY", 0); most > 0) count = std::min(count, most);
+    const int most = support_.number("CHATHISTORY", 0);
+    if (most > 0) count = std::min(count, most);
     if (since == Time{}) {
+        latest_[key(b.name)] = now_;
         send(net::Lane::show, "CHATHISTORY", {"LATEST", b.name, "*", std::to_string(count)}, {}, b.id);
         return;
     }
-    catching_[key(b.name)] = {count, since};
+    if (most > 0) count = std::min(most, 1000);   // all of it is wanted: in as few pages as they give
+    catching_[key(b.name)] = {.page = count, .from = since, .asked = now_};
     send(net::Lane::show, "CHATHISTORY", {"AFTER", b.name, "timestamp=" + format_time(since), std::to_string(count)}, {}, b.id);
 }
 
@@ -199,12 +215,45 @@ bool Network::next_page(const Batch& b) {
     auto& c = it->second;
     c.lines += b.lines;
     c.said += b.said;
+    if (c.page == 0 || b.end || b.lines < c.page || c.lines >= enough) return false;
     const auto types = support_.get("MSGREFTYPES");
-    const bool by_id = !b.last_id.empty() && (!types || types->contains("msgid"));
-    if (b.lines < c.page || c.lines >= enough || (!by_id && b.last <= c.from)) return false;
+    std::string after;
+    if (!b.last_id.empty() && (!types || types->contains("msgid"))) {
+        after = "msgid=" + b.last_id;
+    } else if (b.last > c.from) {
+        // more may have been said at that very time (some keep whole seconds): that again
+        after = "timestamp=" + format_time(b.last - std::chrono::milliseconds{1});
+        c.again = true;
+        c.edge = b.edge;
+    } else if (std::exchange(c.again, false)) {
+        after = "timestamp=" + format_time(b.last);   // a page of nothing else
+    } else {
+        return false;
+    }
     c.from = std::max(c.from, b.last);
-    send(net::Lane::show, "CHATHISTORY", {"AFTER", b.params.front(), by_id ? "msgid=" + b.last_id : "timestamp=" + format_time(b.last), std::to_string(c.page)}, {}, b.where);
+    c.asked = now_;
+    send(net::Lane::show, "CHATHISTORY", {"AFTER", b.params.front(), after, std::to_string(c.page)}, {}, b.where);
     return true;
+}
+
+bool Network::catching_up(BufferId where) const {
+    const auto* b = buffer(where);
+    if (!b) return false;
+    const auto name = key(b->name);
+    const auto c = catching_.find(name);
+    const auto l = latest_.find(name);
+    return (c != catching_.end() && still(c->second.asked)) || (l != latest_.end() && still(l->second));
+}
+
+Time Network::last_seen() const noexcept {
+    if (!online()) return last_seen_;
+    auto t = last_heard_;
+    if (targets_asked_ && still(*targets_asked_)) t = std::min(t, last_seen_);
+    for (const auto& [name, asked] : latest_)
+        if (still(asked)) t = std::min(t, last_seen_);
+    for (const auto& [name, c] : catching_)
+        if (still(c.asked)) t = std::min(t, c.from);
+    return t;
 }
 
 void Network::on_part(const Message& m) {

@@ -494,7 +494,8 @@ static void history() {
             if (page < full) {
                 CHECK(u.last.events.empty());
                 const auto n = std::to_string(page * 2 + 1);
-                CHECK(u.sent("CHATHISTORY AFTER #c " + (ids && !features.contains("timestamp") ? "msgid=m" + n : "timestamp=2027-01-15T09:00:0" + n + ".000Z") + " 2"));
+                const auto before = std::to_string(page * 2);
+                CHECK(u.sent("CHATHISTORY AFTER #c " + (ids && !features.contains("timestamp") ? "msgid=m" + n : "timestamp=2027-01-15T09:00:0" + before + ".999Z") + " 2"));
             }
         }
         CHECK(u.only<ev::OldLines>()->said == full * 2 + 1 && u.last.send.empty());
@@ -502,6 +503,16 @@ static void history() {
     pages("", true, 3);
     pages("", false, 2);
     pages(" MSGREFTYPES=timestamp", true, 2);
+    {   // as big a page as the server gives, for what was missed only
+        Table u;
+        u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=1000");
+        u.join("#c", "me");
+        CHECK(u.sent("CHATHISTORY LATEST #c * 100"));
+        u.line("@time=2027-01-15T08:00:00.000Z :a!a@a PRIVMSG #c :live");
+        u.line(":me!m@m PART #c");
+        u.line(":me!m@m JOIN #c");
+        CHECK(u.sent("CHATHISTORY AFTER #c timestamp=2027-01-15T08:00:00.000Z 1000"));
+    }
     {   // the same page again and again: it gives up
         Table u;
         u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=1");
@@ -513,6 +524,128 @@ static void history() {
         u.line("@batch=h;time=2027-01-15T08:00:00.000Z :a!a@a PRIVMSG #c :live");
         u.line(":irc.test BATCH -h");
         CHECK(u.last.send.empty() && u.only<ev::OldLines>()->said == 0);
+    }
+    {   // more at the time a page ended: it's asked from just before, and what we have isn't shown again
+        Table u;
+        u.connect("message-tags server-time batch draft/chathistory draft/event-playback", "CHATHISTORY=3 MSGREFTYPES=timestamp");
+        u.join("#c", "me");
+        u.line("@time=2027-01-15T08:00:00.000Z :a!a@a PRIVMSG #c :live");
+        u.line(":me!m@m PART #c").line(":me!m@m JOIN #c");
+        const std::string at = "@batch=h;time=2027-01-15T09:00:00.000Z :";
+        u.line(":irc.test BATCH +h chathistory #c");
+        u.line("@batch=h;time=2027-01-15T08:30:00.000Z :a!a@a PRIVMSG #c :one");
+        u.line(at + "z!z@z JOIN #c").line(at + "a!a@a PRIVMSG #c :two").line(":irc.test BATCH -h");
+        CHECK(u.sent("CHATHISTORY AFTER #c timestamp=2027-01-15T08:59:59.999Z 3"));
+        u.line(":irc.test BATCH +h chathistory #c");
+        u.line(at + "z!z@z JOIN #c");
+        CHECK(u.last.events.empty());
+        u.line(at + "a!a@a PRIVMSG #c :two");
+        CHECK(u.last.events.empty());
+        u.line(at + "a!a@a PRIVMSG #c :three");
+        CHECK(u.only<ev::Said>());
+        u.line(":irc.test BATCH -h");
+        CHECK(u.sent("CHATHISTORY AFTER #c timestamp=2027-01-15T09:00:00.000Z 3"));   // nothing but that time: on
+        u.line("@draft/chathistory-end :irc.test BATCH +h chathistory #c");
+        for (const char* s : {"x", "y", "z"}) u.line("@batch=h;time=2027-01-15T09:00:01.000Z :a!a@a PRIVMSG #c :" + std::string{s});
+        u.line(":irc.test BATCH -h");
+        CHECK(u.last.send.empty() && u.only<ev::OldLines>()->said == 6);   // a full page, but the server has no more
+    }
+    {   // cut off halfway, with something said meanwhile: on from there, not from what was said
+        Table u;
+        u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=200");
+        CHECK(u.sent_like("CHATHISTORY TARGETS") && u.last.send.back().line.ends_with(" 200"));   // channels count too
+        u.line(":irc.test BATCH +t draft/chathistory-targets").line(":irc.test BATCH -t");
+        CHECK(u.net.last_seen() == u.now);
+        u.join("#c", "me");
+        u.line("@time=2027-01-15T08:00:00.000Z :a!a@a PRIVMSG #c :before");
+        u.line(":irc.test BATCH +h chathistory #c").line(":irc.test BATCH -h");
+        u.take(u.net.closed(u.now));
+        const auto then = u.now;
+        u.now += 1h;
+        u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=200");
+        CHECK(u.net.last_seen() == then);   // who wrote isn't known yet
+        u.line(":me!m@m JOIN #c");
+        CHECK(u.net.catching_up(u.id("#c")));
+        u.take(u.net.older(u.id("#c"), u.now, u.now));   // its answer couldn't be told from the other
+        CHECK(u.last.send.empty() && u.only<ev::OldLines>()->count == -1);
+        u.line("@time=2027-01-15T09:00:00.000Z :a!a@a PRIVMSG #c :live");
+        u.take(u.net.closed(u.now));
+        CHECK(u.net.last_seen() == then);
+        u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=200");
+        u.line(":me!m@m JOIN #c");
+        CHECK(u.sent("CHATHISTORY AFTER #c timestamp=2027-01-15T08:00:00.000Z 200"));
+        u.line(":irc.test BATCH +h chathistory #c").line(":irc.test BATCH -h");
+        CHECK(!u.net.catching_up(u.id("#c")));
+        u.take(u.net.older(u.id("#c"), u.now, u.now));
+        CHECK(u.sent_like("CHATHISTORY BEFORE #c"));
+    }
+    {   // cut off before the first lines of a new channel came: all since what was said is wanted, not the last 100
+        Table u;
+        u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=200");
+        u.join("#c", "me");
+        u.line("@time=2027-01-15T08:00:00.000Z :a!a@a PRIVMSG #c :live");
+        u.take(u.net.closed(u.now));
+        u.connect("message-tags server-time batch draft/chathistory", "CHATHISTORY=200");
+        u.line(":me!m@m JOIN #c");
+        CHECK(u.sent("CHATHISTORY AFTER #c timestamp=2027-01-15T08:00:00.000Z 200"));
+    }
+    const auto from_before = [](Table& u) {   // scrollback until 08:00, and we were on until then
+        const auto at = *parse_time("2027-01-15T08:00:00.000Z");
+        u.net.last_seen(at);
+        u.net.newest_line([at](std::string_view, std::string_view) { return at; });
+    };
+    {   // ZNC with the playback module: only what was missed, of whom there's something
+        Table u;
+        from_before(u);
+        u.connect("batch server-time znc.in/playback");
+        CHECK(u.sent("PRIVMSG *playback :List *"));
+        u.line(":*playback!znc@znc.in PRIVMSG me :pal 1800000000.00 1800003600.25");
+        CHECK(u.sent("PRIVMSG *playback :Play pal 1800000000.000"));
+        CHECK(u.last.events.empty());
+        u.line(":*playback!znc@znc.in PRIVMSG me :old 1700000000.00 1700003600.25");
+        CHECK(u.last.send.empty() && u.last.events.empty());
+        u.now += 1s;
+        u.take(u.net.tick(u.now));
+        const auto ping = "nx" + std::to_string(u.now.time_since_epoch().count());
+        CHECK(u.sent("PING " + ping) && u.net.last_seen() < u.now);
+        u.line(":irc.znc.in PONG irc.znc.in " + ping);
+        CHECK(u.net.last_seen() == u.now);   // no more to come
+        u.now += 1min;
+        u.join("#c", "me");
+        CHECK(u.sent("PRIVMSG *playback :Play #c 1800000000.000"));
+        u.line(":znc.in BATCH +x znc.in/playback #c").line(":znc.in BATCH -x");   // its own, left empty
+        CHECK(u.net.catching_up(u.id("#c")));
+        u.line(":znc.in BATCH +x znc.in/playback #c");
+        u.line("@batch=x;time=2027-01-15T08:10:00.000Z :a!a@a PRIVMSG #c :missed");
+        CHECK(u.only<ev::Said>());
+        u.line(":znc.in BATCH -x");
+        CHECK(u.only<ev::OldLines>()->said == 1 && !u.net.catching_up(u.id("#c")));
+        CHECK(u.net.last_seen() == u.now);
+    }
+    {   // and without: it sends all it has, again and again
+        Table u;
+        from_before(u);
+        u.connect("batch server-time");
+        u.join("#c", "me");
+        CHECK(!u.sent_like("playback") && !u.sent_like("CHATHISTORY"));
+        const auto all = [&] {
+            std::size_t shown = 0;
+            u.line(":znc.in BATCH +x znc.in/playback #c");
+            const auto from = *parse_time("2027-01-15T07:50:00.000Z");
+            for (int i = 0; i < 1400; ++i) {
+                u.line("@batch=x;time=" + format_time(from + i * 1s) + " :a!a@a PRIVMSG #c :" + std::to_string(i));
+                shown += u.events<ev::Said>().size();
+            }
+            u.line(":znc.in BATCH -x");
+            return shown;
+        };
+        CHECK(all() == 799);   // after 08:00
+        CHECK(all() == 0);
+    }
+    {   // where there's CHATHISTORY it's not needed
+        Table u;
+        u.connect("batch server-time message-tags draft/chathistory znc.in/playback");
+        CHECK(u.sent_like("CHATHISTORY TARGETS") && !u.sent_like("*playback") && !u.net.has("znc.in/playback"));
     }
     {   // several lines in one message are one of the page
         Table u;
@@ -973,6 +1106,8 @@ static void bouncers() {
         t.take(t.net.opened({}, t.now));
         t.line(":irc.znc.in CAP me LS :batch").line(":irc.test 001 me :Welcome").line(":irc.test 422 me :No MOTD");
         CHECK(t.net.bouncer().kind == Kind::znc && t.sent("PRIVMSG *status :ListNetworks"));
+        t.line(":me!m@m PRIVMSG *status :ListNetworks");   // echo-message
+        CHECK(t.last.events.empty() && !t.net.buffer("*status"));
         const auto status = [&](std::string_view text) { t.line(":*status!znc@znc.in PRIVMSG me :" + std::string{text}); };
         for (const char* row : {"+---------+-------+", "| Network | On IRC | IRC Server | IRC User | Channels |", "+---------+-------+",
                                 "| ergo | Yes | irc.ergo.test | bob!b@h | 3 |", "| oftc | No |"})

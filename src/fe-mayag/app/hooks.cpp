@@ -531,7 +531,7 @@ void nx_ui_older_done(nx_key k, int n) {
     if (b == nullptr) return;
     b->older_asked = false;
     s.stale = true;
-    if (n <= 0 || b->older.empty()) { b->older_none = true; b->older.clear(); return; }
+    if (n <= 0 || b->older.empty()) { b->older_none = n >= 0; b->older.clear(); return; }
     ChatState& c = s.chat(*b);
     s.hide_sending(c);
     std::vector<ChatLine> lines;

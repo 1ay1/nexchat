@@ -141,7 +141,7 @@ void nx_ui_older_done(nx_key k, int n) {
     Buffer* b = ui().buf(k);
     if (!b) return;
     b->older_asked = false;
-    if (n <= 0 || b->older.empty()) { b->older_none = true; b->older.clear(); ui().dirty = true; return; }
+    if (n <= 0 || b->older.empty()) { b->older_none = n >= 0; b->older.clear(); ui().dirty = true; return; }
     // newest of the batch first, each on top of the last; a day is said above
     // its first line, so once the line above that is from another
     const bool days = nx_core_pref_int("text_day_sep") != 0;

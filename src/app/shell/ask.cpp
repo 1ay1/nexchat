@@ -253,7 +253,8 @@ void nx_core_sending_stop(nx_key buf) { shell().input(tab_of(buf), "/flushq"); }
 int nx_core_history_older(nx_key buf, time_t oldest) {
     const auto tab = tab_of(buf);
     const auto* net = shell().network(tab.net);
-    if (!net || !net->online() || !net->has("draft/chathistory") || tab.buffer == client::BufferId::server) return 0;
+    if (net && (!net->online() || net->catching_up(tab.buffer))) return -1;
+    if (!net || !(net->has("draft/chathistory") || net->has("chathistory")) || tab.buffer == client::BufferId::server) return 0;
     shell().older.insert(tab);
     shell().ask(Core::Older{tab, client::Time{std::chrono::seconds{oldest}}});
     return 1;

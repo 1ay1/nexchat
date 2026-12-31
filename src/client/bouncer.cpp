@@ -287,6 +287,48 @@ bool Network::znc_answered(const Message& m) {
     return true;
 }
 
+void Network::ask_playback(std::string_view name, Time since) {
+    const auto ms = std::chrono::floor<std::chrono::milliseconds>(since).time_since_epoch().count();
+    catching_[key(name)] = {.page = 0, .from = since, .asked = now_};
+    send(net::Lane::show, "PRIVMSG", {"*playback", std::format("Play {} {}.{:03}", name, ms / 1000, ms % 1000)});
+}
+
+bool Network::playback_open() const {
+    if (!has_playback()) return false;
+    return (targets_asked_ && *targets_asked_ >= last_ping_) || std::ranges::any_of(catching_, [&](const auto& c) { return c.second.asked >= last_ping_; });
+}
+
+/// It says nothing when there's nothing. But ZNC answers a PING itself, in its
+/// turn: what was asked before that one has its answer. (It passes them on to
+/// the network, too, so one for everything.)
+void Network::playback_ended(Time asked_before) {
+    if (targets_asked_ && *targets_asked_ < asked_before) targets_asked_.reset();
+    std::erase_if(catching_, [&](const auto& c) {
+        if (c.second.asked >= asked_before) return false;
+        if (const auto* b = find(c.first); b && c.second.said) emit(b->id, happened::OldLines{0, false, c.second.said});
+        return true;
+    });
+}
+
+/// "nick 1700000000.12 1700000100.34", what the playback module has of whom:
+/// asked for on connecting, as CHATHISTORY TARGETS is elsewhere.
+bool Network::playback_listed(const Message& m) {
+    if (!targets_asked_ || !has_playback() || !same(m.source.nick, "*playback")) return false;
+    std::string_view rest = m.param(1);
+    const auto name = next_item(rest, ' '), first = next_item(rest, ' ');
+    const auto whole = [](std::string_view t) { return parse_unix(t.substr(0, t.find('.'))); };
+    const auto last = whole(rest);
+    if (name.empty() || whole(first) == Time{} || last == Time{}) return false;
+    if (support_.is_channel(name)) return true;   // asked for when we're in it
+    auto had = std::max(last_seen_, kept(name));
+    if (const auto* b = find(name)) {
+        const auto then = newest_then_.find(key(name));
+        had = then != newest_then_.end() ? then->second : std::min(b->newest, last_seen_);
+    }
+    if (last + std::chrono::seconds{1} > had) ask_playback(name, had);
+    return true;
+}
+
 // ── its history ─────────────────────────────────────────────────────────
 
 /// One message of a soju.im/search batch.

@@ -14,7 +14,6 @@ namespace {
 using namespace std::chrono_literals;
 using happened::Said;
 
-constexpr std::size_t most_recent = 500;
 constexpr std::size_t message_limit = 512;   // CR LF, and the prefix others see, included
 constexpr auto typing_every = 3s;
 constexpr auto ctcp_window = 30s;
@@ -71,7 +70,7 @@ Buffer* Network::place_of(const Message& m, std::string_view target, bool open_q
 }
 
 void Network::said(const Message& m, std::string words) {
-    if (znc_answered(m)) return;
+    if (znc_answered(m) || playback_listed(m)) return;
     auto target = m.param(0);
     const auto& from = m.source;
     const bool own = is_me(from.nick);
@@ -114,6 +113,8 @@ void Network::said(const Message& m, std::string words) {
     // sent from another tab, to someone without one: it's shown there
     auto* waited = own && !ctx_.history ? arrived(target, words) : nullptr;
     if (own && !waited && tells_password(target, words)) return;
+    // what we asked ZNC's modules by ourselves
+    if (own && !waited && !ctx_.history && target.starts_with('*') && bouncer_.kind == Bouncer::Kind::znc) return;
     auto* b = waited ? waited : place_of(m, target, !notice || ctx_.history);
     const auto who = from.nick.empty() ? std::string_view{server_name_} : from.nick;
     if (b && ctx_.history) {
@@ -291,8 +292,9 @@ void Network::on_chathistory(const Message& m) {
     }
     int count = settings_.history;
     if (const int most = support_.number("CHATHISTORY", 0); most > 0) count = std::min(count, most);
+    latest_[key(m.param(1))] = now_;
     send(net::Lane::show, "CHATHISTORY",
-         {"LATEST", m.param(1), "timestamp=" + format_time(since), std::to_string(count)});
+         {"LATEST", m.param(1), "timestamp=" + format_time(std::max(since, kept(m.param(1)))), std::to_string(count)});
 }
 
 /// FAIL, WARN, NOTE: command, code, what it's about, and a description.
@@ -300,12 +302,16 @@ void Network::on_standard_reply(const Message& m) {
     const bool error = m.is("FAIL");
     if (error && bouncer_refused(m)) return;
     if (error && m.param(0) == "METADATA") return (void)metadata_refused(m);
-    if (error && m.param(0) == "CHATHISTORY")   // no more of it: don't keep them waiting
-        for (std::size_t i = 2; i + 1 < m.params().size(); ++i)
+    if (error && m.param(0) == "CHATHISTORY") {   // no more of it: don't keep them waiting
+        for (std::size_t i = 2; i + 1 < m.params().size(); ++i) {
+            if (m.param(i) == "TARGETS") targets_asked_.reset();
+            latest_.erase(key(m.param(i)));
             if (const auto* b = find(m.param(i))) {
                 if (older_.erase(key(b->name))) emit(b->id, happened::OldLines{0, true});
                 else if (const auto caught = catching_.extract(key(b->name)); caught && caught.mapped().said) emit(b->id, happened::OldLines{0, false, caught.mapped().said});
             }
+        }
+    }
     std::optional<BufferId> where = ctx_.answer_to;
     for (std::size_t i = 2; !where && i + 1 < m.params().size(); ++i)
         if (const auto* b = find(m.param(i))) where = b->id;
@@ -325,6 +331,7 @@ void Network::on_pong(const Message& m) {
     if (ec != std::errc{} || end != token.data() + token.size()) return;
     const auto lag = now_.time_since_epoch().count() - sent;
     if (lag >= 0 && lag < 3'600'000) emit(BufferId::server, happened::Lag{std::chrono::milliseconds{lag}});
+    if (has_playback()) playback_ended(Time{Time::duration{sent}});
 }
 
 // ── ours ────────────────────────────────────────────────────────────────
@@ -529,7 +536,11 @@ void Network::mark_read() {
 Step Network::older(BufferId where, Time oldest, Time now) {
     begin(now);
     const auto* b = buffer(where);
-    if (!b || where == BufferId::server || b->direct() || !online() || !(has("draft/chathistory") || has("chathistory"))) return done();
+    if (!b || where == BufferId::server || b->direct() || !online() || !has_history()) return done();
+    if (catching_up(where)) {
+        emit(where, happened::OldLines{-1, true});
+        return done();
+    }
     if (!older_.insert(key(b->name)).second) return done();   // asked already
     int count = 100;
     if (const int most = support_.number("CHATHISTORY", 0); most > 0) count = std::min(count, most);

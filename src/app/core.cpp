@@ -129,18 +129,34 @@ Cmd save(Model& m, File file) {
 
 // ── what the settings mean to the networks ──────────────────────────────
 
+/// Its name among the last times seen: one that isn't in the Network List goes
+/// by its address, which is known before it says what it's called.
+std::string seen_name(const Model& m, client::NetId id) {
+    if (std::ranges::contains(m.ids, id)) return Core::name_of(m, id);
+    const auto* plan = m.hub.plan(id);
+    if (!plan || plan->servers.empty()) return {};
+    return plan->servers.front().host + ":" + std::to_string(plan->servers.front().port);
+}
+
 /// Where it was left last time, so that what was missed since can be asked for.
 void remember(Model& m, client::NetId id) {
-    const auto name = Core::name_of(m, id);
-    const auto at = m.seen.find(name);
+    const auto at = m.seen.find(seen_name(m, id));
     const auto last = std::max(at == m.seen.end() ? client::Time{} : at->second, m.hub.network(id)->last_seen());
-    m.hub.remember(id, last, [lines = m.last_lines, name](std::string_view tab) {
-        const auto it = lines.find(scrollback_path(name, tab));
+    const auto* plan = m.hub.plan(id);
+    const bool listed = std::ranges::contains(m.ids, id);
+    m.hub.remember(id, last, [lines = m.last_lines, listed, name = listed || !plan ? Core::name_of(m, id) : plan->name](std::string_view calls_itself, std::string_view tab) {
+        // as name_of() has it by then
+        const auto it = lines->find(scrollback_path(listed || calls_itself.empty() ? std::string_view{name} : calls_itself, tab));
         // the file has whole seconds: all of that one was seen
-        return it == lines.end() ? client::Time{} : it->second + 999ms;
+        return it == lines->end() ? client::Time{} : it->second + 999ms;
     });
 }
 void remember(Model& m) { for (const auto id : m.ids) remember(m, id); }
+/// Those from /server and links, which come while we run.
+void remember_typed(Model& m) {
+    for (const auto id : m.hub.networks())
+        if (id != m.blank && !std::ranges::contains(m.ids, id) && m.typed_in.insert(id).second) remember(m, id);
+}
 
 void apply_plans(Model& m) {
     for (std::size_t i = 0; i < m.networks.size(); ++i)
@@ -581,16 +597,19 @@ void keep_login(Model& m, std::vector<client::Hub::NetEvent>& events, std::vecto
     }
 }
 
-/// When we were last on each network, once a minute.
+/// When we were last on each network, once a minute, and sooner when there's
+/// more to see: after a crash what came since would be shown again.
 void note_seen(Model& m, std::vector<Cmd>& cmds, bool now) {
     const auto t = wall_clock();
-    if (!now && t - m.seen_saved < 60s && t >= m.seen_saved) return;
+    if (!now && t - m.seen_saved < (m.shown_since ? 10s : 60s) && t >= m.seen_saved) return;
     m.seen_saved = t;
+    m.shown_since = false;
     bool any = false;
-    for (std::size_t i = 0; i < m.ids.size(); ++i) {
-        const auto last = m.hub.network(m.ids[i])->last_seen();
-        if (last == client::Time{} || m.networks[i].name.empty()) continue;
-        auto& have = m.seen[m.networks[i].name];
+    for (const auto id : m.hub.networks()) {
+        const auto last = m.hub.network(id)->last_seen();
+        const auto name = seen_name(m, id);
+        if (last == client::Time{} || name.empty()) continue;
+        auto& have = m.seen[name];
         if (last > have) have = last, any = true;
     }
     if (any) cmds.push_back(save(m, File::seen));
@@ -625,6 +644,7 @@ void recall_opened(Model& m, const std::vector<client::Hub::NetEvent>& events) {
 
 /// After every message: what came of it, for the UI.
 Cmd settle(Model& m, std::vector<Cmd> cmds = {}) {
+    if (m.ready) remember_typed(m);
     auto events = m.hub.take_events();
     answer_ctcp(m, events);
     keep_login(m, events, cmds);
@@ -850,7 +870,7 @@ Cmd Core::update(Model& m, Loaded l) {
     m.blank = m.hub.add(store::make_plan({}, m.prefs.conf(), m.dir));
     for (const auto& n : m.networks) m.ids.push_back(m.hub.add(store::make_plan(n, m.prefs.conf(), m.dir)));
     m.seen = store::parse_last_seen(text(File::seen));
-    m.last_lines = std::move(l.last_lines);
+    *m.last_lines = std::move(l.last_lines);
     remember(m);
     apply_rules(m);
     transfer_options(m);
@@ -1018,7 +1038,13 @@ Cmd Core::update(Model& m, Keep k) {
         const bool logging = tab_on(m, s.tab, TabOptions::logging, "irc_logging"), again = tab_on(m, s.tab, TabOptions::scrollback, "text_replay");
         const bool server = s.tab.buffer == client::BufferId::server;
         const auto name = name_of(m, s.tab.net);
-        if (again && !server) m.to_keep.push_back({full(m, scrollback_path(name, b->name)), scrollback_line(s), false, s.tab, 0});
+        if (again && !server) {
+            const auto path = scrollback_path(name, b->name);
+            auto& newest = (*m.last_lines)[path];
+            newest = std::max<client::Time>(newest, std::chrono::floor<std::chrono::seconds>(s.at));
+            m.shown_since = true;
+            m.to_keep.push_back({full(m, path), scrollback_line(s), false, s.tab, 0});
+        }
         if (!logging || s.fetched || s.tab.net == m.blank) continue;
         const auto* plan = m.hub.plan(s.tab.net);
         const auto path = full(m, log_path(m.prefs.text("irc_logmask"), name, plan && !plan->servers.empty() ? plan->servers.front().host : name,

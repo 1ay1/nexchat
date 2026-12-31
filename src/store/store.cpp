@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <system_error>
@@ -456,17 +457,22 @@ client::ByName<client::Time> parse_last_seen(std::string_view text) {
         const auto line = next_line(text);
         const auto eq = line.rfind('=');   // a network's name may have one
         if (eq == line.npos || eq == 0) continue;
-        if (const auto t = client::parse_unix(trim(line.substr(eq + 1))); t != client::Time{})
-            out.insert_or_assign(std::string{trim(line.substr(0, eq))}, t);
+        // "1700000000.123"; before 0.5.4 it was whole seconds
+        auto when = trim(line.substr(eq + 1));
+        const auto t = client::parse_unix(client::next_item(when, '.'));
+        int ms = 0;
+        if (when.size() == 3) std::from_chars(when.data(), when.data() + 3, ms);
+        if (t != client::Time{}) out.insert_or_assign(std::string{trim(line.substr(0, eq))}, t + std::chrono::milliseconds{std::max(ms, 0)});
     }
     return out;
 }
 
 std::string last_seen_text(const client::ByName<client::Time>& seen) {
     std::string out = "[seen]\n";
-    for (const auto& [name, t] : seen)
-        out += one_line(name) + "=" +
-               std::to_string(std::chrono::floor<std::chrono::seconds>(t).time_since_epoch().count()) + "\n";
+    for (const auto& [name, t] : seen) {
+        const auto ms = std::chrono::floor<std::chrono::milliseconds>(t).time_since_epoch().count();
+        out += one_line(name) + "=" + std::to_string(ms / 1000) + (ms % 1000 ? std::format(".{:03}", ms % 1000) : "") + "\n";
+    }
     return out;
 }
 

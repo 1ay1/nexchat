@@ -79,10 +79,14 @@ void Hub::plan(NetId id, Plan plan) {
 }
 
 /// A line every two seconds is what the strictest take; modern ones take more.
+/// Bouncers have the history themselves and don't count: only what they pass on
+/// waits. Ergo doesn't count the first 16 requests for it.
 void Hub::pace(Entry& e) {
-    if (!e.plan.paced) e.outbox.pace({});
-    else if (e.network.has("message-tags")) e.outbox.pace({1s, 8});
-    else e.outbox.pace({2s, 5});
+    if (!e.plan.paced) return e.outbox.pace({});
+    net::Pace p = e.network.has("message-tags") ? net::Pace{1s, 8} : net::Pace{2s, 5};
+    if (e.network.has("soju.im/bouncer-networks") || e.network.bouncer().kind == Bouncer::Kind::znc) p.free = net::Pace::all;
+    else if (e.network.has("draft/persistence")) p.free = 16;
+    e.outbox.pace(p);
 }
 
 void Hub::rules(std::shared_ptr<const Rules> r) {
@@ -95,7 +99,7 @@ void Hub::rules(NetId id, std::shared_ptr<const Rules> r) {
     if (const auto it = entries_.find(id); r && it != entries_.end()) it->second.network.rules(std::move(r));
 }
 
-void Hub::remember(NetId id, Time last_seen, std::function<Time(std::string_view)> newest_line) {
+void Hub::remember(NetId id, Time last_seen, std::function<Time(std::string_view, std::string_view)> newest_line) {
     const auto it = entries_.find(id);
     if (it == entries_.end()) return;
     it->second.network.last_seen(last_seen);

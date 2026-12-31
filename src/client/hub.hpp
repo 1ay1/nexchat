@@ -141,7 +141,7 @@ public:
     [[nodiscard]] Phase phase(NetId id) const;
     [[nodiscard]] StsBook& sts() noexcept { return sts_; }
     /// What's known from before: Network::last_seen and newest_line.
-    void remember(NetId id, Time last_seen, std::function<Time(std::string_view)> newest_line);
+    void remember(NetId id, Time last_seen, std::function<Time(std::string_view, std::string_view)> newest_line);
 
 private:
     struct Entry {

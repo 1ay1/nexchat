@@ -43,6 +43,7 @@ struct LoginConfig {
     bool plain_without_tls = false;       ///< send the password in clear text if need be
 
     std::vector<std::string> caps;        ///< to ask for, when the server has them
+    std::vector<std::string> caps_without_history;   ///< and these when it has no draft/chathistory
     std::string away;                     ///< why we're away: said before anyone sees us (draft/pre-away)
 };
 

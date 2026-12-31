@@ -125,6 +125,12 @@ struct App {
     template <class E>
         requires requires(tui::Ui& u, const E& e) { u.input_event(e); }
     static std::optional<Msg> on(const Model&, const E& e) { return FromUi{tui::msg::Input{e}}; }
+    /// Logging out, or the terminal was closed: say goodbye and finish writing.
+    /// The second time it ends there and then.
+    static std::optional<Msg> on(const Model& m, jaal::sig s) {
+        if (m.core.leaving || (s != jaal::sig::terminate && s != jaal::sig::hangup)) return std::nullopt;
+        return ToCore{Core::Quit{}};
+    }
 
     static std::uint64_t visual_hash(const Model& m) { return m.frame; }
     static maya::Element view(const Model& m) {

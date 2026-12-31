@@ -156,8 +156,11 @@ struct Core {
         std::string                        dir;
         std::array<Saving, file_count>     saving{};
         std::string                        sts;         ///< as the file has it
-        client::ByName<client::Time>       seen, last_lines;
+        client::ByName<client::Time>       seen;
+        std::shared_ptr<client::ByName<client::Time>> last_lines = std::make_shared<client::ByName<client::Time>>();   ///< of the scrollback; the networks look there
+        std::set<client::NetId>            typed_in;    ///< networks that aren't in the list, and know where they were left
         client::Time                       seen_saved{};
+        bool                               shown_since = false;   ///< something was, since they were saved
         std::vector<LogJob>                to_keep;     ///< for the task that's next
         bool                               keeping = false, keep_failed = false;
         std::set<std::string>              logs;        ///< begun since we started

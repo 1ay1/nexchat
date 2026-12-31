@@ -373,7 +373,7 @@ void one(const client::Hub::NetEvent& n, Touched& touched) {
             if (waiting.net != n.net) return false;
             if (const auto asked = s.tabs.find(waiting); asked != s.tabs.end()) {
                 asked->second.page = {};
-                nx_ui_older_done(key_of(waiting), 0);
+                nx_ui_older_done(key_of(waiting), -1);
             }
             return true;
         });

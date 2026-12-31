@@ -137,10 +137,15 @@ public:
     /// When we last saw this network, to ask for private messages since.
     void last_seen(Time t) { last_seen_ = t; }
     /// When we last heard from it, and last_seen() when it's offline.
-    [[nodiscard]] Time last_seen() const noexcept { return online() ? last_heard_ : last_seen_; }
+    /// While what was missed is still coming, no later than what we have of it.
+    [[nodiscard]] Time last_seen() const noexcept;
+    /// What was missed there is on its way: older lines can't be asked for yet,
+    /// their answer would look the same.
+    [[nodiscard]] bool catching_up(BufferId where) const;
     /// The newest line we have of a channel or a private chat from before, by
-    /// its name: what came after it is asked for.
-    void newest_line(std::function<Time(std::string_view)> f) { newest_line_ = std::move(f); }
+    /// what the server calls the network ("" if it doesn't say) and its name:
+    /// what came after it is asked for.
+    void newest_line(std::function<Time(std::string_view, std::string_view)> f) { newest_line_ = std::move(f); }
 
     // how things are
     [[nodiscard]] bool online() const noexcept { return login_ && login_->registered(); }
@@ -180,9 +185,19 @@ private:
         int                      lines = 0, said = 0;         ///< history: all that came, and the new messages
         std::string              last_id;
         Time                     last{};
+        bool                     end = false;                 ///< the server has no more
+        Time                     had{};                       ///< sent unasked: we have it up to here
+        std::vector<std::string> edge, skip;                  ///< what happened at `last`, and in the page before at its
     };
     /// What was missed in a buffer, being asked for a page at a time.
-    struct CatchUp { int page; Time from; int lines = 0, said = 0; };
+    struct CatchUp {
+        int  page;                        ///< 0: ZNC sends it all at once
+        Time from;                        ///< we have it up to here
+        Time asked;
+        int  lines = 0, said = 0;
+        bool again = false;               ///< the page asked for begins with the end of the last
+        std::vector<std::string> edge{};
+    };
     /// About the line being handled.
     struct Context {
         Time                    when{};
@@ -268,6 +283,16 @@ private:
     void fetch_history(Buffer& b) { fetch_history(b, b.newest); }
     void fetch_history(Buffer& b, Time since);
     [[nodiscard]] bool next_page(const Batch& b);   ///< asked for, when there may be one
+    [[nodiscard]] bool has_history() const { return has("draft/chathistory") || has("chathistory"); }
+    /// ZNC's playback module: it sends what we ask for, instead of all it has.
+    [[nodiscard]] bool has_playback() const { return has("znc.in/playback") && !has_history(); }
+    void ask_playback(std::string_view name, Time since);
+    /// Something was asked of it that no PING came after yet.
+    [[nodiscard]] bool playback_open() const;
+    void playback_ended(Time asked_before);
+    [[nodiscard]] Time kept(std::string_view name) const;   ///< the newest line in its scrollback
+    /// Not given up on: some servers never answer.
+    [[nodiscard]] bool still(Time asked) const noexcept { return last_heard_ - asked < std::chrono::minutes{5}; }
 
     // messages.cpp
     void on_message(const Message& m) { said(m, std::string{m.param(1)}); }
@@ -323,6 +348,7 @@ private:
     void on_persistence(const Message& m);
     [[nodiscard]] bool bouncer_refused(const Message& m);
     [[nodiscard]] bool znc_answered(const Message& m);
+    [[nodiscard]] bool playback_listed(const Message& m);
     void found(const Message& m);
     void search_ended();
     void search_batch_ended();
@@ -331,6 +357,8 @@ private:
     void bouncer_drop(BufferId where, std::string_view name);
     void bouncer_search(BufferId where, std::string_view args);
     [[nodiscard]] bool bouncer_command(BufferId where, std::string_view args);
+
+    static constexpr std::size_t most_recent = 500;      ///< in Buffer::recent
 
     Settings                     settings_;
     std::shared_ptr<const Rules> rules_;
@@ -382,12 +410,15 @@ private:
     std::map<std::pair<BufferId, std::string>, Time> typists_;   ///< who types where, as last said
     std::deque<Time>           metadata_joins_;
     ByName<CatchUp>            catching_;
+    ByName<Time>               latest_;              ///< whose latest lines were asked for, and when
+    std::optional<Time>        targets_asked_;       ///< who wrote while we were away: not answered yet
     std::vector<Channel>       linked_;              ///< from links, until we join
     std::set<std::string, std::less<>> older_;       ///< history asked for by scrolling
     std::deque<Time>           ctcp_answers_;
     std::string                last_messaged_;       ///< /msg . text
     Time                       last_seen_{};
-    std::function<Time(std::string_view)> newest_line_;
+    Time                       opened_at_{};         ///< this connection
+    std::function<Time(std::string_view, std::string_view)> newest_line_;
     Time                       last_heard_{}, last_ping_{}, last_tick_{}, last_ison_{};
     std::optional<Time>        answer_by_;           ///< probe()'s
     std::optional<BufferId>    typing_in_;

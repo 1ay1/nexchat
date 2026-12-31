@@ -67,6 +67,7 @@ struct Buffer {
     ByName<std::string> members;           ///< folded nick -> "ov", highest first
 
     Time                newest{};          ///< of the messages here
+    Time                kept{};            ///< of those from before, in its scrollback
     Time                read{};            ///< up to here, on any of our devices
     std::deque<Recent>  recent;            ///< oldest first
     std::deque<Sending> sending;           ///< oldest first
@@ -133,6 +134,7 @@ struct Online      { std::string nick; bool online; };    ///< a friend
 struct ReadUpTo    { Time at; };
 /// The end of them. older: we scrolled up for them. said: the messages among
 /// them, with those of the pages before if it took several.
+/// count -1: it couldn't be asked just now.
 struct OldLines    { int count; bool older; int said = 0; };
 struct SelfAway    { bool away; };
 struct Lag         { std::chrono::milliseconds lag; };

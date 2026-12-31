@@ -71,7 +71,7 @@ Step Network::opened(Connection c, Time now) {
     account_.clear();
     bouncer_ = {};
     ready_ = false;
-    last_heard_ = last_ping_ = now;
+    last_heard_ = last_ping_ = opened_at_ = now;
 
     auto config = settings_.login;
     config.tls = c.tls;
@@ -89,6 +89,7 @@ Step Network::opened(Connection c, Time now) {
     caps.insert(caps.end(), {"soju.im/bouncer-networks", "soju.im/bouncer-networks-notify", "soju.im/search", "draft/persistence"});
     if (settings_.history > 0) {
         caps.insert(caps.end(), {"draft/chathistory", "chathistory"});
+        config.caps_without_history = {"znc.in/playback"};
         if (settings_.history_events) caps.emplace_back("draft/event-playback");
     }
     if (settings_.multiline) caps.emplace_back("draft/multiline");
@@ -112,7 +113,16 @@ Step Network::closed(Time now) {
         b.joined = b.names_known = false;
         b.members.clear();
     }
-    if (online()) last_seen_ = last_heard_;
+    if (online()) {
+        // what was still on its way is asked for again, whatever was said since
+        for (const auto& [name, c] : catching_)
+            if (auto* b = find(name); b && still(c.asked)) b->newest = std::min(b->newest, c.from);
+        // (the latest of a tab that's open aren't: what was said there since is where to go on from)
+        bool waiting = targets_asked_ && still(*targets_asked_);
+        for (const auto& [name, asked] : latest_)
+            if (still(asked) && !find(name)) waiting = true;
+        if (!waiting) last_seen_ = last_heard_;
+    }
     login_.reset();
     people_.clear();
     batches_.clear();
@@ -122,6 +132,8 @@ Step Network::closed(Time now) {
     online_.clear();
     older_.clear();
     catching_.clear();
+    latest_.clear();
+    targets_asked_.reset();
     typists_.clear();
     new_password_.clear();
     ctcp_answers_.clear();
@@ -167,7 +179,7 @@ Step Network::tick(Time now) {
     }
     if (!online()) return done();
 
-    if (now - last_ping_ >= ping_every) {
+    if (now - last_ping_ >= ping_every || playback_open()) {
         last_ping_ = now;
         send(net::Lane::urgent, "PING", {"nx" + std::to_string(now.time_since_epoch().count())});
     }
@@ -249,12 +261,20 @@ void Network::ready() {
     for (const auto& typed : settings_.commands)
         run_command(BufferId::server, std::string_view{typed}.substr(typed.starts_with('/') ? 1 : 0));
     // private messages since we were last here (a week, the first time)
-    if (settings_.history > 0 && (has("draft/chathistory") || has("chathistory"))) {
-        const auto since = last_seen_ == Time{} ? now_ - 24h * 7 : last_seen_;
+    if (settings_.history > 0 && (has_history() || has_playback())) {
         for (const auto& [id, b] : buffers_)
             if (b.kind == Buffer::Kind::query) newest_then_[key(b.name)] = b.newest;
+        targets_asked_ = now_;
+    }
+    if (settings_.history > 0 && has_history()) {
+        const auto since = last_seen_ == Time{} ? now_ - 24h * 7 : last_seen_;
+        // channels count too, so as many as they give; and our clock may be behind theirs
+        const int most = support_.number("CHATHISTORY", 0);
         send(net::Lane::show, "CHATHISTORY",
-             {"TARGETS", "timestamp=" + format_time(since), "timestamp=" + format_time(now_), "50"});
+             {"TARGETS", "timestamp=" + format_time(since), "timestamp=" + format_time(now_ + 24h),
+              std::to_string(most > 0 ? std::min(most, 1000) : 50)});
+    } else if (settings_.history > 0 && has_playback()) {
+        send(net::Lane::show, "PRIVMSG", {"*playback", "List *"});
     }
     if (!settings_.identify.empty() && account_.empty() && settings_.identify.find_first_of("\r\n") == std::string::npos) {
         step_.send.push_back({net::Lane::chore, settings_.identify});
@@ -443,8 +463,20 @@ void Network::dispatch(const Message& m) {
 void Network::replay(const Message& m) {
     auto& history = *ctx_.history;
     const auto where = history.where;
+    const bool message = m.is("PRIVMSG") || m.is("NOTICE");
     ++history.lines;
-    if (ctx_.when >= history.last) history.last = ctx_.when, history.last_id = ctx_.msgid;
+    if (ctx_.when > history.last) history.edge.clear();
+    if (ctx_.when >= history.last) {
+        history.last = ctx_.when, history.last_id = ctx_.msgid;
+        if (!message) {   // said() knows a message again, nothing knows these
+            std::string what{m.command};
+            what.append(" ").append(m.source.nick);
+            for (const auto p : m.params()) what.append(" ").append(p);
+            if (std::ranges::contains(history.skip, what)) return history.edge.push_back(std::move(what));
+            history.edge.push_back(std::move(what));
+        }
+    }
+    if (ctx_.when <= history.had) return;
     const auto shown = [&](What what) {
         ++history.count;
         emit(where, std::move(what));
@@ -498,9 +530,19 @@ void Network::on_batch(const Message& m, std::string_view raw) {
     b.answer_to = c.answer_to;
     b.label = c.label;
     if (is_multiline(b.type)) b.opening = raw;
+    b.end = m.tags.has("draft/chathistory-end");
     if (is_history(b.type) && !b.params.empty()) {
         // a private chat that isn't open: said() opens it, for what isn't ignored
-        if (const auto* there = find(b.params.front())) b.where = there->id;
+        const auto* there = find(b.params.front());
+        if (there) b.where = there->id;
+        if (const auto caught = catching_.find(key(b.params.front())); caught != catching_.end()) {
+            b.skip = std::move(caught->second.edge);
+        } else if (b.type == "znc.in/playback") {
+            // ZNC sends all it has, every time we come
+            b.had = there ? there->kept : kept(b.params.front());
+            if (there && there->recent.size() >= most_recent)
+                b.had = std::max(b.had, there->recent.front().when - std::chrono::milliseconds{1});
+        }
     }
     if (b.type == "metadata" && !b.answer_to && !b.params.empty()) b.answer_to = metadata_asker(b.params.front());
     batches_.insert_or_assign(std::string{ref}, std::move(b));
@@ -525,9 +567,13 @@ void Network::end_batch(Batch b) {
     } else if (is_history(b.type) && !b.params.empty()) {
         const auto name = key(b.params.front());
         if (older_.erase(name) > 0) return emit(b.where, happened::OldLines{b.count, true, b.said});
+        latest_.erase(name);
         if (next_page(b)) return;
+        if (b.lines == 0 && has_playback()) return;   // ZNC's own, which the module left empty: ours comes yet
         const auto caught = catching_.extract(name);
         emit(b.where, happened::OldLines{b.count, false, caught ? caught.mapped().said : b.said});
+    } else if (b.type == "draft/chathistory-targets" || b.type == "chathistory-targets") {
+        targets_asked_.reset();
     } else if (b.type == "metadata" && b.answer_to && b.count == 0 && !b.params.empty()) {
         tell(*b.answer_to, "Nothing is set for " + b.params.front() + ".");
     } else if (b.type == "soju.im/bouncer-networks") {
