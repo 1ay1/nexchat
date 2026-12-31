@@ -176,16 +176,17 @@ Done Soju::setup() const {
 
 Done Soju::start() const {
     if (state() != State::set_up) return std::unexpected("Your bouncer isn't set up.");
-    if (running()) return {};
-    if (kept_by() == "systemd") {
-        if (auto done = systemctl({"start", unit}); !done) return done;
-    } else if (auto done = start_apart({path(), "-config", file("config").string()}, file("soju.log")); !done) {
-        return done;
+    if (!running()) {
+        auto done = kept_by() == "systemd" ? systemctl({"start", unit})
+                                           : start_apart({path(), "-config", file("config").string()}, file("soju.log"));
+        if (!done) return done;
     }
-    for (int i = 0; i < 50; ++i) {
-        if (running()) return {};
+    // its ports are open before it knows its users: until then it refuses what's asked for ours
+    for (const auto end = std::chrono::steady_clock::now() + 5s; std::chrono::steady_clock::now() < end;) {
+        if (running() && admin({"network", "status"}, 1s)) return {};
         std::this_thread::sleep_for(100ms);
     }
+    if (running()) return {};
     return std::unexpected("soju didn't start. Its log says: " + last_line(log_tail(1)));
 }
 

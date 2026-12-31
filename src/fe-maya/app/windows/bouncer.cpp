@@ -566,6 +566,20 @@ public:
             sheet_.para("Stay in your channels while nexchat is closed, and get what you missed when you come back.",
                         role::muted());
             sheet_.blank();
+            auto choice = [&](const char* label, const char* text, int step) {
+                Sheet::Row& r = sheet_.row();
+                r.controls_left = true;
+                r.controls.push_back({Sheet::Kind::Button, label, act(K_S_CHOICE, step)});
+                sheet_.para(text, role::muted(), 2);
+                sheet_.blank();
+            };
+            choice("I have a bouncer", "On another computer, or one a friend or service runs for you. You'll need its "
+                   "address and your login.", S_BOUNCER);
+            choice("Keep me online on my network", "Some networks can keep you connected themselves (ones running "
+                   "Ergo). Needs an account there.", S_PERSIST);
+            choice("What's a bouncer?", "How it works, and how to get one.", S_EXPLAIN);
+            // looking takes a while: what's found goes below, so that no button
+            // moves away from under the pointer
             if (!found_.known) sheet_.para("Looking for bouncers on this computer...", role::muted());
             if (found_.soju) {
                 std::string t = found_.ours
@@ -590,18 +604,6 @@ public:
                 r.controls.push_back({Sheet::Kind::Button, "Use it", act(K_S_LISTEN, static_cast<int>(i))});
                 r.text = Rich{found_.listen[i], role::text()};
             }
-            auto choice = [&](const char* label, const char* text, int step) {
-                Sheet::Row& r = sheet_.row();
-                r.controls_left = true;
-                r.controls.push_back({Sheet::Kind::Button, label, act(K_S_CHOICE, step)});
-                sheet_.para(text, role::muted(), 2);
-                sheet_.blank();
-            };
-            choice("I have a bouncer", "On another computer, or one a friend or service runs for you. You'll need its "
-                   "address and your login.", S_BOUNCER);
-            choice("Keep me online on my network", "Some networks can keep you connected themselves (ones running "
-                   "Ergo). Needs an account there.", S_PERSIST);
-            choice("What's a bouncer?", "How it works, and how to get one.", S_EXPLAIN);
             break;
         }
         case S_BOUNCER: {
@@ -1247,7 +1249,7 @@ public:
             if (x >= x_ + 2 && x < other_x1_) { press(I_OTHER); return; }
             if (close_x0_ >= 0 && x >= close_x0_ && x < close_x0_ + 9) { open_ = false; return; }
         }
-        build();
+        // (what was drawn is what's clicked: built anew, an id could be another button's)
         if (sheet_.click(x - body_x_, y - body_y_) == Sheet::Outcome::Pressed) {
             const int id = sheet_.pressed();
             if (!sure_.empty() && sure_.back() != id) sure_.clear();

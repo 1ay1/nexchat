@@ -830,11 +830,13 @@ void nx_bnc_rows_free(nx_bnc_row* rows, int n) {
 void nx_bnc_adopt(int net, nx_bnc_progress cb, void* ud) {
     const auto r = row(net);
     if (!r) return;
-    move_there({r->entry.name}, [=, name = r->entry.name](const std::string& text, bool done, bool ok) {
+    // one network: why it couldn't be is worth more than the count of them
+    move_there({r->entry.name}, [=, name = r->entry.name, why = std::make_shared<std::string>()](const std::string& text, bool done, bool ok) {
+        if (!done && !ok) *why = text;
         auto all = listed();
         if (const auto* now = named(all, name); now && done && ok && soju().owns(now->entry))
             shell().ask(Core::ConnectRow{static_cast<std::size_t>(now - all.data())});
-        if (cb) cb(ud, text.c_str(), done, ok);
+        if (cb) cb(ud, (done && !ok && !why->empty() ? *why : text).c_str(), done, ok);
     });
 }
 int nx_bnc_release(int net, char** err) {
