@@ -29,8 +29,9 @@ public:
 
 private:
     std::mutex  mutex_;
-    [[maybe_unused]] int  pid_ = 0;                 // these three aren't used on Windows
+    [[maybe_unused]] int  pid_ = 0;                 // these four aren't used on Windows
     [[maybe_unused]] bool started_ = false;
+    [[maybe_unused]] int  ending_ = 0;              ///< the signal it was told to end with
     std::vector<int> signals_;                      ///< from before it was up
     [[maybe_unused]] int input_ = -1;
     std::string unsent_;                            ///< written before it was up, or faster than it reads

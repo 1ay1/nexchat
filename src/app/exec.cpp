@@ -119,7 +119,14 @@ void Program::run(const std::string& command, std::stop_token stop, const std::f
             const std::scoped_lock lock{mutex_};
             send_some();
             // under the lock: signal() mustn't hit another that has its number by now
-            if (n <= 0 && ::waitpid(pid, &status, WNOHANG) == pid) over = true, pid_ = 0;
+            siginfo_t gone{};
+            if (n <= 0 && ::waitid(P_PID, static_cast<id_t>(pid), &gone, WEXITED | WNOHANG | WNOWAIT) == 0 && gone.si_pid == pid) {
+                // one it was just starting can have missed the signal: bash holds
+                // SIGTERM back as it forks. The group is there until sh is waited for
+                if (ending_) ::kill(-pid, ending_);
+                ::waitpid(pid, &status, 0);
+                over = true, pid_ = 0;
+            }
         }
         if (over && !rest.empty()) output.lines.push_back(client::to_utf8(rest));
         output.ended = over;
@@ -150,6 +157,7 @@ void Program::write(std::string text) {
 
 void Program::signal(int number) {
     const std::scoped_lock lock{mutex_};
+    if (number == SIGTERM || number == SIGKILL) ending_ = number;
     if (!started_) signals_.push_back(number);
     else if (pid_ > 0) ::kill(-pid_, number);
 }
