@@ -25,6 +25,18 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2026-12-31" version="0.6.0">
+      <description>
+        <ul>
+          <li>75 new themes, many with a picture behind the chat: a skyline, falling petals, digital rain, northern lights</li>
+          <li>Themes are easier to choose: shelves, a search, the arrow keys, Surprise Me and Undo, under View &gt; Theme</li>
+          <li>What a bouncer (soju, ZNC) kept for you comes much faster, with nothing missed or shown twice</li>
+          <li>Setting up your own bouncer no longer fails on a busy computer, and says why when a network can't be moved</li>
+          <li>nexchat says goodbye and saves when the system ends it</li>
+          <li>The terminal client: the buttons of Stay online no longer move while it looks for bouncers</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-29" version="0.5.3">
       <description>
         <ul>
