@@ -185,7 +185,7 @@ Cmd App::handle(msg::Over o) {
     const bool chat = m.sess.chat.link_at(o.node) != nullptr || o.node == node_id("chat") || o.node == node_id("chat", 3) || o.node == node_id("chat", 4);
     if (o.in) { in_chat = chat ? o.node : 0; w().over_chat = chat; }
     else if (o.node == in_chat || (chat && in_chat == 0)) { in_chat = 0; w().over_chat = false; }
-    w().over_goto = o.in && m.go.open;
+    w().over_cover = o.in && (m.go.open || m.viewer.open);
     return {};
 }
 

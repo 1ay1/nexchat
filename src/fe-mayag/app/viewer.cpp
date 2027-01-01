@@ -188,6 +188,7 @@ void viewer_close() {
     links.clear();
     ++asked;
     let_go();
+    uncovered();
 }
 
 std::optional<std::chrono::milliseconds> viewer_wait() {

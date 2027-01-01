@@ -87,7 +87,7 @@ struct Windows {
     std::string popup_text;             // the nick, the link, or the line of chat
     std::string popup_reply;            // the msgid Reply answers
     bool over_chat = false;             // the pointer is on the chat
-    bool over_goto = false;             // the pointer is on Go To
+    bool over_cover = false;            // the pointer is on what covers the chat: Go To, a picture
     bool selecting = false;             // a press on the chat is held
     std::optional<Vec2> drag_past;      // it was dragged over the edge: the chat scrolls until it's back
     float pane_from = 0;
@@ -205,6 +205,7 @@ void goto_type(std::string_view text);
 /// A link the viewer is for, if gui_url_preview lets it.
 [[nodiscard]] bool is_picture(const std::string& url);
 void viewer_open(const std::string& url, bool clicked = false);         // clicked: on its link, so what isn't a picture is the browser's
+void uncovered();       // what covered the chat is closed
 void viewer_close();
 [[nodiscard]] std::optional<std::chrono::milliseconds> viewer_wait();   // until its next frame; nothing: it doesn't move
 [[nodiscard]] std::optional<UploadImage> viewer_frame();                // what it shows now

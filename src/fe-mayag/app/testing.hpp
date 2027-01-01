@@ -891,6 +891,7 @@ int test_program(mayag::AppConfig cfg) {
                     app.type("0");
                     ok(drawn() == all && click_on(node_id("view", 1)) && drawn().size.x == 3000, "and so is a click");
                     viewer_close();
+                    ok(w().over_chat, "closed, the pointer is on the chat again");
                 }
                 {   // zooming: what's under the pointer stays there, and the edge stays outside
                     ViewerState big{.w = 4000, .h = 3000};

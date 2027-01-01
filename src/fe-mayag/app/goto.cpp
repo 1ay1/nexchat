@@ -115,12 +115,16 @@ void goto_open() {
     fill();
 }
 
+void uncovered() {
+    // the pointer is on what was under it, and nobody says so until it moves to
+    // something else. Beside the chat, line_under() finds no line
+    if (std::exchange(w().over_cover, false)) w().over_chat = true;
+}
+
 void goto_close() {
     state().win.go = {};
     targets.clear();
-    // the pointer is on what was under it, and nobody says so until it moves to
-    // something else. Beside the chat, line_under() finds no line
-    if (std::exchange(w().over_goto, false)) w().over_chat = true;
+    uncovered();
 }
 
 void goto_type(std::string_view text) {
