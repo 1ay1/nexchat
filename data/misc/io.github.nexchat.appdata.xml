@@ -25,6 +25,15 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2027-01-01" version="0.7.2">
+      <description>
+        <ul>
+          <li>After a picture is closed, the line under the pointer has its Reply button at once</li>
+          <li>Macs with Intel: the window opens; it crashed</li>
+          <li>Windows packages are back</li>
+        </ul>
+      </description>
+    </release>
     <release date="2027-01-01" version="0.7.1">
       <description>
         <ul>
