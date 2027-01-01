@@ -168,3 +168,10 @@ jobs:
       - run: |
           hdiutil attach -quiet -nobrowse -readonly -mountpoint /tmp/nexchat-dmg dist/*-${{ matrix.arch }}.dmg
           sh osx/check-app.sh /tmp/nexchat-dmg/nexchat.app
+      - name: Crash reports
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/nexchat*; do
+            [ -e "$f" ] || continue
+            echo "== $f"; head -c 20000 "$f"
+          done
