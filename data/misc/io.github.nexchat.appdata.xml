@@ -25,6 +25,16 @@
     <binary>nexchat</binary>
   </provides>
   <releases>
+    <release date="2027-01-01" version="0.7.1">
+      <description>
+        <ul>
+          <li>Zooming a picture works: one step at a time, and the spot under the pointer stays there</li>
+          <li>Big pictures are smooth when they're made small, and sharp when zoomed in</li>
+          <li>In a picture, +, -, 0 and 1 zoom on every keyboard layout</li>
+          <li>macOS: photos taken with the camera on its side stand upright</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-12-31" version="0.7.0">
       <description>
         <ul>
