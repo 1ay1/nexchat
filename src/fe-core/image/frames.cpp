@@ -17,6 +17,7 @@
 #include <cstring>
 #include <memory>
 #include <string_view>
+#include <utility>
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 #include <dlfcn.h>
@@ -276,8 +277,6 @@ Size size_of_webp(Bytes in) {
     return {};
 }
 
-#ifdef NX_SYSTEM_CODECS
-
 /// How the camera was held (EXIF): 1 as it is, 3 on its head, 6 and 8 on a side…
 int turned(Bytes in) {
     for (std::size_t at = 2; at + 4 < in.size() && in[at] == 0xff && in[at + 1] != 0xda;) {
@@ -315,6 +314,8 @@ std::vector<std::uint8_t> upright(const std::vector<std::uint8_t>& in, Size& s, 
     s = to;
     return out;
 }
+
+#ifdef NX_SYSTEM_CODECS
 
 template <class F> bool find(void* library, const char* name, F*& f) {
     f = library ? reinterpret_cast<F*>(::dlsym(library, name)) : nullptr;
@@ -406,13 +407,19 @@ std::optional<Picture> still(Bytes in, const Limits& limits) {
     else if (has(in, 8, "WEBP")) full = size_of_webp(in), kind = "WebP";
     const bool known = fine(full.w, full.h);
     if (*kind && !known) return {};
-    const Size to = known ? box_for(full, limits) : Size{limits.w, limits.h};
+    const int way = has(in, 0, "\xff\xd8") ? turned(in) : 1;
+    Limits lying = limits;
+    if (way >= 5) std::swap(lying.w, lying.h);
+    const Size to = known ? box_for(full, lying) : Size{limits.w, limits.h};
     int w = 0, h = 0;
     const std::unique_ptr<unsigned char, void (*)(void*)> rgb{nx_image_still(in.data(), in.size(), to.w, to.h, &w, &h), &std::free};
     if (!rgb) return {};
     Frame f{std::vector<std::uint8_t>(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4, 255), 100};
     for (std::size_t i = 0; i < f.rgba.size() / 4; ++i) std::copy_n(rgb.get() + i * 3, 3, &f.rgba[i * 4]);
-    Picture p{w, h, known ? full.w : w, known ? full.h : h, kind, {}};
+    Size is{w, h};
+    f.rgba = upright(f.rgba, is, way);
+    if (way >= 5) std::swap(full.w, full.h);
+    Picture p{is.w, is.h, known ? full.w : w, known ? full.h : h, kind, {}};
     p.frames.push_back(std::move(f));
     return p;
 }

@@ -80,7 +80,8 @@ struct Windows {
     int cmd_word = 0;
     bool cmd_picked = false;            // the arrows chose one of the "/" list
     Vec2 pointer{};
-    Vec2 pixels{};                      // of the window, as it was last drawn
+    Vec2 size{};                        // of the window, as it was last drawn: ctx() is only for drawing
+    float scale = 1;                    // the screen's pixels in one of its
     enum { none, tab, nick, chat, input, link } popup_for = none;
     nx_key popup_buf = 0;
     std::string popup_text;             // the nick, the link, or the line of chat
@@ -299,8 +300,11 @@ struct App {
     static std::optional<Msg> on(const Model&, const Dragged& d) { return msg::Drag{d.node, d.local, {d.travel.x(), d.travel.y()}}; }
     static std::optional<Msg> on(const Model&, const Entered& e) { return msg::Over{e.node, true}; }
     static std::optional<Msg> on(const Model&, const Left& e) { return msg::Over{e.node, false}; }
-    static std::optional<Msg> on(const Model&, const ScrollEvent& e) { w().zoom = e.mods.ctrl || e.mods.super; return std::nullopt; }   // comes first
-    static std::optional<Msg> on(const Model&, const Scrolled& s) { return msg::Wheel{s.node, s.delta, w().zoom}; }
+    static std::optional<Msg> on(const Model&, const ScrollEvent& e) { w().zoom = e.mods.ctrl || e.mods.super; w().pointer = e.position; return std::nullopt; }   // comes first
+    static std::optional<Msg> on(const Model&, const Scrolled& s) {
+        if (s.momentum && state().win.viewer.open) return std::nullopt;     // it stops zooming when the fingers do
+        return msg::Wheel{s.node, s.delta, w().zoom};
+    }
     static std::optional<Msg> on(const Model&, const KeyEvent& k) { return msg::KeyDown{0, k.key, k.mods}; }
     static std::optional<Msg> on(const Model&, const TextEvent& t) {
         if (t.text.empty() || t.mods.ctrl || t.mods.super) return std::nullopt;
@@ -348,6 +352,7 @@ struct App {
     static void viewer_press();
     static void viewer_drag(const msg::Drag& d);
     static void viewer_wheel(const msg::Wheel& e);
+    static void viewer_type(std::string_view t);
     static Cmd viewer_key(const msg::KeyDown& k);
     static Cmd right_click(const msg::Click& c);
     static std::vector<MenuEntry> nick_popup();

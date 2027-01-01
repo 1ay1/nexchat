@@ -28,7 +28,8 @@ struct ViewerState {
     int         frames = 0;
     int         at = 0, count = 1;      ///< which of the pictures linked to in this chat
     float       zoom = 0;               ///< of its own size; 0: all of it is in the window
-    Vec2        pan{};                  ///< from the middle, when it's bigger than the window
+    Vec2        spot{}, on{};           ///< bigger than the window: its pixel `on` is at `spot`, as far as its edges let it
+    bool        held = false;           ///< by the zoom, for as long as the pointer stays there
     bool        copied = false;         ///< its link, just now
 };
 enum class ViewerDo : std::uint8_t { pause, save, copy, browser, close };
@@ -47,26 +48,29 @@ struct ViewerPlace { float x = 0, y = 0, w = 0, h = 0, k = 1; };
     ViewerPlace p;
     const float tall = win.y - viewer_foot(ui_size);
     p.k = s.zoom > 0 ? s.zoom : viewer_fit(s, win, ui_size);
-    p.w = std::max(std::round(static_cast<float>(s.w) * p.k), 1.0f), p.h = std::max(std::round(static_cast<float>(s.h) * p.k), 1.0f);
-    // no further than its edge at the window's
-    const float far_x = std::max((p.w - win.x) / 2, 0.0f), far_y = std::max((p.h - tall) / 2, 0.0f);
-    p.x = std::round((win.x - p.w) / 2 + std::clamp(s.pan.x, -far_x, far_x));
-    p.y = std::round((tall - p.h) / 2 + std::clamp(s.pan.y, -far_y, far_y));
+    p.w = std::max(static_cast<float>(s.w) * p.k, 1.0f), p.h = std::max(static_cast<float>(s.h) * p.k, 1.0f);
+    // in the middle, or no further than its edge at the window's
+    const auto along = [](float room, float size_, float from) { return size_ <= room ? (room - size_) / 2 : std::clamp(from, room - size_, 0.0f); };
+    p.x = along(win.x, p.w, s.spot.x - s.on.x * p.k);
+    p.y = along(tall, p.h, s.spot.y - s.on.y * p.k);
     return p;
 }
+/// What's at `at` now is what stays there.
+inline void viewer_hold(ViewerState& s, Vec2 at, Vec2 win, float ui_size) {
+    const ViewerPlace p = viewer_place(s, win, ui_size);
+    s.spot = at, s.on = {(at.x - p.x) / p.k, (at.y - p.y) / p.k}, s.held = false;
+}
+/// All of it is there, or as good as: a click is a closer look.
+[[nodiscard]] inline bool viewer_far(const ViewerState& s, Vec2 win, float ui_size) { return s.zoom <= viewer_fit(s, win, ui_size) * 1.05f; }
 /// k times its own size, with what's at `at` staying there.
 inline void viewer_zoom(ViewerState& s, float k, Vec2 at, Vec2 win, float ui_size) {
     if (s.w <= 0) return;
-    const float fit = viewer_fit(s, win, ui_size);
-    const ViewerPlace was = viewer_place(s, win, ui_size);
     k = std::min(k, viewer_most);
-    if (k <= fit * 1.01f) { s.zoom = 0, s.pan = {}; return; }
-    const Vec2 on{(at.x - was.x) / was.k, (at.y - was.y) / was.k};
-    s.zoom = k, s.pan = {};
-    const ViewerPlace now = viewer_place(s, win, ui_size);
-    s.pan = {at.x - on.x * k - now.x, at.y - on.y * k - now.y};
-    const ViewerPlace kept = viewer_place(s, win, ui_size);     // the edge may have stopped it
-    s.pan = {kept.x - now.x, kept.y - now.y};
+    if (k <= viewer_fit(s, win, ui_size)) { s.zoom = 0, s.held = false; return; }
+    // the same pixel for as long as the pointer is: while the edges keep it from there, it isn't forgotten
+    if (!s.held || at != s.spot) viewer_hold(s, at, win, ui_size);
+    s.held = true;
+    s.zoom = k;
 }
 
 /// "https://example.org/a/cat.png?x" is cat.png, of example.org.
@@ -89,13 +93,15 @@ inline void viewer_zoom(ViewerState& s, float k, Vec2 at, Vec2 win, float ui_siz
     layers.push_back((box() | fill_both() | bg(colors::black.fade(0.92f))).build());
     float k = 1;
     if (s.w > 0) {
-        const ViewerPlace p = viewer_place(s, win, fs);
+        ViewerPlace p = viewer_place(s, win, fs);
         k = p.k;
+        // sharp where its pixels are the screen's; between, whole pixels would make it tremble
+        if (s.zoom <= 0 || k == std::floor(k)) for (float* v : {&p.x, &p.y, &p.w, &p.h}) *v = std::round(*v);
         // grey shows through one that's see-through, whatever its own colours are
         layers.push_back((box() | size(p.w, p.h) | bg(hex(0x808080)) | absolute(p.x, p.y)).build());
         Node picture = (image(viewer_texture) | size(p.w, p.h) | absolute(p.x, p.y)).build();
         picture.style().id = node_id("view", 1);
-        picture.style().cursor = s.zoom <= 0 ? CursorShape::zoom_in : u.pressed(node_id("view", 1)) ? CursorShape::grabbing : CursorShape::grab;
+        picture.style().cursor = viewer_far(s, win, fs) ? CursorShape::zoom_in : u.pressed(node_id("view", 1)) ? CursorShape::grabbing : CursorShape::grab;
         layers.push_back(std::move(picture));
     } else {
         const std::string said = s.loading ? "Loading\u2026" : "No picture: " + s.trouble;

@@ -16,12 +16,16 @@ unsigned                               asked = 0;   // an answer to an older que
 bool                                   fresh = false;   // the renderer doesn't have this frame yet
 bool                                   straight = false;   // a click on its link: what isn't a picture goes to the browser
 bool                                   whole = false;   // every pixel was asked for
-Vec2                                   pan_from{};      // of the drag
+std::vector<jaal::shared<ImageData>>   halves;          // the still picture at 1/2, 1/4...: the renderer skips pixels when it draws one much smaller
+std::size_t                            half = 0;        // which of them is shown; 0: itself
+Vec2                                   grabbed{};       // where the drag began
 bool                                   panned = false;  // the click that ends it isn't one
 
 /// One pixel in the picture's place: it's let go of.
 void let_go() {
     film.clear();
+    halves.clear();
+    half = 0;
     times.clear();
     frame = 0;
     ImageData none;
@@ -33,6 +37,8 @@ void let_go() {
 
 void take_film(nx::media::Picture p) {
     film.clear();
+    halves.clear();
+    half = 0;
     times.clear();
     for (auto& f : p.frames) {
         ImageData d;
@@ -51,7 +57,7 @@ void load() {
     whole = false;
     let_go();
     // as many pixels as there's room for, on a sharp screen too
-    const Vec2 room = w().pixels;
+    const Vec2 room{w().size.x * w().scale, w().size.y * w().scale};
     const nx::media::Limits limits{.w = std::clamp(static_cast<int>(room.x), 640, 3840), .h = std::clamp(static_cast<int>(room.y), 480, 2160)};
     nx::media::fetch(v.url, limits, [mine = ++asked](nx::media::Picture p, std::string trouble) {
         ViewerState& now = state().win.viewer;
@@ -69,23 +75,61 @@ void load() {
     });
 }
 
-/// Zoomed in past the pixels there are: all of them, if the file has more.
+/// Half as wide and high, each pixel the mean of four.
+ImageData halved(const ImageData& from) {
+    ImageData to;
+    to.width = std::max(from.width / 2, 1), to.height = std::max(from.height / 2, 1);
+    to.rgba.resize(static_cast<std::size_t>(to.width) * static_cast<std::size_t>(to.height) * 4);
+    const auto row = static_cast<std::size_t>(from.width) * 4;
+    const std::size_t right = from.width > 1 ? 4 : 0, down = from.height > 1 ? row : 0;
+    auto* out = to.rgba.data();
+    for (int y = 0; y < to.height; ++y) {
+        const auto* p = from.rgba.data() + static_cast<std::size_t>(y) * 2 * row;
+        for (int x = 0; x < to.width; ++x, p += 8, out += 4) {
+            const std::uint8_t* four[] = {p, p + right, p + down, p + right + down};
+            unsigned a = 0, c[3] = {};
+            for (const auto* q : four) {        // what's see-through has no say in the colour
+                a += q[3];
+                for (int i = 0; i < 3; ++i) c[i] += unsigned{q[i]} * q[3];
+            }
+            for (int i = 0; i < 3; ++i) out[i] = static_cast<std::uint8_t>(a > 0 ? (c[i] + a / 2) / a : 0);
+            out[3] = static_cast<std::uint8_t>((a + 2) / 4);
+        }
+    }
+    return to;
+}
+
+float zoom_now() { return viewer_place(state().win.viewer, w().size, look().ui_size).k; }
+/// How many of the screen's pixels it's wide.
+float wide_now() { return zoom_now() * static_cast<float>(state().win.viewer.w) * w().scale; }
+
+/// Bigger than the pixels there are: all of them, if the file has more.
 void sharpen() {
     const ViewerState& v = state().win.viewer;
     if (whole || film.size() != 1 || v.w <= film[0].get().width) return;
-    if (v.zoom * static_cast<float>(v.w) * ctx().dpi_scale <= static_cast<float>(film[0].get().width)) return;
+    if (wide_now() <= static_cast<float>(film[0].get().width) * 1.02f) return;
     whole = true;
     nx::media::fetch(v.url, {.w = 4096, .h = 4096, .moving = false}, [mine = asked](nx::media::Picture p, const std::string&) {
         if (state().win.viewer.open && mine == asked && !p.frames.empty()) take_film(std::move(p));
     });
 }
 
-void zoom_to(float k, Vec2 at) {
-    viewer_zoom(state().win.viewer, k, at, ctx().size, look().ui_size);
-    sharpen();
+/// The smallest that still has a pixel for each of the screen's.
+void pick_half() {
+    if (film.size() != 1 || state().win.viewer.w <= 0) return;
+    const auto size_of = [](std::size_t i) -> const ImageData& { return i == 0 ? film[0].get() : halves[i - 1].get(); };
+    const float want = wide_now();
+    std::size_t i = 0;
+    while (static_cast<float>(size_of(i).width / 2) >= want && size_of(i).height > 1) {
+        if (i == halves.size()) halves.push_back(jaal::shared<ImageData>::make(halved(size_of(i))));
+        ++i;
+    }
+    if (i != half) half = i, fresh = true;
 }
-float zoom_now() { return viewer_place(state().win.viewer, ctx().size, look().ui_size).k; }
-Vec2 middle() { return {ctx().size.x / 2, (ctx().size.y - viewer_foot(look().ui_size)) / 2}; }
+
+void zoom_to(float k, Vec2 at) { viewer_zoom(state().win.viewer, k, at, w().size, look().ui_size); }
+void zoom_by(float times, Vec2 at) { zoom_to(zoom_now() * times, at); }
+Vec2 middle() { return {w().size.x / 2, (w().size.y - viewer_foot(look().ui_size)) / 2}; }
 
 void step(int by) {
     ViewerState& v = state().win.viewer;
@@ -154,10 +198,13 @@ std::optional<std::chrono::milliseconds> viewer_wait() {
 
 std::optional<UploadImage> viewer_frame() {
     if (film.empty()) return std::nullopt;
-    return upload(viewer_texture, film[frame]);
+    return upload(viewer_texture, half > 0 ? halves[half - 1] : film[frame]);
 }
 
-std::optional<UploadImage> viewer_upload() { return std::exchange(fresh, false) ? viewer_frame() : std::nullopt; }
+std::optional<UploadImage> viewer_upload() {
+    if (state().win.viewer.open) sharpen(), pick_half();       // zoomed, or the window is another size
+    return std::exchange(fresh, false) ? viewer_frame() : std::nullopt;
+}
 
 Cmd App::handle(msg::Film) {
     if (times.size() > 1) frame = (frame + 1) % times.size(), fresh = true;
@@ -168,18 +215,17 @@ Cmd App::viewer_click(const msg::Click& c) {
     if (c.right) return {};
     if (const int i = which(c.node, "view-step", 2); i >= 0) step(i == 0 ? -1 : 1);
     else if (const int i = which(c.node, "view-do", 5); i >= 0) return viewer_do(static_cast<ViewerDo>(i));
-    else if (c.count > 1 || std::exchange(panned, false)) ;       // its link was clicked twice; a drag's end
+    else if (c.count % 2 == 0 || std::exchange(panned, false)) ;       // a double click is one; a drag's end is none
     else if (c.node != node_id("view", 1)) viewer_close();
-    // all of it, or its own size; twice that, when those are the same
-    else if (state().win.viewer.zoom > 0) zoom_to(0, w().pointer);
-    else zoom_to(zoom_now() < 0.99f ? 1.0f : 2.0f, w().pointer);
+    // its own size, or twice that when it's nearly there already; and all of it again
+    else if (const ViewerState& v = state().win.viewer; !viewer_far(v, w().size, look().ui_size)) zoom_to(0, w().pointer);
+    else zoom_to(zoom_now() < 0.75f ? 1.0f : 2.0f, w().pointer);
     return {};
 }
 
 void App::viewer_press() {
-    const ViewerPlace p = viewer_place(state().win.viewer, ctx().size, look().ui_size);
-    state().win.viewer.pan = {p.x - std::round((ctx().size.x - p.w) / 2), p.y - std::round((ctx().size.y - viewer_foot(look().ui_size) - p.h) / 2)};
-    pan_from = state().win.viewer.pan;
+    grabbed = w().pointer;
+    viewer_hold(state().win.viewer, grabbed, w().size, look().ui_size);
     panned = false;
 }
 
@@ -187,25 +233,34 @@ void App::viewer_drag(const msg::Drag& d) {
     ViewerState& v = state().win.viewer;
     if (d.node != node_id("view", 1) || (!panned && std::hypot(d.travel.x, d.travel.y) < 4)) return;
     panned = true;
-    if (v.zoom > 0) v.pan = {pan_from.x + d.travel.x, pan_from.y + d.travel.y};
+    v.spot = {grabbed.x + d.travel.x, grabbed.y + d.travel.y}, v.held = false;
 }
 
 void App::viewer_wheel(const msg::Wheel& e) {
-    if (state().win.viewer.w > 0 && e.delta.y != 0) zoom_to(zoom_now() * std::exp(std::clamp(e.delta.y, -120.0f, 120.0f) * 0.004f), w().pointer);
+    if (e.delta.y != 0) zoom_by(std::exp(std::clamp(e.delta.y, -120.0f, 120.0f) * 0.004f), w().pointer);
+}
+
+/// + - 0 1, on whatever key the keyboard has them.
+void App::viewer_type(std::string_view t) {
+    if (t == "+" || t == "=") zoom_by(1.25f, middle());
+    else if (t == "-") zoom_by(1 / 1.25f, middle());
+    else if (t == "0") zoom_to(0, middle());
+    else if (t == "1") zoom_to(1, middle());
 }
 
 Cmd App::viewer_key(const msg::KeyDown& k) {
     if (k.mods.ctrl || k.mods.super) {
         if (k.key == Key::c) return viewer_do(ViewerDo::copy);
         if (k.key == Key::s) return viewer_do(ViewerDo::save);
+        // these type nothing
+        if (k.key == Key::equal || k.key == Key::kp_add) viewer_type("+");
+        else if (k.key == Key::minus) viewer_type("-");
+        else if (k.key == Key::n0) viewer_type("0");
+        else if (k.key == Key::n1) viewer_type("1");
     }
     if (k.key == Key::escape) viewer_close();
     else if (k.key == Key::left) step(-1);
     else if (k.key == Key::right) step(1);
-    else if (k.key == Key::equal) zoom_to(zoom_now() * 1.25f, middle());
-    else if (k.key == Key::minus) zoom_to(zoom_now() / 1.25f, middle());
-    else if (k.key == Key::n0) zoom_to(0, middle());
-    else if (k.key == Key::n1) zoom_to(1, middle());
     else if (k.key == Key::space) return viewer_do(ViewerDo::pause);
     else if (k.key == Key::enter) return viewer_do(ViewerDo::browser);
     return {};

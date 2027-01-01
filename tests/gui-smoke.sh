@@ -18,10 +18,17 @@ python3 "$here/fake_ircd.py" --demo --caps "message-tags" --timeout 60 --log "$t
 ircd=$!
 # tests/pictures, for the picture viewer, and a page whose address looks like one
 python3 - "$here/pictures" "$tmp/webport" > /dev/null 2>&1 <<'EOF' &
-import functools, http.server, os, sys
+import functools, http.server, os, socket, sys
+socket.getfqdn = lambda name="": name      # a Mac takes longer to look 127.0.0.1 up than we wait
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {".gif": "image/gif", ".webp": "image/webp", ".jpg": "image/jpeg", "": "application/octet-stream"}
     def do_GET(self):
+        if self.path == "/big.gif":     # bigger than the window, it says
+            body = open(os.path.join(sys.argv[1], "interlaced.gif"), "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/gif")
+            self.end_headers()
+            return self.wfile.write(body[:6] + (3000).to_bytes(2, "little") + (2000).to_bytes(2, "little") + body[10:])
         if self.path != "/page.png":
             return super().do_GET()
         self.send_response(200)

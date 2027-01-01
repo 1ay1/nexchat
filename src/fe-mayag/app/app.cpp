@@ -107,7 +107,7 @@ Node App::view(const Model&) {
     (void)said;
     const Look L = look();
     Ui u{L, ctx()};
-    w().pixels = {u.c.size.x * u.c.dpi_scale, u.c.size.y * u.c.dpi_scale};
+    w().size = u.c.size, w().scale = u.c.dpi_scale;
     return main_window(u, state().win);
 }
 

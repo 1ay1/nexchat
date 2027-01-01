@@ -133,7 +133,8 @@ class Tui:
     def stop(self):
         try:
             os.kill(self.pid, signal.SIGTERM)
-            os.waitpid(self.pid, 0)
+            while os.waitpid(self.pid, os.WNOHANG)[0] == 0:     # a Mac's program can't end before all it wrote is read
+                self.pump(0.05) if self.alive else time.sleep(0.05)
         except OSError:
             pass
 

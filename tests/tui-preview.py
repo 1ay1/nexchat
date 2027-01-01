@@ -157,7 +157,7 @@ def main():
     # the browser: it only writes down what it was asked for
     opened = os.path.join(tmp, "opened")
     os.mkdir(os.path.join(tmp, "bin"))
-    with open(os.path.join(tmp, "bin", "xdg-open"), "w") as f:
+    with open(os.path.join(tmp, "bin", "open" if sys.platform == "darwin" else "xdg-open"), "w") as f:
         f.write(f'#!/bin/sh\necho "$1" >> "{opened}"\n')
         os.fchmod(f.fileno(), 0o755)
     os.environ["PATH"] = os.path.join(tmp, "bin") + ":" + os.environ["PATH"]

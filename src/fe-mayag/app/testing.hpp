@@ -114,9 +114,9 @@ int shot_program(const char* png, mayag::AppConfig cfg) {
         viewer_open(i);
         app.send(msg::Line{});
         (void)app.settle([](const auto&) { return !state().win.viewer.loading; }, 10s);
-        if (std::getenv("NEXCHAT_SHOT_ZOOM")) {                      // at its own size
+        for (const char* k = std::getenv("NEXCHAT_SHOT_ZOOM"); k && *k; ++k) {      // keys: "1" is its own size, "10" there and back
             app.tick();
-            app.send(msg::KeyDown{0, Key::n1, {}});
+            app.send(msg::Typed{0, std::string{*k}});
             const auto until = std::chrono::steady_clock::now() + 1s;
             (void)app.settle([&](const auto&) { return std::chrono::steady_clock::now() > until; }, 2s);
         }
@@ -835,8 +835,21 @@ int test_program(mayag::AppConfig cfg) {
                 ok(click_on(node_id("view", 1)) && v.open && v.zoom == 0, "and another goes back");
                 app.send(msg::Wheel{node_id("view", 1), {0, 50}});
                 ok(v.zoom > 1.1f && v.zoom < 1.4f, "the wheel zooms");
-                app.press_key(Key::n0);
+                app.type("0");
+                app.tick();
+                {
+                    const auto r = app.node_rect(node_id("view", 1));
+                    const Vec2 at = r ? r->center() : Vec2{};
+                    app.window().move_to(at);
+                    for (int i = 0; i < 100; ++i) { app.window().scroll(at, {0, 1}, true); app.tick(); }
+                    ok(v.zoom > 1.4f && v.zoom < 1.6f, "a trackpad zooms, however slowly");
+                }
+                app.type("0");
                 ok(v.zoom == 0, "0 has all of it again");
+                app.type("+");
+                ok(v.zoom == 1.25f, "+ zooms, whatever key it's on");
+                app.type("-");
+                ok(v.zoom == 0, "and - goes back");
                 ok(click_on(node_id("view-do", 2)) && v.copied, "Copy Link says it did");
                 {
                     const std::string to = std::string{std::getenv("NEXCHAT_TEST_OPENED") ? std::getenv("NEXCHAT_TEST_OPENED") : ""} + ".gif";
@@ -845,10 +858,40 @@ int test_program(mayag::AppConfig cfg) {
                 app.window().click({4, 4});
                 app.tick();
                 ok(!v.open, "a click beside it closes it");
+#if !defined(_WIN32) && !defined(__APPLE__)       // they'd open their real one
                 app.send(msg::Click{link("moving.gif"), 1, false, {}, ctrl});
                 ok(!v.open && until([&] { return browser("moving.gif"); }), "Ctrl+click is the browser");
                 drain();
                 ok(click_on(link("page.png")) && until([&] { return !v.open; }) && until([&] { return browser("page.png"); }), "and so is what turns out to be a page");
+#endif
+                {   // one that's bigger than the window, with the wheel itself: what's drawn is what counts
+                    viewer_open(base + "big.gif");
+                    app.send(msg::Line{});
+                    ok(until([&] { return !v.loading; }) && v.w == 3000 && v.h == 2000, "a big picture comes");
+                    app.tick();
+                    const auto drawn = [&] { app.tick(); app.tick(); return app.node_rect(node_id("view", 1)).value_or(Rect{}); };
+                    const auto sharp = [&](const Rect& r) { const auto f = viewer_frame(); return f && static_cast<float>(f->image.get().width) > r.size.x * 0.97f && static_cast<float>(f->image.get().width) < r.size.x * 2.1f; };
+                    const Rect all = drawn();
+                    ok(all.size.x > 300 && all.size.x < 3000 && sharp(all), "all of it is in the window");
+                    const Vec2 at{all.min().x + all.size.x * 0.25f, all.min().y + all.size.y * 0.3f};
+                    const auto share = [&](const Rect& r) { return Vec2{(at.x - r.min().x) / r.size.x, (at.y - r.min().y) / r.size.y}; };
+                    const auto wheel = [&](int n, float by) { for (int i = 0; i < n; ++i) { app.window().scroll(at, {0, by}); app.tick(); } return drawn(); };
+                    app.window().move_to(at);
+                    app.tick();
+                    const Rect one = wheel(1, 53);
+                    ok(one.size.x > all.size.x * 1.2f && one.size.x < all.size.x * 1.3f, "a notch of the wheel makes it a quarter bigger");
+                    const Rect more = wheel(5, 53);
+                    ok(more.size.x > all.size.x * 3 && std::abs(share(more).x - 0.25f) * more.size.x < 4 && std::abs(share(more).y - 0.3f) * more.size.y < 4, "and more of them, at the pointer");
+                    ok(until([&] { return sharp(drawn()); }), "with all the pixels there are");
+                    const Rect back = wheel(8, -53);
+                    ok(v.zoom == 0 && back == all && sharp(back), "back out it's as it was, and as sharp");
+                    app.type("1");
+                    const Rect own = drawn();
+                    ok(own.size.x == 3000 && std::abs(own.center().x - w().size.x / 2) <= 1 && std::abs(own.center().y - all.center().y) <= 1, "1 is its own size, from the middle");
+                    app.type("0");
+                    ok(drawn() == all && click_on(node_id("view", 1)) && drawn().size.x == 3000, "and so is a click");
+                    viewer_close();
+                }
                 {   // zooming: what's under the pointer stays there, and the edge stays outside
                     ViewerState big{.w = 4000, .h = 3000};
                     const Vec2 win{1000, 800}, at{300, 200};
@@ -856,11 +899,23 @@ int test_program(mayag::AppConfig cfg) {
                     const Vec2 was = under();
                     viewer_zoom(big, 1, at, win, 15);
                     ok(std::abs(under().x - was.x) < 3 && std::abs(under().y - was.y) < 3, "what's under the pointer stays there");
-                    big.pan = {1.0e6f, -1.0e6f};
+                    big.spot = {1.0e6f, -1.0e6f};
                     const ViewerPlace p = viewer_place(big, win, 15);
                     ok(p.x == 0 && std::abs(p.y + p.h - (win.y - viewer_foot(15))) <= 1, "and it can't be dragged away");
                     viewer_zoom(big, 0, at, win, 15);
                     ok(big.zoom == 0 && viewer_place(big, win, 15).w < win.x, "all the way out is all of it");
+                    // a tall one, from near its side: notch by notch, where it has to be in the middle first
+                    big = {.w = 3000, .h = 4000};
+                    const Vec2 side{380, 300};
+                    const auto there = [&] { const ViewerPlace p = viewer_place(big, win, 15); return Vec2{(side.x - p.x) / p.k, (side.y - p.y) / p.k}; };
+                    const Vec2 began = there();
+                    const auto notches = [&](int n, float by) { for (int i = 0; i < n; ++i) viewer_zoom(big, viewer_place(big, win, 15).k * by, side, win, 15); };
+                    notches(12, 1.25f);
+                    const Vec2 near = there();
+                    ok(big.zoom > 2 && std::abs(near.x - began.x) * big.zoom < 1 && std::abs(near.y - began.y) * big.zoom < 1, "notch by notch, it ends at what the pointer is on");
+                    notches(6, 0.8f);
+                    notches(6, 1.25f);
+                    ok(std::abs(there().x - near.x) * big.zoom < 1 && std::abs(there().y - near.y) * big.zoom < 1, "and out and in again is the same place");
                 }
                 drain();
             }

@@ -11,7 +11,7 @@ Cmd App::handle(msg::Typed t) {
     if (t.window == 0) {
         if (nav::any_open(state().win)) return {};
         if (state().win.go.open) { goto_type(t.text); return {}; }
-        if (state().win.viewer.open) return {};
+        if (state().win.viewer.open) { viewer_type(t.text); return {}; }
         if (SessionView& v = state().win.sess; v.search_open && v.search.focused) { edit::insert(v.search.in, t.text); return {}; }
         w().completion.reset();
         state().win.sess.input.caret_on = true;
